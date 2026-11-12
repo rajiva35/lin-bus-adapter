@@ -30,6 +30,8 @@ void Rs485Parser::feed(uint8_t c, uint32_t now_ms) {
         nletters_ = 0;
         ndigits_ = 0;
         value_ = 0;
+        flag_ = Rs485Flag::NONE;
+        negative_ = false;
       } else {
         state_ = State::IDLE;
       }
@@ -57,11 +59,16 @@ void Rs485Parser::feed(uint8_t c, uint32_t now_ms) {
           value_ = value_ * 10 + (c - '0');
           ndigits_++;
         }
+      } else if ((c == '>' || c == '<') && flag_ == Rs485Flag::NONE && !negative_ && ndigits_ == 0) {
+        flag_ = c == '>' ? Rs485Flag::GREATER : Rs485Flag::LESS;  // nur ein Flag, nur direkt nach den Buchstaben
+      } else if (c == '-' && !negative_ && ndigits_ == 0) {
+        negative_ = true;
       } else if (c == '#') {
         Rs485Command cmd;
         cmd.code[0] = code_[0];
         cmd.code[1] = code_[1];
-        cmd.value = value_;
+        cmd.flag = flag_;
+        cmd.value = negative_ ? -static_cast<int32_t>(value_) : static_cast<int32_t>(value_);
         commands_++;
         state_ = State::IDLE;  // das schließende "#" ist KEIN Start des nächsten Befehls
         if (cb_)
@@ -79,7 +86,7 @@ bool Rs485Dispatcher::dispatch(const Rs485Command &cmd, std::vector<uint8_t> &re
   if (it == handlers_.end())
     return false;  // unbekannt: ignorieren
   response.clear();
-  return it->second(cmd.value, response);
+  return it->second(cmd, response);
 }
 
 }  // namespace lin_bus_adapter

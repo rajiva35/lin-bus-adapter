@@ -1,12 +1,17 @@
 #pragma once
 // RS485-Befehlsprotokoll (der ESP ist immer Slave, antwortet nur auf Anfrage).
 //
-// Befehl:   #:XXn#   -  "#:" + genau 2 Buchstaben + 0..6 Ziffern + "#"   (Beispiel #:CI123456#)
+// Befehl:   #:XX[F][-]n#   -  "#:" + genau 2 Buchstaben + optional Flag + optional "-" + 0..6 Ziffern + "#"
+//   Beispiele: #:CI123456#   #:XX-100#   #:XX>-200#   #:XX<123456#
+//   * Flag: ">" oder "<" (höchstens eines, direkt nach den Buchstaben, vor dem Vorzeichen). Die Bedeutung legt der Handler fest.
+//   * Vorzeichen: "-" darf jeder Zahl vorangestellt werden (auch mit Flag: #:XX>-200#). "+" gibt es nicht.
+//     Wertebereich also -999999..999999. "-" ohne Ziffern gilt wie "-0", also Wert 0.
 //   * Das abschließende "#" löst den Befehl sofort aus; danach wartet der Parser auf eine neue Startfolge "#:".
 //   * Vor dem ":" dürfen beliebig viele "#" stehen (###:CI200# ist gültig).
-//   * Ohne Ziffern gilt der Wert 0 (#:CI# == #:CI0#).
+//   * Ohne Ziffern gilt der Wert 0 (#:CI# == #:CI0# == #:CI># mit Flag ">"). Flag allein ist also gültig.
 //   * Groß-/Kleinschreibung der Buchstaben ist relevant.
-//   * Ungültiges (falsches Zeichen, mehr als 6 Ziffern, weniger als 2 Buchstaben) verwirft den Befehl. Ein "#" in so
+//   * Ungültiges (falsches Zeichen, mehr als 6 Ziffern, weniger als 2 Buchstaben, zwei Flags, Flag nach Vorzeichen oder Ziffern,
+//     zweites "-") verwirft den Befehl. Ein "#" in so
 //     einem Fall kann der Beginn eines neuen Befehls sein. Nach einem gültigen Befehl gilt das abschließende "#" NICHT
 //     als Anfang des nächsten.
 //   * Ein unvollständiger Befehl wird nach cmd_timeout_ms ohne Zeichen verworfen.
@@ -21,9 +26,12 @@
 
 namespace lin_bus_adapter {
 
+enum class Rs485Flag : uint8_t { NONE = 0, GREATER = '>', LESS = '<' };
+
 struct Rs485Command {
-  char code[3] = {0, 0, 0};  // zwei Buchstaben
-  uint32_t value = 0;        // 0..999999
+  char code[3] = {0, 0, 0};       // zwei Buchstaben
+  Rs485Flag flag = Rs485Flag::NONE;
+  int32_t value = 0;              // -999999..999999
 };
 
 class Rs485Parser {
@@ -51,7 +59,9 @@ class Rs485Parser {
   char code_[3] = {0, 0, 0};
   uint8_t nletters_{0};
   uint8_t ndigits_{0};
-  uint32_t value_{0};
+  Rs485Flag flag_{Rs485Flag::NONE};
+  bool negative_{false};
+  uint32_t value_{0};  // Betrag, das Vorzeichen steht in negative_
   uint32_t commands_{0}, rejected_{0}, timeouts_{0};
 };
 
@@ -60,7 +70,7 @@ class Rs485Parser {
 class Rs485Dispatcher {
  public:
   // Handler füllt response (rohe Bytes) und liefert true, wenn geantwortet werden soll.
-  using Handler = std::function<bool(uint32_t value, std::vector<uint8_t> &response)>;
+  using Handler = std::function<bool(const Rs485Command &cmd, std::vector<uint8_t> &response)>;
 
   void add(const std::string &code, Handler h) { handlers_[code] = std::move(h); }
   bool dispatch(const Rs485Command &cmd, std::vector<uint8_t> &response) const;

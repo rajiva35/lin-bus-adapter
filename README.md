@@ -112,7 +112,7 @@ ausschließlich dort.
 ## Tests (ohne ESP32)
 
 ```bash
-host_test/run_tests.sh            # Bridge 197, LIN-Slave 9, LIN-Master 120, RS485 50, Konsole 113, Konfiguration 111, MasterMqtt 10, OTA 71 Prüfungen
+host_test/run_tests.sh            # Bridge 197, LIN-Slave 9, LIN-Master 120, RS485 103, Konsole 113, Konfiguration 111, MasterMqtt 10, OTA 71 Prüfungen
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 3, 5, 6)
 host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs (kein echter Build!)
 ```

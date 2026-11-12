@@ -40,3 +40,6 @@ secrets.*
 
 # Handover (local workflow)
 HANDOVER.md
+
+# Host-Tests (eigenständiger Bereich, nicht Teil der Firmware)
+host_test/

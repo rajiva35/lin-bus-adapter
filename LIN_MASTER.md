@@ -1,6 +1,6 @@
 # LIN-Master, Debugger und RS485
 
-> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 118, RS485 50, Konsole 73, MasterMqtt 10
+> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 118, RS485 103, Konsole 73, MasterMqtt 10
 > Prüfungen). **Nicht getestet:** Build mit echtem ESP-IDF, Betrieb an Hardware, Verhalten der Truma-Geräte, alle
 > Zeitwerte am Oszilloskop. Zeitwerte unten sind **Rechenwerte**.
 
@@ -157,22 +157,24 @@ Das Werkzeug (`lin_break_tester.*`) lässt sich komplett abschalten (`LIN_MASTER
 
 Eigenes Protokoll, **unabhängig von USB und MQTT**, der ESP ist immer Slave und antwortet nur auf Anfrage. Auf UART1 wird **nie geloggt**.
 
-**Befehl:** `#:` + genau 2 Buchstaben + 0 bis 6 Ziffern + `#`, z. B. `#:CI123456#`.
+**Befehl:** `#:` + genau 2 Buchstaben + optional Flag (`>` oder `<`) + optional `-` + 0 bis 6 Ziffern + `#`, z. B. `#:CI123456#`, `#:XX-100#`, `#:XX>-200#`, `#:XX<123456#`.
 
 | Regel | |
 |---|---|
 | Auslösung | Das abschließende `#` löst den Befehl sofort aus, danach wartet der Parser auf eine neue Startfolge `#:` |
 | Sync | Beliebig viele `#` vor dem `:` (`###:CI200#`) |
 | Wert | Ohne Ziffern = 0 (`#:CI#` = `#:CI0#`); führende Nullen erlaubt, höchstens 6 Ziffern |
+| Vorzeichen | `-` darf jeder Zahl vorangestellt werden (auch mit Flag: `#:XX>-200#`), Wertebereich −999999 … 999999. `-0` = 0; `-` ohne Ziffern wird wie `-0` behandelt (Wert 0, gültig). Kein `+` |
+| Flag | `>` (größer) oder `<` (kleiner), **höchstens eines**, direkt nach den Buchstaben und vor dem Vorzeichen. Flag ohne Ziffern ist gültig (`#:XX>#` = Flag `>`, Wert 0). Die Bedeutung legt der jeweilige Handler fest |
 | Buchstaben | Groß-/Kleinschreibung relevant |
-| Ungültig | falsches Zeichen, > 6 Ziffern, < 2 Buchstaben, 3. Buchstabe → Befehl verworfen. Ein `#` danach kann der Beginn eines neuen Befehls sein |
+| Ungültig | falsches Zeichen, > 6 Ziffern, < 2 Buchstaben, 3. Buchstabe, zwei Flags, Flag nach Vorzeichen oder Ziffern, zweites `-`, `-` nach Ziffern → Befehl verworfen. Ein `#` danach kann der Beginn eines neuen Befehls sein |
 | Direkt hintereinander | `#:AB1##:CD2#` → zwei Befehle. `#:CI1#:CI2#` → nur der erste (das schließende `#` ist kein Start) |
 | Zeitablauf | Unvollständiger Befehl wird nach `LBA_RS485_CMD_TIMEOUT_MS` (1 s) ohne Zeichen verworfen |
 | Antwort | rohe Bytes ohne Rahmung. Unbekannte Befehle: keine Antwort |
 | Echo | Während des Sendens und `echo_guard_ms` (20 ms) danach wird alles Empfangene verworfen: Echo des Wandlers und binäre Antworten, die selbst ein `#:` enthalten, lösen nichts aus |
 
 Die **Befehlsliste ist noch leer** (`Rs485Dispatcher` in `main.cpp`). Ein Befehl wird mit
-`dispatcher.add("CI", [](uint32_t value, std::vector<uint8_t>& response) { …; return true; });` registriert; der Handler läuft im RS485-Task
+`dispatcher.add("CI", [](const Rs485Command& cmd, std::vector<uint8_t>& response) { …; return true; });` registriert (`cmd.value` ist `int32_t`, `cmd.flag` ist `Rs485Flag::NONE`/`GREATER`/`LESS`); der Handler läuft im RS485-Task
 (kurz, nicht blockierend). Vorgesehen: ein Befehl, der das OTA anstößt, und einer für den Status. Die Update-URL steht fest im Code.
 
 ## 6. MQTT im Master-Betrieb
