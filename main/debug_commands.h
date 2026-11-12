@@ -1,0 +1,43 @@
+#pragma once
+// Debugger-Befehle für die USB-Konsole: Rolle, Logsteuerung, Systemstatus und (im Master-Betrieb) alle "lin ..."-Befehle.
+// Reine Logik ohne ESP-IDF-Aufrufe; Systemfunktionen kommen über SystemOps (host-testbar).
+#include <cstdint>
+#include <functional>
+#include <string>
+
+#include "console.h"
+#include "lin_master.h"
+#include "lin_scheduled.h"
+#include "role.h"
+#include "sdkconfig.h"
+
+namespace lin_bus_adapter {
+
+struct SystemOps {
+  std::function<void()> reboot;
+  std::function<bool(LinRole)> store_role;
+  std::function<void(int)> set_log_level;  // 0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose
+  std::function<uint32_t()> free_heap;
+  std::function<uint32_t()> uptime_s;
+};
+
+struct DebugContext {
+  Console *console = nullptr;
+  lin::LinMaster *master = nullptr;  // nur im Master-Betrieb gesetzt
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+  lin::ScheduledFrame *hdr = nullptr;  // Break-Test: periodisch Header senden ("lin hdr"), läuft im Master-Task
+#endif
+  LinRole requested = LinRole::SLAVE;  // in NVS/Konfiguration gewählte Rolle
+  LinRole active = LinRole::SLAVE;     // tatsächlich laufende Rolle (kann abweichen, z. B. wenn die Bus-Prüfung scheitert)
+  int default_log_level = 3;           // Level, auf das "log on" zurückschaltet
+  SystemOps ops;
+  std::function<void()> master_changed;  // nach lin brk/cs/echo/baud: Stand des Masters in die Konfiguration übernehmen (ungespeichert)
+};
+
+// Registriert help-ergänzende Befehle: status, role, reboot, log, lin.
+void register_debug_commands(DebugContext &ctx);
+
+// Eine Zeile pro Transaktion, z. B.:  LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] crc=0xAB -> OK 12.3 ms
+std::string format_lin_result(const lin::Request &rq, const lin::Result &r);
+
+}  // namespace lin_bus_adapter

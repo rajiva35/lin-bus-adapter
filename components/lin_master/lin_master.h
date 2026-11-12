@@ -1,0 +1,179 @@
+#pragma once
+// LIN-Master: sendet Header (Break + Sync + PID), veröffentlicht Daten oder liest die Antwort eines Slaves.
+// Alles zeitkritische (Break, Header-Bytes) läuft in einem Aufruf von execute(); Antworten werden mit Timeout gelesen.
+// Wiederverwendbar: keine Abhängigkeit zu anderen Teilen dieses Projekts.
+//
+// Threading: execute() ist durch einen Mutex serialisiert und darf aus jedem Task aufgerufen werden. Über submit()
+// eingereihte Aufträge und die Geräte (MasterDevice::poll) werden im Master-Task abgearbeitet.
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <utility>
+#include <vector>
+
+#include "esp_err.h"
+#include "lin_break.h"
+
+namespace lin {
+
+// Kandidaten für unterstützte Master-Geräte (Analogie zu TRUMA_DEVICE auf der Slave-Seite). Neue Geräte:
+// MasterDevice ableiten, hier einen Wert ergänzen und per LinMaster::add_device() anmelden.
+enum class MASTER_DEVICE : uint8_t {
+  NONE = 0x00,
+  DEBUG = 0x01,  // Debugger (USB-Konsole), siehe main/debug_commands.*
+  SCHEDULED = 0x02,  // zyklisch gesendeter Frame (ScheduledFrame: Break-Test, später Heartbeat/Status-Abfrage)
+};
+
+enum class Checksum : uint8_t {
+  AUTO,         // Diagnose-IDs 60..63: classic, sonst Standard aus der Konfiguration
+  CLASSIC,      // LIN 1.x: nur Datenbytes
+  ENHANCED,     // LIN 2.x nach Spezifikation: PID MIT Paritätsbits (Standard des Masters)
+  ENHANCED_NP,  // PID OHNE Paritätsbits (Sonderfall, nur für Experimente; kein Gerät des Masters bekannt, das es braucht)
+};
+const char *checksum_name(Checksum c);
+
+enum class ReqType : uint8_t {
+  HEADER_ONLY,  // nur Header senden, nicht auf eine Antwort warten (Timing-Messung)
+  PUBLISH,      // Master sendet Daten (Header + Daten + Prüfsumme)
+  SUBSCRIBE,    // Master sendet Header, ein Slave antwortet
+};
+
+enum class Status : uint8_t {
+  OK,
+  TIMEOUT,      // keine (vollständige) Antwort innerhalb der Zeit
+  CHECKSUM,     // Antwort empfangen, Prüfsumme falsch
+  ECHO_ERROR,   // eigenes Signal kam nicht (korrekt) zurück: Kollision, Kurzschluss oder kein Echo-Hardware
+  INVALID,      // ungültiger Auftrag
+  UART_ERROR,
+};
+const char *status_name(Status s);
+
+struct Request {
+  uint8_t id = 0;                    // Frame-ID 0..63 (ohne Parität)
+  ReqType type = ReqType::HEADER_ONLY;
+  Checksum checksum = Checksum::AUTO;
+  uint8_t len = 0;                   // PUBLISH: 1..8 Datenbytes; SUBSCRIBE: erwartete Datenbytes 1..8, 0 = automatisch
+  uint8_t data[8] = {};
+  uint32_t timeout_ms = 0;           // 0 = automatisch (Faktor x nominale Antwortzeit + Reserve)
+};
+
+struct Result {
+  Status status = Status::INVALID;
+  uint8_t id = 0;
+  uint8_t pid = 0;                   // geschützte ID (mit Parität)
+  ReqType type = ReqType::HEADER_ONLY;
+  Checksum checksum_used = Checksum::AUTO;  // bei SUBSCRIBE: Variante, die gepasst hat
+  uint8_t len = 0;                   // Datenbytes
+  uint8_t data[8] = {};
+  uint8_t checksum_rx = 0;           // SUBSCRIBE: empfangene Prüfsumme
+  uint8_t checksum_calc = 0;         // berechnete Prüfsumme (bei Fehler: die erwartete)
+  uint8_t raw[10] = {};              // alle Bytes der Antwortphase, auch bei Fehlern
+  uint8_t raw_len = 0;
+  uint32_t duration_us = 0;
+};
+
+struct Stats {
+  uint32_t ok = 0, timeout = 0, checksum = 0, echo = 0, invalid = 0;
+};
+
+struct MasterConfig {
+  int uart_num = 2;
+  int tx_pin = 17;
+  int rx_pin = 16;
+  uint32_t baud = 9600;                           // Standardwert der Struktur; die Kconfig setzt 19200 (CI-Bus-Geräte)
+  uint8_t stop_bits = 2;                          // Standardwert der Struktur; die Kconfig setzt 1 (8N1, CI-Bus-Geräte)
+  BreakConfig brk;                                // uart_num/baud/stop_bits werden aus dieser Struktur übernommen
+  Checksum default_checksum = Checksum::ENHANCED;
+  bool tx_echo = true;                            // TX wird auf RX zurückgelesen
+  float response_factor = 1.4f;
+  uint32_t frame_gap_ms = 0;                      // 0 = automatisch (Frame-Maximalzeit)
+
+  // Werte aus der Kconfig dieser Komponente (bzw. Standardwerte, wenn nicht gesetzt).
+  static MasterConfig from_kconfig();
+};
+
+uint8_t protected_id(uint8_t id);                 // ID + Paritätsbits (P0 Bit 6, P1 Bit 7)
+// LIN-Prüfsumme: Summe mit Übertrag, invertiert. seed = 0 (classic) oder PID (enhanced).
+uint8_t checksum_with_seed(const uint8_t *data, size_t n, uint8_t seed);
+
+// Zeitrechnung (µs). len = Datenbytes, 0 zählt als 8.
+uint32_t frame_nominal_us(const MasterConfig &c, uint8_t len);
+uint32_t frame_max_us(const MasterConfig &c, uint8_t len);
+uint32_t response_timeout_ms(const MasterConfig &c, uint8_t len);
+
+// Gerät am Master. poll() wird im Master-Task wiederholt aufgerufen (nur kurze Aktionen, nicht blockieren).
+class LinMaster;
+class MasterDevice {
+ public:
+  virtual ~MasterDevice() = default;
+  virtual MASTER_DEVICE type() const = 0;
+  virtual const char *name() const = 0;
+  virtual void poll(LinMaster &master, uint32_t now_ms) { (void) master; (void) now_ms; }
+};
+
+using ResultCallback = std::function<void(const Result &)>;
+using TraceCallback = std::function<void(const Request &, const Result &)>;
+
+class LinMaster {
+ public:
+  explicit LinMaster(const MasterConfig &cfg = MasterConfig::from_kconfig());
+
+  // UART-Treiber installieren/entfernen (kein Event-Queue; Master liest synchron).
+  esp_err_t setup();
+  void teardown();
+
+  // Führt einen Auftrag sofort aus (blockierend, thread-sicher).
+  Result execute(const Request &rq);
+
+  // Zwei Aufträge unmittelbar nacheinander, ohne dass dazwischen ein anderer Auftrag auf den Bus kommt (z. B. Daten senden,
+  // wait_ms warten, Antwort-Frame lesen). Der zweite Auftrag läuft auch, wenn der erste fehlschlägt (so sieht man, ob das Gerät
+  // trotzdem antwortet). Gibt beide Ergebnisse zurück.
+  std::pair<Result, Result> execute_pair(const Request &first, uint32_t wait_ms, const Request &second);
+
+  // Baudrate und Stoppbits zur Laufzeit ändern (Break-Berechnung folgt). ESP_ERR_INVALID_ARG bei unzulässigen Werten.
+  // Vor setup() wirkt die Änderung beim nächsten setup().
+  esp_err_t set_line(uint32_t baud, uint8_t stop_bits);
+  // Reiht einen Auftrag ein; Master-Task führt ihn aus. false = Queue voll.
+  bool submit(const Request &rq, ResultCallback cb = nullptr);
+  size_t run_pending();  // arbeitet die Queue synchron ab (vom Task und in Tests benutzt)
+  bool start_task(int core = 0, int priority = 24);
+
+  void add_device(MasterDevice *dev) { devices_.push_back(dev); }
+  const std::vector<MasterDevice *> &devices() const { return devices_; }
+
+  // Lauscht listen_ms auf dem Bus und liefert die Zahl empfangener Bytes (>0: ein anderer Master/Störung aktiv).
+  uint32_t probe_bus(uint32_t listen_ms);
+
+  void set_trace(TraceCallback cb) { trace_ = std::move(cb); }
+  MasterConfig &config() { return cfg_; }
+  const MasterConfig &config() const { return cfg_; }
+  BreakConfig &break_config() { return cfg_.brk; }
+  Stats stats() const { return stats_; }
+  void clear_stats() { stats_ = Stats(); }
+  bool is_up() const { return up_; }
+
+ private:
+  struct Job {
+    Request rq;
+    ResultCallback cb;
+  };
+  Result execute_locked(const Request &rq);  // exec_mutex_ muss gehalten werden
+  Checksum resolve_checksum(const Request &rq) const;
+  void wait_frame_gap();
+  void finish(const Request &rq, Result &r, int64_t t0_us);
+  static void task_entry(void *arg);
+
+  MasterConfig cfg_;
+  Stats stats_;
+  TraceCallback trace_;
+  bool up_{false};
+  int64_t next_allowed_us_{0};
+  std::mutex exec_mutex_;
+  std::mutex queue_mutex_;
+  std::deque<Job> queue_;
+  std::vector<MasterDevice *> devices_;
+};
+
+}  // namespace lin

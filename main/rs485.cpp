@@ -1,0 +1,85 @@
+#include "rs485.h"
+
+namespace lin_bus_adapter {
+
+static bool is_letter(uint8_t c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
+static bool is_digit(uint8_t c) { return c >= '0' && c <= '9'; }
+
+void Rs485Parser::tick(uint32_t now_ms) {
+  if (state_ != State::IDLE && (now_ms - last_ms_) > timeout_ms_) {
+    state_ = State::IDLE;
+    timeouts_++;
+  }
+}
+
+void Rs485Parser::feed(uint8_t c, uint32_t now_ms) {
+  tick(now_ms);  // zuerst Zeitablauf: ein altes Fragment darf ein neues Zeichen nicht "mitnehmen"
+  last_ms_ = now_ms;
+
+  switch (state_) {
+    case State::IDLE:
+      if (c == '#')
+        state_ = State::HASH;
+      break;
+
+    case State::HASH:
+      if (c == '#') {
+        // weitere Start-Hashes (###:)
+      } else if (c == ':') {
+        state_ = State::LETTERS;
+        nletters_ = 0;
+        ndigits_ = 0;
+        value_ = 0;
+      } else {
+        state_ = State::IDLE;
+      }
+      break;
+
+    case State::LETTERS:
+      if (is_letter(c)) {
+        code_[nletters_++] = static_cast<char>(c);
+        if (nletters_ == 2) {
+          code_[2] = '\0';
+          state_ = State::DIGITS;
+        }
+      } else {
+        reject();
+        state_ = c == '#' ? State::HASH : State::IDLE;  // "#" kann ein neuer Befehl beginnen
+      }
+      break;
+
+    case State::DIGITS:
+      if (is_digit(c)) {
+        if (ndigits_ >= 6) {  // mehr als 6 Ziffern
+          reject();
+          state_ = State::IDLE;
+        } else {
+          value_ = value_ * 10 + (c - '0');
+          ndigits_++;
+        }
+      } else if (c == '#') {
+        Rs485Command cmd;
+        cmd.code[0] = code_[0];
+        cmd.code[1] = code_[1];
+        cmd.value = value_;
+        commands_++;
+        state_ = State::IDLE;  // das schließende "#" ist KEIN Start des nächsten Befehls
+        if (cb_)
+          cb_(cmd);
+      } else {
+        reject();
+        state_ = State::IDLE;
+      }
+      break;
+  }
+}
+
+bool Rs485Dispatcher::dispatch(const Rs485Command &cmd, std::vector<uint8_t> &response) const {
+  auto it = handlers_.find(std::string(cmd.code, 2));
+  if (it == handlers_.end())
+    return false;  // unbekannt: ignorieren
+  response.clear();
+  return it->second(cmd.value, response);
+}
+
+}  // namespace lin_bus_adapter

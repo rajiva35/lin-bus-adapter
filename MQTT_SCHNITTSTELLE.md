@@ -1,0 +1,327 @@
+# MQTT-Schnittstelle
+
+Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters im Slave-Betrieb (Truma-iNet-Box-Emulation).
+
+**Topic-Aufbau.** Der Adapter hat ein **Basis-Topic** (Standard `lin_bus_adapter`, fest im Code, `menuconfig` → *LIN-Bus-Adapter (lba)* → *MQTT*;
+Broker und Zugangsdaten per `cfg`, siehe `CONFIG.md`). Darunter liegen zwei Bereiche:
+
+| Bereich | Topic | Inhalt |
+|---|---|---|
+| Adapter | `<basis>/status`, `<basis>/info/…` | Verfügbarkeit, Adapter-Version, Rolle, WLAN, Laufzeit. Rollenunabhängig, gibt es auch im Master-Betrieb. |
+| Truma | `<basis>/truma/…` | Alle Werte und Befehle der Truma-Anwendung (Heizung, Klima, Timer, Uhr). Gerätekomponenten weiterer Geräte bekommen ein eigenes Unterthema, z. B. später `<basis>/dometic_rc10/…`. |
+
+Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angegeben, `heater/room/mode` bedeutet also
+`lin_bus_adapter/truma/heater/room/mode`. Die Adapter-Topics sind in Abschnitt 2 ausdrücklich als solche gekennzeichnet.
+
+## 1. Grundregeln
+
+| Thema | Regel |
+|---|---|
+| Zustände lesen | Auf das jeweilige Topic abonnieren. Zustände werden **retained** veröffentlicht (QoS 0), ein neuer Abonnent bekommt also sofort den letzten Wert. |
+| Befehle senden | Auf `<topic>/set` veröffentlichen. Zustand und Befehl haben dasselbe Präfix: Zustand `heater/room/mode`, Befehl `heater/room/mode/set`. |
+| Befehle **nicht retained** senden | Retained Befehle werden **bewusst ignoriert**. Sonst würde ein retained Befehl bei jedem Reconnect der Bridge erneut ausgeführt. In `mosquitto_pub` also **kein** `-r` bei `/set`. |
+| Groß-/Kleinschreibung | Bei Befehlen egal (`HEAT`, `heat`, `Heat`), führende/folgende Leerzeichen werden entfernt. Zustände werden immer kleingeschrieben (Ausnahme: `ON`/`OFF`). |
+| Schalter (Binär) | `ON` / `OFF` |
+| Zahlen | Dezimalpunkt, ohne Einheit. Ganze Zahlen ohne Nachkommastelle (`22`), sonst eine Stelle (`21.5`). |
+| Unbekannt | Ist ein Zahlenwert nicht verfügbar (z. B. Wassertemperatur, solange der CP Plus noch keinen liefert), ist der Payload der Text `unknown`. |
+| Temperaturen | °C. Nachkommastellen in Befehlen werden **abgeschnitten** (`22.7` → `22`), wie in der ESPHome-Version. Ausnahme Klimaanlage: dort wird **gerundet**. |
+| Verfügbarkeit des Adapters | `<basis>/status` ist `online`, solange der Adapter am Broker hängt. Fällt sie aus, setzt der Broker über den Last-Will `offline` (retained, QoS 1). |
+| Aktualisierungsrate | Der LIN-Kern meldet neue Zustände im 500-ms-Takt, die Bridge veröffentlicht nur **Änderungen**. |
+| Befehlsweg | Ein Befehl wird nicht sofort „gesetzt“, sondern beim nächsten passenden Bus-Zyklus an den CP Plus übertragen. Der **Zustand ändert sich erst, wenn der CP Plus ihn bestätigt** (typisch einige Sekunden). Einzige Ausnahme: die Timer-Parameter (Abschnitt 5). |
+| Rückmeldung | Jeder Befehl wird auf `command_result` quittiert (siehe 2). Das heißt nur „angenommen“ bzw. „abgelehnt“, nicht „vom CP Plus bestätigt“. |
+
+### Nach dem Verbinden (Reihenfolge)
+
+1. Die Bridge abonniert alle `…/set`-Topics (24 Stück) und `<discovery-prefix>/status`.
+2. `<basis>/status` = `online` (retained, QoS 1).
+3. Alle bereits ermittelten Home-Assistant-Discovery-Nachrichten.
+4. Alle zwischengespeicherten Zustände (kompletter Abgleich nach jedem Reconnect).
+
+Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP Plus die Geräteliste geliefert hat
+(siehe 7).
+
+## 2. System und Diagnose
+
+| Topic | Werte | Beschreibung |
+|---|---|---|
+| `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
+| `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
+| `lin/bus_fault` | `ON`/`OFF` | Fault-Pin des LIN-Treibers meldet einen Fehler (nur mit konfiguriertem Fault-Pin, sonst immer `OFF`). |
+| `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Adapter-Version steht unter `<basis>/info/version`. |
+| `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
+| `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
+
+**Adapter-Topics** (`<basis>/…`, **nicht** unter `truma/`; im Slave- und im Master-Betrieb vorhanden, siehe LIN_MASTER.md):
+
+| Topic | Werte | Beschreibung |
+|---|---|---|
+| `<basis>/status` | `online`, `offline` | Verbindungsstatus des Adapters (Last-Will), QoS 1. Gilt als Verfügbarkeit für **alle** HA-Entities. |
+| `<basis>/info/version` | Text | Version des LIN-Bus-Adapters (SemVer, `LBA_ADAPTER_VERSION`), z. B. `0.1.0`. |
+| `<basis>/info/role` | `slave`, `master` | Tatsächlich laufende Rolle am LIN-Bus. |
+| `<basis>/info/role_requested` | `slave`, `master` | Gewählte Rolle. Weicht sie von `info/role` ab, wurde der Master abgelehnt (Bus-Prüfung) oder ein Neustart steht aus. |
+| `<basis>/info/ip` | Text | IP-Adresse (alle 10 s geprüft). |
+| `<basis>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
+| `<basis>/info/uptime` | Zahl, Sekunden | Laufzeit. |
+
+Fehlertexte in `command_result`:
+
+| Text | Bedeutung |
+|---|---|
+| `invalid <was> '<wert>'` | Payload nicht erlaubt (Klammer nennt die erlaubten Werte). |
+| `not accepted (no CP Plus data / device not ready)` | Der Kern hat den Befehl abgelehnt, meist weil noch keine Statusdaten vom CP Plus vorliegen oder das Gerät nicht gemeldet ist. |
+| `timer status not received yet` | Timer-Parameter können erst gesetzt werden, wenn der CP Plus einmal einen Timer-Status geliefert hat. |
+
+## 3. Heizung (`heater/…`)
+
+### Raum
+
+| Topic | Richtung | Werte | Beschreibung |
+|---|---|---|---|
+| `heater/room/current_temperature` | lesen | Zahl oder `unknown` | Ist-Temperatur Raum. |
+| `heater/room/target_temperature` | lesen | Zahl | Solltemperatur, **`0` = Raumheizung aus**. |
+| `heater/room/target_temperature/set` | schreiben | Zahl | `< 5` (inkl. `0`) = **aus**, `5`…`29` = Soll, `≥ 30` = `30`. |
+| `heater/room/mode` | lesen | `off`, `heat` | |
+| `heater/room/mode/set` | schreiben | `off`, `heat` | `heat` schaltet bei ausgeschalteter Heizung mit **5 °C** ein; läuft sie schon, passiert nichts. `off` = aus. |
+| `heater/room/fan_mode` | lesen | `off`, `low`, `medium`, `high` | Gebläsestufe als Klima-Fassade. |
+| `heater/room/fan_mode/set` | schreiben | `off`, `low`, `medium`, `high` | Siehe Tabelle unten. Bei `low`/`medium`/`high` und Solltemperatur `< 5` wird auf **5 °C** angehoben. `off` schaltet die Raumheizung aus. |
+| `heater/fan_mode` | lesen | Combi: `off`, `eco`, `high`, `boost`<br>Vario Heat: `off`, `night`, `auto`, `boost` | Gleiche Funktion wie `room/fan_mode`, mit den Originalbezeichnungen. |
+| `heater/fan_mode/set` | schreiben | `off`, `eco`/`night`, `high`/`auto`, `boost` | Beide Schreibweisen werden immer akzeptiert. Wirkung wie `room/fan_mode/set`. |
+
+Zuordnung der Gebläsestufen:
+
+| `room/fan_mode` | `fan_mode` Combi | `fan_mode` Vario Heat |
+|---|---|---|
+| `off` | `off` | `off` |
+| `low` | `eco` | `night` |
+| `medium` | `high` | `auto` |
+| `high` | `boost` | `boost` |
+
+### Warmwasser
+
+| Topic | Richtung | Werte | Beschreibung |
+|---|---|---|---|
+| `heater/water/current_temperature` | lesen | Zahl oder `unknown` | Ist-Temperatur Boiler. |
+| `heater/water/target_temperature` | lesen | `0`, `40`, `60`, `80` | `0` = aus, `40` = Eco, `60` = High, `80` = Boost. |
+| `heater/water/target_temperature/set` | schreiben | Zahl | `< 40` = aus, `40`…`59` = 40, `60`…`79` = 60, `≥ 80` = 80 (Boost). Es gibt nur diese vier Stufen. |
+| `heater/water/mode` | lesen | `off`, `heat` | |
+| `heater/water/mode/set` | schreiben | `off`, `heat` | `heat` schaltet bei ausgeschaltetem Boiler mit **40 °C** ein. |
+
+### Energie
+
+| Topic | Richtung | Werte | Beschreibung |
+|---|---|---|---|
+| `heater/energy_mix` | lesen | `gas` (bei Combi D `diesel`), `mix_1`, `mix_2`, `electric_1`, `electric_2` | `mix_1`/`electric_1` = 900 W, `mix_2`/`electric_2` = 1800 W. |
+| `heater/energy_mix/set` | schreiben | `gas`, `diesel`, `mix_1`, `mix_2`, `electric_1`, `electric_2` | `gas` und `diesel` sind austauschbar (derselbe Wert am Bus). |
+| `heater/electric_power_level` | lesen | `0`, `900`, `1800` | Leistungsstufe der Elektro-Heizung in W. |
+| `heater/electric_power_level/set` | schreiben | `0`…`1800` | Wird auf `0` / `900` / `1800` abgebildet (`< 900` → 0, `900`…`1799` → 900, `≥ 1800` → 1800). **Kopplung:** Eine Stufe ungleich 0 schaltet von `gas` automatisch auf `mix` (`electric` bleibt `electric`); Stufe `0` erzwingt `gas`. |
+
+Der Kern hält Energiemix und Leistungsstufe immer widerspruchsfrei: `energy_mix/set` mit `mix_*`/`electric_*` setzt die
+Stufe, `gas`/`diesel` setzt sie auf 0.
+
+### Binäre Zustände (nur lesen)
+
+| Topic | Bedeutung |
+|---|---|
+| `heater/room_active` | Raumheizung hat ein Soll. |
+| `heater/water_active` | Boiler hat ein Soll. |
+| `heater/has_error` | Heizung meldet einen Fehler (Fehlercode ungleich 0). |
+| `heater/energy_gas` | Energiemix = Gas/Diesel. (`heater/energy_diesel` ist dasselbe Signal.) |
+| `heater/energy_diesel` | s. o. |
+| `heater/energy_mix_1` | Mix, 900 W |
+| `heater/energy_mix_2` | Mix, 1800 W |
+| `heater/energy_electric` | Elektro (jede Stufe) |
+| `heater/heating_demand` | *Experimentell.* Heizanforderung aus PID 0x22 (Combi-4-Bus). |
+| `heater/mains_power` | *Experimentell.* 230 V vorhanden (PID 0x16, nur Combi-D-Legacy-Protokoll). |
+
+### Diagnose (nur lesen)
+
+| Topic | Werte | Bedeutung |
+|---|---|---|
+| `heater/error_code` | Zahl | `high × 100 + low` des Fehlercodes, `0` = kein Fehler. |
+| `heater/operating_status` | Zahl | Rohwert des Betriebszustands. |
+| `heater/operating_status_text` | Text | Betriebszustand als Text (z. B. `OFF`). |
+| `heater/heating_mode_raw` | Zahl | Rohwert des Heizmodus. |
+| `heater/energy_mix_raw` | Zahl | Rohwert Energiemix (`1` Gas/Diesel, `2` Elektro, `3` Mix). |
+| `heater/pid22_byte0`, `heater/pid22_byte1` | Zahl | *Experimentell.* Rohbytes PID 0x22. |
+| `heater/vent_mode` | Zahl | *Experimentell.* Gebläsewert aus PID 0x20. |
+
+## 4. Uhr (`clock/…`)
+
+| Topic | Richtung | Werte | Beschreibung |
+|---|---|---|---|
+| `clock/time` | lesen | `HH:MM:SS` | Uhrzeit, die der CP Plus anzeigt. |
+| `clock/sync/set` | schreiben | beliebig (Konvention: `PRESS`) | Stellt die CP-Plus-Uhr **sofort** mit der lokalen Zeit der Bridge. |
+
+Die Bridge synchronisiert die CP-Plus-Uhr zusätzlich **automatisch** (der LIN-Kern macht das ca. 30 s nach der
+Initialisierung, sobald die Bridge per NTP eine gültige Zeit hat; bei Fehlschlag mit Wiederholungen). Gestellt wird
+die **lokale Zeit** gemäß Zeitzone (`cfg set tz …`, Standard aus `menuconfig`).
+
+## 5. Timer (`timer/…`)
+
+Der CP Plus braucht Start, Stop und alle Parameter in **einem** Telegramm. Darum arbeitet die Bridge mit
+**gestagten Parametern**:
+
+* Die Topics `timer/start`, `stop`, `room_temperature`, `heating_mode`, `water_temperature`, `energy_mix` zeigen
+  die Parameter, die beim Aktivieren gesendet werden.
+* Ein Befehl auf eines dieser Topics ändert nur den gestagten Wert und wird **sofort optimistisch** im Zustands-Topic
+  gespiegelt.
+* Ist der Timer **inaktiv**, passiert am Bus nichts. Erst `timer/active/set` = `ON` sendet alle Parameter und
+  aktiviert den Timer.
+* Ist der Timer **aktiv**, wird jede Parameteränderung **sofort** an den CP Plus gesendet (wie im
+  ESPHome-Beispiel).
+* Beim ersten Timer-Status des CP Plus werden die gestagten Werte aus dem CP Plus geladen. Läuft der Timer, folgen
+  die Werte dem CP Plus (z. B. Änderung am Bedienpanel); nach einer eigenen Änderung werden eintreffende
+  Statusmeldungen 5 s lang nicht übernommen, damit die Anzeige nicht zurückspringt.
+* Die gestagten Werte liegen im RAM und gehen beim Neustart verloren (danach kommen sie wieder vom CP Plus). Das
+  unterscheidet sich vom ESPHome-Beispiel, das sie per `restore_value` im Flash gehalten hat.
+
+| Topic | Richtung | Werte | Beschreibung |
+|---|---|---|---|
+| `timer/active` | lesen | `ON`/`OFF` | Timer ist im CP Plus aktiv. |
+| `timer/active/set` | schreiben | `ON`/`OFF` | `ON` = Parameter senden und aktivieren, `OFF` = Timer deaktivieren. |
+| `timer/room_active` | lesen | `ON`/`OFF` | Timer hat ein Raum-Soll. |
+| `timer/water_active` | lesen | `ON`/`OFF` | Timer hat ein Boiler-Soll. |
+| `timer/start` | lesen | `HH:MM` | |
+| `timer/start/set` | schreiben | `HH:MM` (24 h) | |
+| `timer/stop` | lesen | `HH:MM` | |
+| `timer/stop/set` | schreiben | `HH:MM` (24 h) | |
+| `timer/room_temperature` | lesen | Zahl | `0` = Raumheizung im Timer aus. |
+| `timer/room_temperature/set` | schreiben | `0`…`30` | `1`…`4` wird vom Kern wie `0` (aus) behandelt, `≥ 30` = 30. |
+| `timer/heating_mode` | lesen | Combi: `eco`, `high`, `boost`<br>Vario Heat: `night`, `auto`, `boost` | |
+| `timer/heating_mode/set` | schreiben | `eco`, `high`, `night`, `auto`, `boost` | Passend zum Heizungstyp; unpassende Werte ersetzt der Kern durch einen gültigen. |
+| `timer/water_temperature` | lesen | `off`, `eco`, `high`, `boost` | Entspricht 0 / 40 / 60 / 80 °C. |
+| `timer/water_temperature/set` | schreiben | `off`, `eco`, `high`, `boost`, `0`, `40`, `60`, `80` | |
+| `timer/energy_mix` | lesen | wie `heater/energy_mix` | |
+| `timer/energy_mix/set` | schreiben | wie `heater/energy_mix/set` | |
+
+Beispiel: Timer 07:00–07:45, Raum 20 °C, Eco, kein Warmwasser, Diesel:
+
+```bash
+mosquitto_pub -t lin_bus_adapter/truma/timer/start/set             -m 07:00
+mosquitto_pub -t lin_bus_adapter/truma/timer/stop/set              -m 07:45
+mosquitto_pub -t lin_bus_adapter/truma/timer/room_temperature/set  -m 20
+mosquitto_pub -t lin_bus_adapter/truma/timer/heating_mode/set      -m eco
+mosquitto_pub -t lin_bus_adapter/truma/timer/water_temperature/set -m off
+mosquitto_pub -t lin_bus_adapter/truma/timer/energy_mix/set        -m diesel
+mosquitto_pub -t lin_bus_adapter/truma/timer/active/set            -m ON      # erst jetzt geht es an den CP Plus
+```
+
+## 6. Klimaanlage Aventa (`aircon/…`, `aircon_auto/…`)
+
+Diese Topics werden nur veröffentlicht bzw. per Discovery angelegt, wenn der CP Plus eine Klimaanlage meldet
+(`info/aircon_present` = `ON`). Die Befehlstopics sind immer abonniert.
+
+### Manuell (`aircon/…`)
+
+| Topic | Richtung | Werte | Beschreibung |
+|---|---|---|---|
+| `aircon/mode` | lesen | `off`, `ventilation`, `cooling`, `heating`, `auto` | |
+| `aircon/mode/set` | schreiben | wie oben | |
+| `aircon/vent_mode` | lesen | `low`, `mid`, `high`, `night`, `auto` | |
+| `aircon/vent_mode/set` | schreiben | wie oben | |
+| `aircon/target_temperature` | lesen | Zahl | Soll. **`15`** bedeutet „aus/nicht gesetzt“ (wie in der ESPHome-Version). |
+| `aircon/target_temperature/set` | schreiben | Zahl | Wird auf ganze °C **gerundet**. `< 16` = aus, `≥ 31` = 31. |
+| `aircon/current_temperature` | lesen | Zahl oder `unknown` | Ist-Temperatur. |
+| `aircon/light` | lesen | `0`…`5` | Helligkeitsstufe der Beleuchtung. |
+| `aircon/light/set` | schreiben | `0`…`5` | |
+| `aircon/climate_mode` | lesen | `off`, `cool`, `heat`, `heat_cool`, `fan_only` | Klima-Fassade für Home Assistant. |
+| `aircon/climate_mode/set` | schreiben | `off`, `cool`, `heat`, `heat_cool` (auch `auto`), `fan_only` | `cool` = cooling, `heat` = heating, `heat_cool` = auto, `fan_only` = ventilation. |
+| `aircon/climate_fan_mode` | lesen | `auto`, `low`, `medium`, `high` | `night` wird als `low` gemeldet. |
+| `aircon/climate_fan_mode/set` | schreiben | `auto`, `low`, `medium`, `high` | `medium` = `mid`. |
+
+### Klimaautomatik des CP Plus (`aircon_auto/…`, experimentell)
+
+Wie im Original **nicht an echter Hardware bestätigt**; in Home Assistant standardmäßig deaktiviert.
+
+| Topic | Richtung | Werte | Beschreibung |
+|---|---|---|---|
+| `aircon_auto/active` | lesen | `ON`/`OFF` | |
+| `aircon_auto/mode` | lesen | `off`, `auto` | |
+| `aircon_auto/mode/set` | schreiben | `off`, `auto` | `auto` schaltet mit der zuletzt bekannten Solltemperatur ein, sonst **22 °C**. |
+| `aircon_auto/target_temperature` | lesen | Zahl | `0` = aus. |
+| `aircon_auto/target_temperature/set` | schreiben | Zahl | Gerundet auf ganze °C; `< 18` = aus, `≥ 25` = 25. |
+| `aircon_auto/current_temperature` | lesen | Zahl oder `unknown` | Raumtemperatur. |
+
+## 7. Home-Assistant-Discovery
+
+Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet ist (Standard).
+
+* **Topic:** `<discovery-prefix>/<komponente>/<node_id>/<object_id>/config`, retained, QoS 1.
+  `object_id` ist der Topic-Pfad mit `_` statt `/`, z. B. `homeassistant/climate/lin_bus_adapter_truma/heater_room/config`.
+* **Geräte:** Zwei Geräte in Home Assistant. Der **Adapter** (`identifiers` = Node-ID, Name = *Gerätename*, `sw_version` = Adapter-Version)
+  trägt `info/version`, `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. Die **Truma** (`identifiers` = `<node_id>_truma`,
+  `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
+  `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
+  Truma-Gerät ebenfalls `<node_id>_truma`.
+* **Verfügbarkeit:** `<basis>/status` (`online`/`offline`), für beide Geräte dasselbe Topic.
+* **Unbekannte Werte:** Zahlen-Sensoren und Klima-Ist-Temperaturen haben ein `value_template`, das den Payload
+  `unknown` als „unbekannt“ darstellt.
+* **Erneutes Senden:** Nach jedem (Re)Connect und wenn Home Assistant seine „online“-Nachricht auf
+  `<discovery-prefix>/status` sendet.
+* **Entities entfernen:** Leeren retained Payload auf das jeweilige `…/config`-Topic senden, z. B.
+  `mosquitto_pub -r -n -t homeassistant/sensor/lin_bus_adapter/info_ip/config`.
+
+### Wann erscheinen die Entities?
+
+| Gruppe | Zeitpunkt |
+|---|---|
+| Bus-/Systemstatus (`lin/…`, `info/…`) | sofort nach dem Verbinden |
+| Heizung, Timer, Uhr | sobald der CP Plus die Geräteliste geliefert hat (Heizungstyp bekannt) |
+| Klimaanlage | sobald der CP Plus eine Klimaanlage meldet |
+
+Der Zeitpunkt ist bewusst nachgelagert, weil Optionen vom Typ abhängen: Combi vs. Vario Heat (Gebläsestufen
+`eco/high/boost` vs. `night/auto/boost`) und Gas vs. Diesel (`gas`/`diesel` im Energiemix). Wird der Typ nach der
+ersten Veröffentlichung gewechselt (anderer CP Plus), müssen die Discovery-Topics gelöscht und die Bridge neu
+gestartet werden.
+
+### Angelegte Entities
+
+| HA-Typ | Entities |
+|---|---|
+| `climate` | *Room* (`heater/room`, Modi off/heat, Gebläse off/low/medium/high, 5–30 °C), *Water* (`heater/water`, off/heat, 40–80 °C in 20er-Schritten), *Aircon* (`aircon`, off/cool/heat/heat_cool/fan_only, Gebläse auto/low/medium/high, 16–31 °C), *Aircon Auto* (`aircon_auto`, experimentell, standardmäßig deaktiviert) |
+| `sensor` | Raum-/Wassertemperatur, Aircon-Temperatur, Fehlercode, Betriebszustand (Zahl/Text), CP-Plus-Uhr, Firmware, Heizungstyp, IP, WLAN-Signal, Laufzeit; deaktiviert: Rohwerte, PID-22-Bytes, Vent-Mode |
+| `binary_sensor` | CP Plus verbunden, LIN-Bus-Fehler, Raum-/Wasserheizung aktiv, Heizungsfehler, Energiemix (Gas **oder** Diesel je nach Typ, Mix 1/2, Elektro), Timer Raum/Wasser, Klimaanlage vorhanden; deaktiviert: Heizanforderung, 230 V, Aircon Auto aktiv |
+| `number` | Raum-Soll (0–30), Wasser-Soll (0–80, Schritt 20), Elektro-Leistung (0–1800, Schritt 900), Timer-Raumtemperatur (0–30), Aircon-Soll (15–31), Aircon-Licht (0–5); deaktiviert: Aircon-Auto-Soll |
+| `select` | Gebläse (Heizungstyp-abhängig), Energiemix, Timer-Gebläse, Timer-Wasser, Timer-Energiemix, Aircon-Modus, Aircon-Gebläse |
+| `switch` | Timer (`timer/active`) |
+| `text` | Timer Start, Timer Stop (Muster `HH:MM`) |
+| `button` | CP-Plus-Uhr stellen |
+
+Hinweis zur Anzeige: Die Klima-Entities zeigen als Soll „unbekannt“, solange die jeweilige Heizung/Klimaanlage
+ausgeschaltet ist (Soll `0` bzw. `15`); das entspricht dem Verhalten der ESPHome-Climate-Entities.
+
+## 8. Beispiele
+
+```bash
+# Alles mitlesen
+mosquitto_sub -v -t 'lin_bus_adapter/#'
+
+# Raumheizung auf 21 °C, Gebläse Boost
+mosquitto_pub -t lin_bus_adapter/truma/heater/room/target_temperature/set -m 21
+mosquitto_pub -t lin_bus_adapter/truma/heater/fan_mode/set -m boost
+
+# Raumheizung aus
+mosquitto_pub -t lin_bus_adapter/truma/heater/room/mode/set -m off
+
+# Warmwasser Boost (80 °C)
+mosquitto_pub -t lin_bus_adapter/truma/heater/water/target_temperature/set -m 80
+
+# Gas + 900 W Zusatz
+mosquitto_pub -t lin_bus_adapter/truma/heater/energy_mix/set -m mix_1
+
+# CP-Plus-Uhr stellen
+mosquitto_pub -t lin_bus_adapter/truma/clock/sync/set -m PRESS
+
+# Quittungen beobachten
+mosquitto_sub -v -t lin_bus_adapter/truma/command_result
+```
+
+## 9. Fehlersuche
+
+| Symptom | Ursache / Abhilfe |
+|---|---|
+| Keine Heizungs-Entities in HA | CP Plus hat noch keine Geräteliste geliefert: `lin/cp_plus_connected` und `info/heater_device` prüfen, LIN-Verkabelung/Treiber kontrollieren. |
+| Befehl wirkt nicht, `command_result` = `OK …` | Der Befehl wurde angenommen, der CP Plus hat ihn noch nicht (oder nicht) übernommen. Zustands-Topic beobachten. |
+| `ERROR …: not accepted …` | Noch keine Statusdaten vom CP Plus (Heizungstyp unbekannt). |
+| Befehl auf `…/set` passiert gar nichts, keine Quittung | Befehl wurde **retained** gesendet (wird ignoriert) oder das Topic ist falsch geschrieben. |
+| Werte werden nach Neustart der Bridge erst nach einigen Sekunden aktuell | Normal: zuerst kommen die zwischengespeicherten Zustände, aktuelle Werte erst nach den ersten CP-Plus-Frames. |

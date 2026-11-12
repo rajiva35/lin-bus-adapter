@@ -1,0 +1,491 @@
+#include "debug_commands.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+#include "lin_diag.h"
+
+namespace lin_bus_adapter {
+
+namespace {
+
+std::string lower(std::string s) {
+  for (auto &c : s)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+
+std::string hex_bytes(const uint8_t *d, size_t n) {
+  std::string s;
+  char b[4];
+  for (size_t i = 0; i < n; i++) {
+    snprintf(b, sizeof(b), "%02X", d[i]);
+    s += (i ? " " : "");
+    s += b;
+  }
+  return s;
+}
+
+// Zahl: dezimal oder mit 0x-Präfix hexadezimal.
+bool parse_num(const std::string &s, unsigned long max, unsigned long *out) {
+  if (s.empty())
+    return false;
+  char *end = nullptr;
+  const bool hex = s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X');
+  const unsigned long v = strtoul(s.c_str(), &end, hex ? 16 : 10);
+  if (*end != '\0' || v > max)
+    return false;
+  *out = v;
+  return true;
+}
+
+// Datenbyte: immer hexadezimal (mit oder ohne 0x).
+bool parse_hex_byte(const std::string &s, uint8_t *out) {
+  if (s.empty())
+    return false;
+  char *end = nullptr;
+  const unsigned long v = strtoul(s.c_str(), &end, 16);
+  if (*end != '\0' || v > 0xFF)
+    return false;
+  *out = static_cast<uint8_t>(v);
+  return true;
+}
+
+bool parse_checksum(const std::string &s, lin::Checksum *out) {
+  const std::string l = lower(s);
+  if (l == "auto") { *out = lin::Checksum::AUTO; return true; }
+  if (l == "classic") { *out = lin::Checksum::CLASSIC; return true; }
+  if (l == "enhanced" || l == "enh") { *out = lin::Checksum::ENHANCED; return true; }
+  if (l == "enhanced-np" || l == "np") { *out = lin::Checksum::ENHANCED_NP; return true; }
+  return false;
+}
+
+bool parse_onoff(const std::string &s, bool *out) {
+  const std::string l = lower(s);
+  if (l == "on" || l == "1") { *out = true; return true; }
+  if (l == "off" || l == "0") { *out = false; return true; }
+  return false;
+}
+
+const char *type_name(lin::ReqType t) {
+  switch (t) {
+    case lin::ReqType::HEADER_ONLY: return "HDR";
+    case lin::ReqType::PUBLISH: return "PUB";
+    case lin::ReqType::SUBSCRIBE: return "SUB";
+  }
+  return "?";
+}
+
+// Beim Ausführen eines Konsolenbefehls wird die Trace-Ausgabe für diesen Thread unterdrückt (der Befehl gibt sein
+// Ergebnis selbst aus). Transaktionen aus anderen Tasks (Geräte) bleiben im Trace sichtbar.
+thread_local bool tl_in_console_cmd = false;
+
+struct CmdScope {
+  CmdScope() { tl_in_console_cmd = true; }
+  ~CmdScope() { tl_in_console_cmd = false; }
+};
+
+}  // namespace
+
+std::string format_lin_result(const lin::Request &rq, const lin::Result &r) {
+  char head[96];
+  snprintf(head, sizeof(head), "LIN %s id=0x%02X pid=0x%02X", type_name(rq.type), r.id, r.pid);
+  std::string s = head;
+  if (rq.type != lin::ReqType::HEADER_ONLY && r.status != lin::Status::INVALID && r.status != lin::Status::UART_ERROR) {
+    s += std::string(" ") + lin::checksum_name(r.checksum_used);
+    if (r.len > 0 || r.status == lin::Status::OK) {
+      char l[16];
+      snprintf(l, sizeof(l), " len=%u ", r.len);
+      s += l;
+      s += "[" + hex_bytes(r.data, r.len) + "]";
+    }
+    if (rq.type == lin::ReqType::PUBLISH || r.raw_len > r.len) {
+      char c[24];
+      snprintf(c, sizeof(c), " crc=0x%02X", rq.type == lin::ReqType::PUBLISH ? r.checksum_calc : r.checksum_rx);
+      s += c;
+    }
+    if (r.status == lin::Status::CHECKSUM) {
+      char c[32];
+      snprintf(c, sizeof(c), " (erwartet 0x%02X)", r.checksum_calc);
+      s += c;
+    }
+    if (r.status == lin::Status::TIMEOUT && r.raw_len > 0)
+      s += " raw=[" + hex_bytes(r.raw, r.raw_len) + "]";
+  }
+  char tail[48];
+  snprintf(tail, sizeof(tail), " -> %s %.1f ms", lin::status_name(r.status), r.duration_us / 1000.0);
+  return s + tail;
+}
+
+namespace {
+
+void lin_status(DebugContext &c) {
+  auto *m = c.master;
+  const auto &cfg = m->config();
+  const auto st = m->stats();
+  char b[200];
+  snprintf(b, sizeof(b), "UART%d TX%d RX%d %u Baud 8N%u, Standard-Prüfsumme %s, Echo %s", cfg.uart_num, cfg.tx_pin,
+           cfg.rx_pin, (unsigned) cfg.baud, cfg.stop_bits, lin::checksum_name(cfg.default_checksum), cfg.tx_echo ? "an" : "aus");
+  std::string t = b;
+  snprintf(b, sizeof(b), "\nBreak %.1f Bit (Baud %u, Low %.0f us, Delimiter %.0f us), Frame max (8 Byte) %.1f ms, Antwort-Timeout %u ms",
+           (double) cfg.brk.break_bits, (unsigned) lin::break_baud(cfg.brk), (double) lin::break_dominant_us(cfg.brk),
+           (double) lin::break_delimiter_us(cfg.brk), lin::frame_max_us(cfg, 8) / 1000.0, (unsigned) lin::response_timeout_ms(cfg, 8));
+  t += b;
+  snprintf(b, sizeof(b), "\nTransaktionen: ok=%lu timeout=%lu checksum=%lu echo=%lu ungueltig=%lu", (unsigned long) st.ok,
+           (unsigned long) st.timeout, (unsigned long) st.checksum, (unsigned long) st.echo, (unsigned long) st.invalid);
+  t += b;
+  c.console->print(t);
+}
+
+void lin_tx(DebugContext &c, const std::vector<std::string> &a) {
+  unsigned long id;
+  if (a.size() < 3 || !parse_num(a[1], 63, &id)) {
+    c.console->print("Aufruf: lin tx <id 0..63> <hex-Byte> [... bis 8] [classic|enhanced|enhanced-np]");
+    return;
+  }
+  lin::Request rq;
+  rq.id = static_cast<uint8_t>(id);
+  rq.type = lin::ReqType::PUBLISH;
+  for (size_t i = 2; i < a.size(); i++) {
+    lin::Checksum cs;
+    if (parse_checksum(a[i], &cs)) {
+      rq.checksum = cs;
+    } else if (rq.len < 8 && parse_hex_byte(a[i], &rq.data[rq.len])) {
+      rq.len++;
+    } else {
+      c.console->print("Ungültiges Argument '" + a[i] + "' (Datenbytes hexadezimal, höchstens 8)");
+      return;
+    }
+  }
+  if (rq.len == 0) {
+    c.console->print("Mindestens ein Datenbyte angeben");
+    return;
+  }
+  CmdScope scope;
+  c.console->print(format_lin_result(rq, c.master->execute(rq)));
+}
+
+void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
+  unsigned long id;
+  if (a.size() < 2 || !parse_num(a[1], 63, &id)) {
+    c.console->print("Aufruf: lin rx <id 0..63> [len 0..8, 0=automatisch] [classic|enhanced|enhanced-np]");
+    return;
+  }
+  lin::Request rq;
+  rq.id = static_cast<uint8_t>(id);
+  rq.type = lin::ReqType::SUBSCRIBE;
+  rq.len = 0;
+  for (size_t i = 2; i < a.size(); i++) {
+    lin::Checksum cs;
+    unsigned long len;
+    if (parse_checksum(a[i], &cs)) {
+      rq.checksum = cs;
+    } else if (parse_num(a[i], 8, &len)) {
+      rq.len = static_cast<uint8_t>(len);
+    } else {
+      c.console->print("Ungültiges Argument '" + a[i] + "'");
+      return;
+    }
+  }
+  CmdScope scope;
+  c.console->print(format_lin_result(rq, c.master->execute(rq)));
+}
+
+void lin_diag(DebugContext &c, const std::vector<std::string> &a) {
+  unsigned long nad;
+  if (a.size() < 3 || !parse_num(a[1], 0x7F, &nad)) {
+    c.console->print("Aufruf: lin diag <nad 0..127> <sid hex> [hex-Bytes ...]");
+    return;
+  }
+  std::vector<uint8_t> req;
+  for (size_t i = 2; i < a.size(); i++) {
+    uint8_t b;
+    if (!parse_hex_byte(a[i], &b)) {
+      c.console->print("Ungültiges Hex-Byte '" + a[i] + "'");
+      return;
+    }
+    req.push_back(b);
+  }
+  CmdScope scope;
+  const lin::DiagResult r = lin::diag_transact(*c.master, static_cast<uint8_t>(nad), req);
+  char b[96];
+  snprintf(b, sizeof(b), "DIAG nad=0x%02X -> %s nad=0x%02X polls=%lu len=%u", (unsigned) nad, lin::diag_status_name(r.status), r.nad,
+           (unsigned long) r.polls, (unsigned) r.payload.size());
+  std::string s = b;
+  if (!r.payload.empty())
+    s += " [" + hex_bytes(r.payload.data(), r.payload.size()) + "]";
+  c.console->print(s);
+}
+
+void lin_brk(DebugContext &c, const std::vector<std::string> &a) {
+  auto &bc = c.master->break_config();
+  if (a.size() >= 3 && lower(a[1]) == "bits") {
+    char *end = nullptr;
+    const float v = strtof(a[2].c_str(), &end);
+    lin::BreakConfig t = bc;
+    t.break_bits = v;
+    if (*end != '\0' || !lin::break_config_valid(t)) {
+      char b[96];
+      snprintf(b, sizeof(b), "Ungültig: Bereich %.0f..%.0f Bit (Spezifikation: Master mindestens 13)", (double) lin::kBreakBitsMin, (double) lin::kBreakBitsMax);
+      c.console->print(b);
+      return;
+    }
+    bc.break_bits = v;
+  } else if (a.size() >= 3 && lower(a[1]) == "delim") {
+    unsigned long us;
+    if (!parse_num(a[2], 2000, &us)) {
+      c.console->print("Ungültig: 0..2000 us");
+      return;
+    }
+    bc.delimiter_extra_us = static_cast<uint32_t>(us);
+  } else if (a.size() != 1) {
+    c.console->print("Aufruf: lin brk | lin brk bits <10..30> | lin brk delim <us>");
+    return;
+  }
+  char b[160];
+  snprintf(b, sizeof(b), "Break %.2f Bit -> Baud %u, Low %.1f us, Delimiter %.1f us (davon extra %u us)", (double) bc.break_bits,
+           (unsigned) lin::break_baud(bc), (double) lin::break_dominant_us(bc), (double) lin::break_delimiter_us(bc), (unsigned) bc.delimiter_extra_us);
+  c.console->print(b);
+}
+
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+void lin_hdr(DebugContext &c, const std::vector<std::string> &a) {
+  unsigned long id, count = 1, period = 20;
+  if (a.size() < 2 || !parse_num(a[1], 63, &id) || (a.size() > 2 && !parse_num(a[2], 1000000, &count)) ||
+      (a.size() > 3 && (!parse_num(a[3], 10000, &period) || period < 1))) {
+    c.console->print("Aufruf: lin hdr <id> [anzahl, 0=bis 'lin stop'] [abstand_ms 1..10000, Standard 20]");
+    return;
+  }
+  if (c.hdr == nullptr) {
+    c.console->print("Break-Test nicht verfügbar");
+    return;
+  }
+  lin::Request rq;
+  rq.id = static_cast<uint8_t>(id);
+  rq.type = lin::ReqType::HEADER_ONLY;
+  if (!c.hdr->start(rq, static_cast<uint32_t>(period), static_cast<uint32_t>(count))) {
+    c.console->print("Break-Test läuft bereits (lin stop)");
+    return;
+  }
+  char b[96];
+  snprintf(b, sizeof(b), "Header-Test gestartet: id=0x%02X pid=0x%02X anzahl=%lu abstand=%lu ms", (unsigned) id, lin::protected_id((uint8_t) id), count, period);
+  c.console->print(b);
+}
+#endif
+
+// lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms>] [classic|enhanced|enhanced-np]
+// Sendet Daten und liest danach unmittelbar einen Antwort-Frame (beides in einem Bus-Auftrag, ohne Tippverzögerung).
+void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
+  static const char *const usage =
+      "Aufruf: lin txrx <id> <hex-Byte> [... bis 8] rx <id> [len 0..8, 0=automatisch] [wait <ms 0..5000>] [classic|enhanced|enhanced-np]";
+  unsigned long tx_id, rx_id;
+  if (a.size() < 5 || !parse_num(a[1], 63, &tx_id)) {
+    c.console->print(usage);
+    return;
+  }
+  lin::Request tx, rx;
+  tx.id = static_cast<uint8_t>(tx_id);
+  tx.type = lin::ReqType::PUBLISH;
+  rx.type = lin::ReqType::SUBSCRIBE;
+  rx.len = 0;
+  size_t i = 2;
+  for (; i < a.size() && lower(a[i]) != "rx"; i++) {
+    if (tx.len >= 8 || !parse_hex_byte(a[i], &tx.data[tx.len])) {
+      c.console->print("Ungültiges Datenbyte '" + a[i] + "' (hexadezimal, höchstens 8)");
+      return;
+    }
+    tx.len++;
+  }
+  if (tx.len == 0 || i + 1 >= a.size() || !parse_num(a[i + 1], 63, &rx_id)) {
+    c.console->print(usage);
+    return;
+  }
+  rx.id = static_cast<uint8_t>(rx_id);
+  unsigned long wait_ms = 0;
+  for (i += 2; i < a.size(); i++) {
+    lin::Checksum cs;
+    unsigned long v;
+    if (lower(a[i]) == "wait") {
+      if (i + 1 >= a.size() || !parse_num(a[i + 1], 5000, &wait_ms)) {
+        c.console->print(usage);
+        return;
+      }
+      i++;
+    } else if (parse_checksum(a[i], &cs)) {
+      tx.checksum = cs;
+      rx.checksum = cs;
+    } else if (parse_num(a[i], 8, &v)) {
+      rx.len = static_cast<uint8_t>(v);
+    } else {
+      c.console->print("Ungültiges Argument '" + a[i] + "'");
+      return;
+    }
+  }
+  CmdScope scope;
+  const auto res = c.master->execute_pair(tx, static_cast<uint32_t>(wait_ms), rx);
+  c.console->print(format_lin_result(tx, res.first) + "\n" + format_lin_result(rx, res.second));
+}
+
+// lin baud [<rate> [1|2]]  Baudrate/Stoppbits des Masters zur Laufzeit ändern (nur RAM, bis "cfg save").
+void lin_baud(DebugContext &c, const std::vector<std::string> &a) {
+  const lin::MasterConfig &cfg = c.master->config();
+  if (a.size() >= 2) {
+    unsigned long rate, stop = cfg.stop_bits;
+    if (!parse_num(a[1], 1000000, &rate) || (a.size() > 2 && !parse_num(a[2], 2, &stop)) || a.size() > 3 || stop < 1) {
+      c.console->print("Aufruf: lin baud [<rate 1200..20000> [stoppbits 1|2]]");
+      return;
+    }
+    if (c.master->set_line(static_cast<uint32_t>(rate), static_cast<uint8_t>(stop)) != ESP_OK) {
+      c.console->print("Ungültig: Baudrate 1200..20000, Stoppbits 1 oder 2");
+      return;
+    }
+  }
+  char b[128];
+  snprintf(b, sizeof(b), "Master-Leitung: %u Baud, %u Stoppbit(s) (8N%u), Break-Baudrate %u", (unsigned) cfg.baud, (unsigned) cfg.stop_bits,
+           (unsigned) cfg.stop_bits, (unsigned) lin::break_baud(cfg.brk));
+  c.console->print(b);
+}
+
+void lin_command(DebugContext &c, const std::vector<std::string> &a) {
+  if (c.master == nullptr) {
+    c.console->print("lin-Befehle gibt es nur im Master-Betrieb (role set master, danach reboot)");
+    return;
+  }
+  const std::string sub = a.empty() ? "status" : lower(a[0]);
+  std::vector<std::string> args = a;
+  if (args.empty())
+    args.push_back("status");
+  if (sub == "status") {
+    lin_status(c);
+  } else if (sub == "txrx") {
+    lin_txrx(c, args);
+  } else if (sub == "baud") {
+    lin_baud(c, args);
+  } else if (sub == "trace") {
+    bool on;
+    if (args.size() < 2 || !parse_onoff(args[1], &on)) {
+      c.console->print("Aufruf: lin trace on|off");
+      return;
+    }
+    if (on) {
+      Console *con = c.console;
+      c.master->set_trace([con](const lin::Request &rq, const lin::Result &r) {
+        if (!tl_in_console_cmd)
+          con->print(format_lin_result(rq, r));
+      });
+    } else {
+      c.master->set_trace(nullptr);
+    }
+    c.console->print(std::string("Trace ") + (on ? "an: jede Transaktion des Masters wird ausgegeben" : "aus"));
+  } else if (sub == "tx") {
+    lin_tx(c, args);
+  } else if (sub == "rx") {
+    lin_rx(c, args);
+  } else if (sub == "diag") {
+    lin_diag(c, args);
+  } else if (sub == "brk") {
+    lin_brk(c, args);
+  } else if (sub == "echo") {
+    bool on;
+    if (args.size() < 2 || !parse_onoff(args[1], &on)) {
+      c.console->print("Aufruf: lin echo on|off (Echo der eigenen Sendedaten auf RX prüfen)");
+      return;
+    }
+    c.master->config().tx_echo = on;
+    c.console->print(std::string("Echo-Prüfung ") + (on ? "an" : "aus"));
+  } else if (sub == "cs") {
+    lin::Checksum cs;
+    if (args.size() < 2 || !parse_checksum(args[1], &cs) || cs == lin::Checksum::AUTO) {
+      c.console->print("Aufruf: lin cs classic|enhanced|enhanced-np (Standard für alle Frames außer ID 60..63)");
+      return;
+    }
+    c.master->config().default_checksum = cs;
+    c.console->print(std::string("Standard-Prüfsumme: ") + lin::checksum_name(cs));
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+  } else if (sub == "hdr") {
+    lin_hdr(c, args);
+  } else if (sub == "stop") {
+    if (c.hdr)
+      c.hdr->stop();
+    c.console->print("Header-Test wird beendet");
+#endif
+  } else {
+    c.console->print("Unbekannter lin-Befehl. Mögliche: status trace tx rx txrx diag baud brk echo cs"
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+                     " hdr stop"
+#endif
+    );
+  }
+  if (c.master_changed && (sub == "brk" || sub == "echo" || sub == "cs" || sub == "baud"))
+    c.master_changed();
+}
+
+int parse_level(const std::string &s) {
+  const std::string l = lower(s);
+  if (l == "none") return 0;
+  if (l == "error") return 1;
+  if (l == "warn") return 2;
+  if (l == "info") return 3;
+  if (l == "debug") return 4;
+  if (l == "verbose") return 5;
+  return -1;
+}
+
+}  // namespace
+
+void register_debug_commands(DebugContext &ctx) {
+  DebugContext *c = &ctx;
+  Console &con = *ctx.console;
+
+  con.add("status", "Rolle, Laufzeit, freier Speicher", [c](const std::vector<std::string> &) {
+    char b[160];
+    snprintf(b, sizeof(b), "Rolle gewählt=%s aktiv=%s | Laufzeit %us | freier Heap %u Byte", role_name(c->requested), role_name(c->active),
+             c->ops.uptime_s ? (unsigned) c->ops.uptime_s() : 0u, c->ops.free_heap ? (unsigned) c->ops.free_heap() : 0u);
+    c->console->print(b);
+  });
+
+  con.add("role", "role | role set master|slave (gilt nach reboot)", [c](const std::vector<std::string> &a) {
+    if (a.empty()) {
+      c->console->print(std::string("Gewählt: ") + role_name(c->requested) + ", aktiv: " + role_name(c->active) +
+                        (c->requested != c->active ? " (Abweichung: Bus-Prüfung fehlgeschlagen oder noch nicht neu gestartet)" : ""));
+      return;
+    }
+    LinRole r;
+    if (a.size() != 2 || lower(a[0]) != "set" || !role_parse(a[1], &r)) {
+      c->console->print("Aufruf: role | role set master|slave");
+      return;
+    }
+    if (!c->ops.store_role || !c->ops.store_role(r)) {
+      c->console->print("Rolle konnte nicht gespeichert werden");
+      return;
+    }
+    c->requested = r;
+    c->console->print(std::string("Rolle '") + role_name(r) + "' gespeichert. Wirksam nach Neustart (reboot).");
+  });
+
+  con.add("reboot", "Neustart", [c](const std::vector<std::string> &) {
+    c->console->print("Neustart ...");
+    if (c->ops.reboot)
+      c->ops.reboot();
+  });
+
+  con.add("log", "log on|off | log level none|error|warn|info|debug|verbose", [c](const std::vector<std::string> &a) {
+    if (a.size() == 1 && (lower(a[0]) == "on" || lower(a[0]) == "off")) {
+      const bool on = lower(a[0]) == "on";
+      if (c->ops.set_log_level)
+        c->ops.set_log_level(on ? c->default_log_level : 0);
+      c->console->print(on ? "Logmeldungen an" : "Logmeldungen aus (Debugger-Ausgabe bleibt)");
+    } else if (a.size() == 2 && lower(a[0]) == "level" && parse_level(a[1]) >= 0) {
+      if (c->ops.set_log_level)
+        c->ops.set_log_level(parse_level(a[1]));
+      c->console->print("Log-Level " + lower(a[1]));
+    } else {
+      c->console->print("Aufruf: log on|off | log level none|error|warn|info|debug|verbose");
+    }
+  });
+
+  con.add("lin", "LIN-Master: status trace tx rx txrx diag baud brk echo cs hdr stop", [c](const std::vector<std::string> &a) { lin_command(*c, a); });
+}
+
+}  // namespace lin_bus_adapter

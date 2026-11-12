@@ -1,0 +1,60 @@
+#pragma once
+// OTA-Updater (läuft auf dem ESP, in der App). Es gibt ausschließlich Pull:
+//   ota_start_url("https://…/lin_bus_adapter.bin")  -> lädt selbst, schreibt, prüft, startet neu
+// Wer das Update auslöst (MQTT-Befehl, RS485-Kommando, …) ist Sache des Aufrufers; die Funktion darf aus jedem
+// Task aufgerufen werden, sie kehrt sofort zurück. Der Download läuft in einem eigenen Task (Core 1, Priorität 3).
+// Es läuft immer höchstens ein Update. Voraussetzung ist eine bestehende IP-Verbindung (WLAN).
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace lin_bus_adapter {
+
+enum class OtaState {
+  IDLE,       // kein Update aktiv; message "abgebrochen" nach einem Abbruch durch ota_cancel()
+  RECEIVING,  // Download läuft, Daten werden in den inaktiven Slot geschrieben
+  FINISHING,  // Image wird geprüft und der Boot-Slot umgeschaltet
+  REBOOTING,  // erfolgreich, Neustart steht unmittelbar bevor
+  FAILED      // letzter Versuch fehlgeschlagen (message nennt den Grund); neuer Versuch jederzeit möglich
+};
+
+struct OtaStatus {
+  OtaState state{OtaState::IDLE};
+  size_t bytes_done{0};
+  size_t bytes_total{0};  // 0 = unbekannt
+  std::string message;
+};
+
+// Gesundheitscheck für die Rollback-Bestätigung: true = Firmware läuft sauber.
+using OtaHealthCheck = std::function<bool()>;
+// Wird bei jedem Zustandswechsel und bei Fortschrittssprüngen (>= 5 %) aufgerufen, aus dem Task, der das Update
+// gerade ausführt. Nicht blockieren. Beispiel: Status auf MQTT veröffentlichen.
+using OtaStatusCallback = std::function<void(const OtaStatus &)>;
+
+// Einmal beim Start aufrufen (nach dem Hochfahren des LIN-Stacks). Loggt die laufende Firmware. Ist das laufende
+// Image "zu prüfen" (frisch per OTA eingespielt), wird nach LBA_OTA_VALIDATE_AFTER_S Sekunden health() geprüft:
+// true -> Image endgültig gültig, false -> sofortiger Rollback auf den vorherigen Slot + Neustart.
+void ota_init(OtaHealthCheck health);
+
+void ota_set_status_callback(OtaStatusCallback cb);
+OtaStatus ota_status();
+bool ota_busy();
+
+// Lädt das Image per HTTPS (Zertifikatsprüfung über das CA-Bündel) und startet bei Erfolg neu.
+// false = es läuft schon ein Update oder die URL ist ungültig. Das Ergebnis kommt über Status/Callback.
+bool ota_start_url(const std::string &url);
+
+// Fordert den Abbruch eines laufenden Updates an. Aus jedem Task aufrufbar, kehrt sofort zurück.
+// true  = Abbruch ist angefordert (oder war es schon). Das Update endet dann mit state IDLE und message
+//         "abgebrochen"; der aktive Slot und der Boot-Slot bleiben unberührt.
+// false = es läuft kein Update, oder es ist zu spät: Sobald der Download vollständig ist und das Image geprüft und
+//         der Boot-Slot umgeschaltet wird (state FINISHING), ist ein Abbruch nicht mehr möglich.
+// Der Abbruch wirkt zwischen zwei Lesezyklen des Downloads, kann also bis zu einem HTTP-Timeout
+// (LBA_OTA_HTTP_TIMEOUT_MS) dauern. Mit ota_busy() bzw. dem Status lässt sich das Ende abwarten.
+bool ota_cancel();
+
+// Verwirft die laufende Firmware und startet den vorherigen Slot (falls vorhanden).
+void ota_rollback_and_reboot();
+
+}  // namespace lin_bus_adapter

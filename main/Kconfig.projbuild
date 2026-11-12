@@ -1,0 +1,192 @@
+menu "LIN-Bus-Adapter (lba)"
+
+    menu "WLAN"
+        comment "Zugangsdaten (SSID, Passwort, zweites Netz) und Broker stehen NICHT hier: Konsole \"cfg set wifi.ssid ...\", \"cfg save\"."
+        config LBA_WIFI_TX_POWER_DBM
+            int "Sendeleistung in dBm"
+            range 2 20
+            default 17
+        config LBA_HOSTNAME
+            string "Hostname"
+            default "lin-bus-adapter"
+    endmenu
+
+    menu "MQTT"
+        config LBA_MQTT_CLIENT_ID
+            string "Client-ID"
+            default "lin-bus-adapter"
+        config LBA_MQTT_BASE_TOPIC
+            string "Basis-Topic"
+            default "lin_bus_adapter"
+            help
+                Wurzel aller Topics, ohne Schrägstrich am Ende. Die Truma-Werte liegen darunter in <Basis>/truma/...
+        config LBA_HA_DISCOVERY
+            bool "Home-Assistant MQTT-Discovery senden"
+            default y
+        config LBA_HA_DISCOVERY_PREFIX
+            string "Discovery-Prefix"
+            depends on LBA_HA_DISCOVERY
+            default "homeassistant"
+        config LBA_NODE_ID
+            string "Node-ID (Gerätekennung/unique_id in HA)"
+            default "lin_bus_adapter"
+            help
+                Kennung des Adapters in Home Assistant. Die Truma erscheint als eigenes Gerät "<Node-ID>_truma".
+        config LBA_DEVICE_NAME
+            string "Gerätename des Adapters in Home Assistant"
+            default "LIN-Bus-Adapter"
+    endmenu
+
+    menu "Uhrzeit"
+        config LBA_NTP_SERVER
+            string "NTP-Server"
+            default "pool.ntp.org"
+        config LBA_TIMEZONE
+            string "Zeitzone (POSIX-TZ)"
+            default "CET-1CEST,M3.5.0,M10.5.0/3"
+            help
+                Die Uhr des CP Plus wird mit der LOKALEN Zeit gestellt.
+    endmenu
+
+    menu "LIN-Bus"
+        config LBA_LIN_UART_NUM
+            int "UART-Nummer"
+            range 1 2
+            default 2
+            help
+                UART0 ist die Konsole/USB-Seriell und darf nicht verwendet werden.
+        config LBA_LIN_TX_PIN
+            int "TX-Pin (GPIO)"
+            default 17
+        config LBA_LIN_RX_PIN
+            int "RX-Pin (GPIO)"
+            default 16
+        config LBA_LIN_CS_PIN
+            int "CS-/SLP-Pin des LIN-Treibers (GPIO, -1 = nicht verbunden)"
+            range -1 39
+            default -1
+        config LBA_LIN_CS_PIN_INVERTED
+            bool "CS-Pin invertiert"
+            default n
+        config LBA_LIN_FAULT_PIN
+            int "Fault-Pin des LIN-Treibers (GPIO, -1 = nicht verbunden)"
+            range -1 39
+            default -1
+        config LBA_LIN_FAULT_PIN_INVERTED
+            bool "Fault-Pin invertiert"
+            default n
+    endmenu
+
+    menu "Truma (LIN-Slave)"
+        choice LBA_TRUMA_LIN_CHECKSUM
+            prompt "LIN-Prüfsumme"
+            default LBA_TRUMA_LIN_CHECKSUM_V2
+            config LBA_TRUMA_LIN_CHECKSUM_V2
+                bool "VERSION_2 (enhanced, Standard)"
+            config LBA_TRUMA_LIN_CHECKSUM_V1
+                bool "VERSION_1 (classic)"
+                help
+                    Nur der Standardwert. Zur Laufzeit: cfg set truma.checksum classic|enhanced, cfg save.
+        endchoice
+        config LBA_TRUMA_LIN_OBSERVER_MODE
+            bool "Observer-Modus (nur mithören, nichts senden)"
+            default n
+            help
+                Sinnvoll, wenn bereits eine echte iNet Box am Bus hängt.
+    endmenu
+
+    menu "OTA-Update"
+        config LBA_OTA_VALIDATE_AFTER_S
+            int "Neues Image nach X Sekunden Laufzeit bestätigen"
+            range 5 600
+            default 30
+            help
+                Nach einem OTA-Update startet das neue Image im Zustand "zu prüfen". Läuft es X Sekunden
+                fehlerfrei (Main-Loop lebt, LIN-UART und LIN-Stack ohne Fehler), wird es endgültig
+                übernommen. Besteht der Check nicht oder startet die Firmware vorher neu (Absturz,
+                Watchdog), fällt der Bootloader auf den vorherigen Slot zurück.
+        config LBA_OTA_REQUIRE_PROJECT_NAME
+            bool "Nur Images desselben Projekts (project_name) akzeptieren"
+            default y
+            help
+                Schutz gegen versehentliches Einspielen fremder Firmware. Das Image muss denselben
+                Projektnamen tragen wie die laufende Firmware.
+        config LBA_OTA_HTTP_TIMEOUT_MS
+            int "HTTP-Timeout für den Download (ms)"
+            range 1000 60000
+            default 10000
+    endmenu
+
+    menu "Rolle (LIN Master / Slave)"
+        config LBA_ROLE_PIN
+            int "GPIO zur Rollenumschaltung der LIN-Hardware"
+            range 0 33
+            default 27
+            help
+                High = Master, hochohmig (externer Pulldown) = Slave. Der Pin ist beim Start und im Slave-Betrieb
+                hochohmig und geht erst nach erfolgreicher Bus-Prüfung auf High.
+        config LBA_DEFAULT_ROLE_MASTER
+            bool "Standardrolle MASTER (gilt, wenn im NVS keine Rolle gespeichert ist)"
+            default n
+            help
+                Die Rolle lässt sich zur Laufzeit über die USB-Konsole ändern (role set master|slave, danach reboot).
+        config LBA_MASTER_PROBE_MS
+            int "Bus-Prüfung vor dem Master-Start (ms)"
+            range 200 30000
+            default 2000
+            help
+                Vor dem Umschalten auf Master lauscht der Adapter so lange auf dem Bus. Ist Verkehr zu hören (anderer Master,
+                z. B. der CP Plus, oder Störungen), wird der Master abgelehnt und der Adapter läuft als Slave.
+        config LBA_MASTER_FORCE
+            bool "Master auch bei Verkehr auf dem Bus erzwingen (gefährlich)"
+            default n
+    endmenu
+
+    menu "USB-Konsole / Debugger (UART0)"
+        config LBA_ENABLE_CONSOLE
+            bool "Konsole einbauen"
+            default y
+        config LBA_CONSOLE_ECHO
+            bool "Eingetippte Zeichen zurückgeben (Echo)"
+            depends on LBA_ENABLE_CONSOLE
+            default y
+    endmenu
+
+    menu "RS485 (UART1)"
+        config LBA_ENABLE_RS485
+            bool "RS485-Schnittstelle einbauen"
+            default y
+            help
+                Eigenes Befehlsprotokoll (#:XXn#), unabhängig von USB und MQTT. Auf diesem Port wird nie geloggt.
+        config LBA_RS485_UART_NUM
+            int "UART-Nummer"
+            depends on LBA_ENABLE_RS485
+            range 1 2
+            default 1
+        config LBA_RS485_TX_PIN
+            int "TX-Pin (GPIO)"
+            depends on LBA_ENABLE_RS485
+            default 25
+        config LBA_RS485_RX_PIN
+            int "RX-Pin (GPIO)"
+            depends on LBA_ENABLE_RS485
+            default 26
+        config LBA_RS485_BAUD
+            int "Baudrate (8N1)"
+            depends on LBA_ENABLE_RS485
+            default 9600
+        config LBA_RS485_CMD_TIMEOUT_MS
+            int "Unvollständigen Befehl nach X ms ohne Zeichen verwerfen"
+            depends on LBA_ENABLE_RS485
+            range 50 10000
+            default 1000
+    endmenu
+
+    config LBA_LIN_CORE_LOG_LEVEL
+        int "Log-Level des LIN-Kerns (3=INFO, 5=DEBUG, 6=VERBOSE, 7=VERY_VERBOSE)"
+        range 1 7
+        default 5
+        help
+            VERBOSE ist sehr gesprächig, nur zum Messen einschalten.
+
+endmenu

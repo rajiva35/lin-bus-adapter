@@ -1,0 +1,42 @@
+# Build artifacts
+build/
+*.o
+*.elf
+*.bin
+*.map
+*.ninja_deps
+*.ninja_log
+
+# ESP-IDF / CMake generated files
+config/
+*.crc
+flasher_args*.json
+flash_args*.json
+partition_table/
+*.pb
+sdkconfig
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS / misc
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.*
+
+# Logs
+*.log
+
+# Handover (local workflow)
+HANDOVER.md

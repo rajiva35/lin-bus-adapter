@@ -1,0 +1,74 @@
+menu "LIN-Master (lin_master)"
+
+    config LIN_MASTER_BAUD
+        int "LIN-Baudrate des Masters"
+        range 1200 20000
+        default 19200
+        help
+            CI-Bus-Geräte (z. B. Dometic-Kühlschränke der 10er-Serie) laufen laut Community-Quellen mit
+            19200 Baud (nicht mit den 9600 Baud des Truma-LIN-Busses). Quelle nicht von Dometic bestätigt,
+            vor dem Einsatz am Gerät prüfen. Wirkt nur in der Master-Rolle.
+
+    config LIN_MASTER_STOP_BITS
+        int "Stoppbits des Masters (1 oder 2)"
+        range 1 2
+        default 1
+        help
+            CI-Bus laut Community-Quellen 8N1. Der Truma-Slave nutzt 8N2 (unabhängig von dieser Einstellung).
+
+    config LIN_MASTER_BREAK_BITS_X10
+        int "Break-Länge in Bitzeiten x10 (135 = 13,5 Bit)"
+        range 100 300
+        default 135
+        help
+            Dominante Dauer des Breaks in Bitzeiten der LIN-Baudrate, mal 10. Die LIN-Spezifikation verlangt
+            mindestens 13 Bit (Master); Slaves erkennen den Break ab 11 Bit. Der Wert 135 ist ein Startwert
+            mit etwas Reserve und noch NICHT am Oszilloskop verifiziert. Zur Laufzeit per Debugger änderbar.
+
+    config LIN_MASTER_DELIMITER_EXTRA_US
+        int "Zusätzliche High-Zeit nach dem Break (µs)"
+        range 0 2000
+        default 0
+        help
+            Das UART-Stoppbit nach dem Break-Byte bildet den Delimiter (bei 2 Stoppbits und 13,5 Bit Break
+            etwa 0,3 ms). Falls Slaves den Delimiter nicht sauber erkennen, hier verlängern.
+
+    config LIN_MASTER_RESPONSE_FACTOR_X10
+        int "Faktor für Antwort-/Frame-Timeout x10 (14 = 1,4)"
+        range 10 100
+        default 14
+        help
+            Die LIN-Spezifikation erlaubt Header und Antwort höchstens das 1,4-Fache der nominalen Zeit.
+            Der Master wartet auf eine Antwort entsprechend lange (plus kleine Reserve).
+
+    config LIN_MASTER_FRAME_GAP_MS
+        int "Mindestabstand zwischen zwei Frames (ms), 0 = automatisch (Frame-Maximalzeit)"
+        range 0 1000
+        default 0
+
+    config LIN_MASTER_TX_ECHO
+        bool "TX wird auf RX zurückgelesen (Echo prüfen)"
+        default y
+        help
+            Die meisten LIN-Transceiver geben das gesendete Signal auf RX zurück. Der Master prüft damit
+            Sync und PID sowie eigene Daten und erkennt Kollisionen. Ohne Echo-Hardware abschalten.
+
+    choice LIN_MASTER_DEFAULT_CHECKSUM
+        prompt "Standard-Prüfsumme (außer Diagnose-IDs 60..63: immer klassisch)"
+        default LIN_MASTER_CHECKSUM_ENHANCED
+        config LIN_MASTER_CHECKSUM_ENHANCED
+            bool "Enhanced nach Spezifikation (PID mit Paritätsbits)"
+        config LIN_MASTER_CHECKSUM_ENHANCED_NP
+            bool "Enhanced, PID ohne Paritätsbits (Sonderfall, nur für Experimente)"
+        config LIN_MASTER_CHECKSUM_CLASSIC
+            bool "Classic (nur Daten)"
+    endchoice
+
+    config LIN_MASTER_BREAK_TESTER
+        bool "Break-Testwerkzeug einbauen (Header wiederholt senden, zum Ausmessen)"
+        default y
+        help
+            Kann ganz entfernt werden. Das Werkzeug sendet nur Header (Break, Sync, PID) und kann auf einem
+            anderen ESP32 für Messungen wiederverwendet werden.
+
+endmenu

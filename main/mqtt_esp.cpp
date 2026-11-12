@@ -1,0 +1,93 @@
+#include "mqtt_esp.h"
+
+#include <cstring>
+
+#include "esp_crt_bundle.h"
+#include "esp_log.h"
+#include "sdkconfig.h"
+
+namespace lin_bus_adapter {
+
+static const char *const TAG = "lba_mqtt_esp";
+
+void EspMqttTransport::start(MqttListener *listener, const std::string &base_topic, const MqttCredentials &creds) {
+  this->creds_ = creds;
+  this->listener_ = listener;
+  this->status_topic_ = base_topic + "/status";
+  this->client_id_ = CONFIG_LBA_MQTT_CLIENT_ID;
+
+  esp_mqtt_client_config_t cfg = {};
+  cfg.broker.address.uri = this->creds_.uri.c_str();
+#ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
+  cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
+#endif
+  cfg.credentials.client_id = this->client_id_.c_str();
+  if (!this->creds_.user.empty()) {
+    cfg.credentials.username = this->creds_.user.c_str();
+    cfg.credentials.authentication.password = this->creds_.pass.c_str();
+  }
+  cfg.session.keepalive = 30;
+  cfg.session.last_will.topic = this->status_topic_.c_str();
+  cfg.session.last_will.msg = "offline";
+  cfg.session.last_will.msg_len = 7;
+  cfg.session.last_will.qos = 1;
+  cfg.session.last_will.retain = 1;
+  cfg.network.reconnect_timeout_ms = 5000;
+  // Die größte Discovery-Nachricht (Climate) ist ~1 KB.
+  cfg.buffer.size = 2048;
+  cfg.buffer.out_size = 2048;
+
+  this->client_ = esp_mqtt_client_init(&cfg);
+  if (this->client_ == nullptr) {
+    ESP_LOGE(TAG, "esp_mqtt_client_init fehlgeschlagen");
+    return;
+  }
+  esp_mqtt_client_register_event(this->client_, MQTT_EVENT_ANY, &EspMqttTransport::event_handler_, this);
+  esp_mqtt_client_start(this->client_);
+}
+
+bool EspMqttTransport::publish(const std::string &topic, const std::string &payload, int qos, bool retain) {
+  if (!this->connected_ || this->client_ == nullptr)
+    return false;
+  // enqueue: blockiert nicht (Versand im MQTT-Task); store=true -> auch QoS 0 geht durch den Outbox-Puffer.
+  int id = esp_mqtt_client_enqueue(this->client_, topic.c_str(), payload.data(), (int) payload.size(), qos,
+                                   retain ? 1 : 0, true);
+  return id >= 0;
+}
+
+bool EspMqttTransport::subscribe(const std::string &topic, int qos) {
+  if (!this->connected_ || this->client_ == nullptr)
+    return false;
+  return esp_mqtt_client_subscribe_single(this->client_, topic.c_str(), qos) >= 0;
+}
+
+void EspMqttTransport::event_handler_(void *arg, esp_event_base_t, int32_t id, void *data) {
+  auto *self = static_cast<EspMqttTransport *>(arg);
+  auto *ev = static_cast<esp_mqtt_event_handle_t>(data);
+  switch ((esp_mqtt_event_id_t) id) {
+    case MQTT_EVENT_CONNECTED:
+      ESP_LOGI(TAG, "MQTT verbunden");
+      self->connected_ = true;
+      self->listener_->on_mqtt_connected();
+      break;
+    case MQTT_EVENT_DISCONNECTED:
+      ESP_LOGW(TAG, "MQTT getrennt");
+      self->connected_ = false;
+      self->listener_->on_mqtt_disconnected();
+      break;
+    case MQTT_EVENT_DATA:
+      // Nur vollständige, nicht fragmentierte Nachrichten (alle Befehle sind winzig).
+      if (ev->current_data_offset == 0 && ev->data_len == ev->total_data_len && ev->topic != nullptr) {
+        self->listener_->on_mqtt_message(std::string(ev->topic, ev->topic_len), std::string(ev->data, ev->data_len),
+                                       ev->retain != 0);
+      }
+      break;
+    case MQTT_EVENT_ERROR:
+      ESP_LOGW(TAG, "MQTT-Fehler (Typ %d)", ev->error_handle ? (int) ev->error_handle->error_type : -1);
+      break;
+    default:
+      break;
+  }
+}
+
+}  // namespace lin_bus_adapter

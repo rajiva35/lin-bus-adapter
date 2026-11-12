@@ -1,0 +1,287 @@
+#include "ota_update.h"
+
+#include <atomic>
+#include <cstring>
+#include <mutex>
+
+#include "esp_app_format.h"
+#include "esp_crt_bundle.h"
+#include "esp_err.h"
+#include "esp_http_client.h"
+#include "esp_https_ota.h"
+#include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
+
+namespace lin_bus_adapter {
+
+static const char *const TAG = "lba_ota";
+
+// ------------------------------------------------------------------ Zustand
+static std::atomic<bool> s_active{false};  // ein Update läuft (Pull-Task aktiv)
+static std::atomic<OtaState> s_state{OtaState::IDLE};
+static std::atomic<size_t> s_done{0};
+static std::atomic<size_t> s_total{0};
+static std::mutex s_mutex;
+static std::string s_message;
+static OtaStatusCallback s_callback;
+static OtaHealthCheck s_health;
+// Abbruch: 0 = nein, 1 = angefordert, 2 = gesperrt (Punkt ohne Rückkehr erreicht: Image prüfen/Boot-Slot umschalten)
+static std::atomic<int> s_cancel{0};
+
+static bool claim() {
+  bool expected = false;
+  return s_active.compare_exchange_strong(expected, true);
+}
+
+static void publish(OtaState st, const std::string &msg) {
+  OtaStatus s;
+  OtaStatusCallback cb;
+  {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_state = st;
+    s_message = msg;
+    cb = s_callback;
+    s.state = st;
+    s.bytes_done = s_done;
+    s.bytes_total = s_total;
+    s.message = msg;
+  }
+  if (cb)
+    cb(s);
+}
+
+static void fail(const std::string &msg) {
+  ESP_LOGE(TAG, "OTA fehlgeschlagen: %s", msg.c_str());
+  publish(OtaState::FAILED, msg);
+  s_active = false;
+}
+
+static bool cancel_requested() { return s_cancel.load() == 1; }
+
+// Benutzerabbruch: Download verwerfen (Handle, falls schon vorhanden), Updater wieder freigeben.
+static void finish_cancelled(esp_https_ota_handle_t handle) {
+  if (handle != nullptr)
+    esp_https_ota_abort(handle);
+  ESP_LOGW(TAG, "OTA abgebrochen");
+  publish(OtaState::IDLE, "abgebrochen");
+  s_active = false;
+}
+
+static void reboot_soon() {
+  publish(OtaState::REBOOTING, "Update ok, Neustart");
+  vTaskDelay(pdMS_TO_TICKS(1000));  // Zeit, den Status noch zu melden
+  esp_restart();                    // kehrt auf dem Gerät nicht zurück
+  s_active = false;                 // nur falls der Neustart ausbleibt: Updater nicht dauerhaft blockieren
+}
+
+// Passt das neue Image zur laufenden Firmware? Rückgabe "" = ok, sonst Fehlertext.
+static std::string check_image_desc(const esp_app_desc_t *nd) {
+  const esp_partition_t *running = esp_ota_get_running_partition();
+  esp_app_desc_t rd;
+  if (running != nullptr && esp_ota_get_partition_description(running, &rd) == ESP_OK) {
+    ESP_LOGI(TAG, "Laufend: %s v%s | Neu: %s v%s", rd.project_name, rd.version, nd->project_name, nd->version);
+#ifdef CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME
+    if (strncmp(rd.project_name, nd->project_name, sizeof(rd.project_name)) != 0)
+      return std::string("falsches Projekt im Image: '") + nd->project_name + "'";
+#endif
+  }
+  return "";
+}
+
+// Fortschritt melden, aber nicht bei jedem Chunk (Callback soll selten laufen).
+static void progress(size_t done, size_t total, size_t *last_reported) {
+  s_done = done;
+  s_total = total;
+  const size_t step = total > 0 ? total / 20 : 65536;  // 5 % bzw. 64 KB
+  if (done - *last_reported >= (step ? step : 1)) {
+    *last_reported = done;
+    publish(OtaState::RECEIVING, "");
+  }
+}
+
+// ------------------------------------------------------------------ Rollback-Bestätigung
+static void validate_cb(void *) {
+  const bool healthy = s_health ? s_health() : true;
+  if (healthy) {
+    esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+    ESP_LOGI(TAG, "Neues Image bestätigt (%s)", err == ESP_OK ? "ok" : "Fehler");
+  } else {
+    ESP_LOGE(TAG, "Gesundheitscheck nach OTA nicht bestanden -> Rollback");
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+  }
+}
+
+void ota_init(OtaHealthCheck health) {
+  s_health = std::move(health);
+  const esp_partition_t *running = esp_ota_get_running_partition();
+  if (running == nullptr)
+    return;
+  esp_app_desc_t desc;
+  if (esp_ota_get_partition_description(running, &desc) == ESP_OK)
+    ESP_LOGI(TAG, "Firmware %s v%s, Slot '%s'", desc.project_name, desc.version, running->label);
+
+  esp_ota_img_states_t state;
+  if (esp_ota_get_state_partition(running, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY) {
+    ESP_LOGW(TAG, "Image ist noch unbestätigt, Bestätigung nach %d s", CONFIG_LBA_OTA_VALIDATE_AFTER_S);
+    static esp_timer_handle_t timer = nullptr;
+    esp_timer_create_args_t args = {};
+    args.callback = validate_cb;
+    args.name = "ota_validate";
+    if (esp_timer_create(&args, &timer) == ESP_OK)
+      esp_timer_start_once(timer, (uint64_t) CONFIG_LBA_OTA_VALIDATE_AFTER_S * 1000000ULL);
+  }
+}
+
+void ota_rollback_and_reboot() {
+  ESP_LOGW(TAG, "Rollback angefordert");
+  esp_ota_mark_app_invalid_rollback_and_reboot();  // kehrt nur zurück, wenn es keinen gültigen Vorgänger gibt
+  ESP_LOGE(TAG, "Rollback nicht möglich (kein gültiger vorheriger Slot)");
+}
+
+// ------------------------------------------------------------------ Status
+void ota_set_status_callback(OtaStatusCallback cb) {
+  std::lock_guard<std::mutex> lock(s_mutex);
+  s_callback = std::move(cb);
+}
+
+OtaStatus ota_status() {
+  std::lock_guard<std::mutex> lock(s_mutex);
+  OtaStatus s;
+  s.state = s_state;
+  s.bytes_done = s_done;
+  s.bytes_total = s_total;
+  s.message = s_message;
+  return s;
+}
+
+bool ota_busy() { return s_active; }
+
+// ------------------------------------------------------------------ Pull (HTTPS)
+static void pull_task(void *arg) {
+  std::string *url_ptr = static_cast<std::string *>(arg);
+  const std::string url = *url_ptr;
+  delete url_ptr;
+
+  s_done = 0;
+  s_total = 0;
+  publish(OtaState::RECEIVING, "Verbinde");
+  if (cancel_requested()) {  // Abbruch kam schon vor dem Start des Tasks
+    finish_cancelled(nullptr);
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  esp_http_client_config_t http = {};
+  http.url = url.c_str();
+  http.timeout_ms = CONFIG_LBA_OTA_HTTP_TIMEOUT_MS;
+  http.keep_alive_enable = true;
+  http.crt_bundle_attach = esp_crt_bundle_attach;
+  esp_https_ota_config_t cfg = {};
+  cfg.http_config = &http;
+
+  esp_https_ota_handle_t handle = nullptr;
+  esp_err_t err = esp_https_ota_begin(&cfg, &handle);
+  if (err != ESP_OK) {
+    fail(std::string("Download konnte nicht gestartet werden: ") + esp_err_to_name(err));
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  if (cancel_requested()) {  // während des Verbindungsaufbaus angefordert
+    finish_cancelled(handle);
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  esp_app_desc_t new_desc;
+  err = esp_https_ota_get_img_desc(handle, &new_desc);
+  std::string why = err == ESP_OK ? check_image_desc(&new_desc) : std::string("Image-Header nicht lesbar");
+  if (!why.empty()) {
+    esp_https_ota_abort(handle);
+    fail(why);
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  const int size = esp_https_ota_get_image_size(handle);
+  s_total = size > 0 ? (size_t) size : 0;
+  size_t last = 0;
+  bool cancelled = false;
+  while ((err = esp_https_ota_perform(handle)) == ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
+    const int read = esp_https_ota_get_image_len_read(handle);
+    progress(read > 0 ? (size_t) read : 0, s_total, &last);
+    if (cancel_requested()) {
+      cancelled = true;
+      break;
+    }
+  }
+  if (cancelled) {
+    finish_cancelled(handle);
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  if (err != ESP_OK || !esp_https_ota_is_complete_data_received(handle)) {
+    esp_https_ota_abort(handle);
+    fail(err != ESP_OK ? std::string("Übertragung fehlgeschlagen: ") + esp_err_to_name(err)
+                       : std::string("Übertragung unvollständig"));
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  // Punkt ohne Rückkehr: Ab hier wird geprüft und der Boot-Slot umgeschaltet. Das Flag wird atomar gesperrt;
+  // ota_cancel() kann danach nichts mehr bewirken. War der Abbruch schon angefordert, gilt er noch.
+  int expected = 0;
+  if (!s_cancel.compare_exchange_strong(expected, 2)) {
+    finish_cancelled(handle);
+    vTaskDelete(nullptr);
+    return;
+  }
+  publish(OtaState::FINISHING, "Prüfe Image");
+  err = esp_https_ota_finish(handle);  // prüft das Image, schaltet den Boot-Slot um
+  if (err != ESP_OK) {
+    fail(err == ESP_ERR_OTA_VALIDATE_FAILED ? std::string("Image ungültig (Prüfung fehlgeschlagen)")
+                                            : std::string("Abschluss fehlgeschlagen: ") + esp_err_to_name(err));
+    vTaskDelete(nullptr);
+    return;
+  }
+  reboot_soon();
+  vTaskDelete(nullptr);
+}
+
+bool ota_start_url(const std::string &url) {
+  if (url.empty() || url.size() > 512) {
+    ESP_LOGW(TAG, "Ungültige URL");
+    return false;
+  }
+  if (!claim()) {
+    ESP_LOGW(TAG, "Update läuft bereits");
+    return false;
+  }
+  s_cancel = 0;  // Abbruch-Flag eines früheren Updates zurücksetzen
+  auto *arg = new std::string(url);
+  if (xTaskCreatePinnedToCore(pull_task, "ota_pull", 8192, arg, 3, nullptr, 1) != pdPASS) {
+    delete arg;
+    fail("Task konnte nicht gestartet werden");
+    return false;
+  }
+  return true;
+}
+
+bool ota_cancel() {
+  if (!s_active)
+    return false;
+  int expected = 0;
+  if (s_cancel.compare_exchange_strong(expected, 1)) {
+    ESP_LOGW(TAG, "Abbruch angefordert");
+    return true;
+  }
+  return expected == 1;  // schon angefordert: idempotent; 2 = Punkt ohne Rückkehr erreicht, zu spät
+}
+
+}  // namespace lin_bus_adapter

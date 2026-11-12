@@ -1,0 +1,8 @@
+idf_component_register(
+    SRCS "main.cpp" "wifi.cpp" "mqtt_esp.cpp" "ota_update.cpp" "truma_bridge.cpp" "truma_bridge_discovery.cpp"
+         "role.cpp" "console.cpp" "console_port.cpp" "debug_commands.cpp" "rs485.cpp" "rs485_port.cpp" "master_mqtt.cpp"
+         "config.cpp" "config_nvs.cpp" "config_apply.cpp" "config_commands.cpp"
+    INCLUDE_DIRS "."
+    REQUIRES truma_inetbox esphome_compat lin_master esp_wifi esp_netif esp_event nvs_flash mqtt esp-tls esp_timer driver app_update esp_https_ota esp_http_client
+)
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error)

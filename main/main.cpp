@@ -1,0 +1,380 @@
+// lin_bus_adapter: LIN-Bus-Adapter auf ESP32 (ESP-IDF, kein ESPHome) mit wählbarer Rolle.
+//
+//   Rolle SLAVE   Truma iNet-Box-Emulation (LIN-Slave) mit MQTT-Bridge zum CP Plus
+//   Rolle MASTER  LIN-Master mit Debugger (USB-Konsole), später Geräte mit eigenen MQTT-Topics
+//
+// Die Rolle wird beim Start gewählt (NVS "lba_role"/"role", Standard aus Kconfig) und über IO27 an die LIN-Hardware gemeldet
+// (High = Master, hochohmig = Slave). Ein Wechsel erfordert einen Neustart. Rollenunabhängig laufen WLAN, MQTT, OTA,
+// die USB-Konsole (UART0) und die RS485-Schnittstelle (UART1).
+//
+// Aufbau (siehe README.md, LIN_MASTER.md):
+//   LIN-Kern + Truma-Anwendungsschicht  components/truma_inetbox  (unverändert aus dem ESPHome-Projekt)
+//   ESPHome-Shims                       components/esphome_compat
+//   LIN-Master                          components/lin_master
+//   MQTT-Bridge (Slave)                 main/truma_bridge*.cpp      MQTT (Master): main/master_mqtt.*
+//   WLAN/SNTP/esp-mqtt                  main/wifi.cpp, main/mqtt_esp.cpp
+//   Konsole/Debugger, RS485             main/console*.cpp, main/debug_commands.cpp, main/rs485*.cpp
+#include <atomic>
+#include <cstdlib>
+#include <functional>
+#include <ctime>
+#include <string>
+
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nvs_flash.h"
+#include "sdkconfig.h"
+
+#include "TrumaiNetBoxApp.h"
+#include "esphome/components/time/real_time_clock.h"
+#include "esphome/components/uart/uart_component_esp_idf.h"
+#include "esphome/core/hal.h"
+#include "config.h"
+#include "config_apply.h"
+#include "config_commands.h"
+#include "config_nvs.h"
+#include "console_port.h"
+#include "debug_commands.h"
+#include "lin_master.h"
+#include "lin_scheduled.h"
+#include "master_mqtt.h"
+#include "mqtt_esp.h"
+#include "ota_update.h"
+#include "role.h"
+#include "rs485_port.h"
+#include "truma_bridge.h"
+#include "lba_version.h"
+#include "wifi.h"
+
+using namespace esphome;
+using namespace esphome::truma_inetbox;
+using namespace lin_bus_adapter;
+
+static const char *const TAG = "lba_main";
+
+// Objekte leben für die gesamte Laufzeit. App und UART werden wie unter ESPHome erst in app_main angelegt
+// (ihre Konstruktoren erzeugen FreeRTOS-Queues).
+// --- Slave
+static uart::IDFUARTComponent *s_uart = nullptr;
+static EspGpioPin s_tx_pin(CONFIG_LBA_LIN_TX_PIN, EspGpioPin::OUTPUT);
+static EspGpioPin s_rx_pin(CONFIG_LBA_LIN_RX_PIN, EspGpioPin::INPUT_PULLUP);
+static time::RealTimeClock s_rtc;
+static TrumaiNetBoxApp *s_app = nullptr;
+static TrumaBridge *s_bridge = nullptr;
+// --- Master
+static lin::LinMaster *s_master = nullptr;
+static MasterMqtt *s_master_mqtt = nullptr;
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft im Master-Task
+#endif
+// --- gemeinsam
+static NvsConfigStore s_cfg_store;
+static Config *s_cfg = nullptr;  // Laufzeit-Konfiguration (NVS), siehe config.h
+static EspMqttTransport s_transport;
+static LinRole s_requested = LinRole::SLAVE;
+static LinRole s_active = LinRole::SLAVE;
+static std::atomic<uint32_t> s_loop_alive_ms{0};  // Lebenszeichen der Main-Loop für den OTA-Gesundheitscheck
+static std::function<void(const std::string &, const std::string &)> s_set_info;  // Info-Topics (rollenabhängig)
+#if CONFIG_LBA_ENABLE_CONSOLE
+static Console *s_console = nullptr;
+static DebugContext s_debug;
+#endif
+#if CONFIG_LBA_ENABLE_RS485
+static Rs485Dispatcher s_rs485_dispatcher;
+static Rs485Port *s_rs485 = nullptr;
+#endif
+
+// Kconfig-Level (3 INFO, 5 DEBUG, 6/7 VERBOSE) -> ESP-Log-Level
+static esp_log_level_t to_esp_level(int l) {
+  switch (l) {
+    case 0: return ESP_LOG_NONE;
+    case 1: return ESP_LOG_ERROR;
+    case 2: return ESP_LOG_WARN;
+    case 3:
+    case 4: return ESP_LOG_INFO;
+    case 5: return ESP_LOG_DEBUG;
+    default: return ESP_LOG_VERBOSE;
+  }
+}
+
+// Konsolen-Level (0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose) setzen. Der Netzwerk-Stack bleibt bei INFO.
+static void apply_console_log_level(int l) {
+  static const esp_log_level_t map[6] = {ESP_LOG_NONE, ESP_LOG_ERROR, ESP_LOG_WARN, ESP_LOG_INFO, ESP_LOG_DEBUG, ESP_LOG_VERBOSE};
+  const esp_log_level_t lvl = map[l < 0 ? 0 : (l > 5 ? 5 : l)];
+  esp_log_level_set("*", lvl);
+  if (lvl > ESP_LOG_INFO) {
+    for (const char *t : {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls", "mbedtls",
+                          "phy_init", "esp_netif_lwip"})
+      esp_log_level_set(t, ESP_LOG_INFO);
+  }
+}
+
+static int console_level_from_kconfig(int l) { return l <= 3 ? l : (l == 5 ? 4 : (l >= 6 ? 5 : 3)); }
+
+// ---------------------------------------------------------------- Master
+static bool start_master() {
+  lin::MasterConfig mc = lin::MasterConfig::from_kconfig();
+  mc.uart_num = CONFIG_LBA_LIN_UART_NUM;
+  mc.tx_pin = CONFIG_LBA_LIN_TX_PIN;
+  mc.rx_pin = CONFIG_LBA_LIN_RX_PIN;
+  apply_master_config(*s_cfg, mc);  // Baud, Stoppbits, Prüfsumme, Break usw. aus der Konfiguration (Standard = Kconfig)
+  s_master = new lin::LinMaster(mc);
+  if (s_master->setup() != ESP_OK) {
+    ESP_LOGE(TAG, "Master: UART-Setup fehlgeschlagen -> Slave");
+    delete s_master;
+    s_master = nullptr;
+    return false;
+  }
+  // Schutz vor einem zweiten Master: IO27 ist noch hochohmig (Hardware im Slave-Modus). Hört der Adapter jetzt Verkehr auf
+  // dem Bus, ist bereits ein Master (z. B. der CP Plus) aktiv.
+  const uint32_t seen = s_master->probe_bus(CONFIG_LBA_MASTER_PROBE_MS);
+#ifndef CONFIG_LBA_MASTER_FORCE
+  if (seen > 0) {
+    ESP_LOGE(TAG, "Master abgelehnt: %u Byte(s) in %d ms auf dem LIN-Bus (anderer Master oder Störung?) -> Slave",
+             (unsigned) seen, CONFIG_LBA_MASTER_PROBE_MS);
+    s_master->teardown();
+    delete s_master;
+    s_master = nullptr;
+    return false;
+  }
+#else
+  if (seen > 0)
+    ESP_LOGW(TAG, "Bus nicht ruhig (%u Byte(s)), Master wird per Kconfig erzwungen", (unsigned) seen);
+#endif
+  role_pin_master(CONFIG_LBA_ROLE_PIN);
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+  s_hdr = new lin::ScheduledFrame("hdr");
+  s_master->add_device(s_hdr);  // vor start_task(): die Geräteliste wird im Master-Task ohne Sperre gelesen
+#endif
+  s_master->start_task(0, 24);
+  ESP_LOGI(TAG, "Rolle MASTER aktiv (IO%d = High)", CONFIG_LBA_ROLE_PIN);
+  return true;
+}
+
+// ---------------------------------------------------------------- Slave (Truma iNet-Box-Emulation, Code wie zuvor)
+static void start_slave() {
+  s_uart = new uart::IDFUARTComponent();
+  s_app = new TrumaiNetBoxApp();
+
+  // ---- LIN-Stack zuerst: der CP Plus fragt sofort nach dem Einschalten ----
+  s_uart->set_uart_num((uart_port_t) CONFIG_LBA_LIN_UART_NUM);
+  s_uart->set_tx_pin(&s_tx_pin);
+  s_uart->set_rx_pin(&s_rx_pin);
+  s_uart->set_baud_rate(9600);
+  s_uart->set_stop_bits(2);
+  s_uart->set_data_bits(8);
+  s_uart->set_parity(uart::UART_CONFIG_PARITY_NONE);
+  s_uart->set_rx_buffer_size(256);
+  s_uart->setup();
+
+  s_app->set_uart_parent(s_uart);
+  s_app->set_update_interval(500);
+  s_app->set_lin_checksum(s_cfg->get("truma.checksum") == "classic" ? LIN_CHECKSUM::LIN_CHECKSUM_VERSION_1
+                                                                    : LIN_CHECKSUM::LIN_CHECKSUM_VERSION_2);
+  s_app->set_observer_mode(s_cfg->get_bool("truma.observer"));
+  s_app->set_time(&s_rtc);
+
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+  static EspGpioPin cs_pin(CONFIG_LBA_LIN_CS_PIN, EspGpioPin::OUTPUT,
+#ifdef CONFIG_LBA_LIN_CS_PIN_INVERTED
+                           true
+#else
+                           false
+#endif
+  );
+  s_app->set_cs_pin(&cs_pin);
+#endif
+#if CONFIG_LBA_LIN_FAULT_PIN >= 0
+  static EspGpioPin fault_pin(CONFIG_LBA_LIN_FAULT_PIN, EspGpioPin::INPUT_PULLUP,
+#ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
+                              true
+#else
+                              false
+#endif
+  );
+  s_app->set_fault_pin(&fault_pin);
+#endif
+
+  s_app->setup();  // startet die beiden LIN-Tasks (Core 0)
+  ESP_LOGI(TAG, "Rolle SLAVE aktiv: LIN auf UART%d (TX %d / RX %d)", CONFIG_LBA_LIN_UART_NUM, CONFIG_LBA_LIN_TX_PIN,
+           CONFIG_LBA_LIN_RX_PIN);
+}
+
+// Main-Loop (entspricht ESPHome's Application::loop(), ebenfalls auf Core 1).
+static void main_loop_task(void *) {
+  uint32_t last_info_ms = 0;
+  std::string last_ip;
+  for (;;) {
+    const uint32_t now = millis();
+    s_loop_alive_ms = now;
+    if (s_active == LinRole::SLAVE) {
+      s_app->scheduler_tick(now);  // Intervalle (Log-Queue alle 50 ms) + update() alle 500 ms
+      s_bridge->loop(now);
+    } else {
+      s_master_mqtt->loop();
+    }
+
+    if (now - last_info_ms >= 10000) {
+      last_info_ms = now;
+      const std::string ip = wifi_ip();
+      if (ip != last_ip) {
+        last_ip = ip;
+        s_set_info("ip", ip.empty() ? "unknown" : ip);
+      }
+      const int rssi = wifi_rssi();
+      s_set_info("wifi_rssi", rssi == 0 ? "unknown" : std::to_string(rssi));
+      s_set_info("uptime", std::to_string((long) (esp_timer_get_time() / 1000000)));
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+extern "C" void app_main(void) {
+  esp_log_level_set("*", to_esp_level(CONFIG_LBA_LIN_CORE_LOG_LEVEL));
+  if (CONFIG_LBA_LIN_CORE_LOG_LEVEL > 3) {  // Netzwerk-Stack nicht mit VERBOSE fluten
+    for (const char *t : {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls",
+                          "mbedtls", "phy_init", "esp_netif_lwip"})
+      esp_log_level_set(t, ESP_LOG_INFO);
+  }
+
+  esp_err_t err = nvs_flash_init();
+  if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    ESP_ERROR_CHECK(nvs_flash_erase());
+    err = nvs_flash_init();
+  }
+  ESP_ERROR_CHECK(err);
+  ESP_ERROR_CHECK(esp_netif_init());
+  ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+  // Laufzeit-Konfiguration laden (ungültige Werte fallen einzeln auf den Standard zurück, der Start bricht nie ab).
+  s_cfg = new Config(config_keys(), &s_cfg_store);
+  for (const auto &m : s_cfg->load().messages)
+    ESP_LOGW(TAG, "%s", m.c_str());
+
+  setenv("TZ", s_cfg->get("tz").c_str(), 1);
+  tzset();
+
+  // ---- Rolle wählen. IO27 sofort hochohmig: bis zur Entscheidung läuft die Hardware im Slave-Modus. ----
+  role_pin_release(CONFIG_LBA_ROLE_PIN);
+#ifdef CONFIG_LBA_DEFAULT_ROLE_MASTER
+  s_requested = role_load(LinRole::MASTER);
+#else
+  s_requested = role_load(LinRole::SLAVE);
+#endif
+  s_active = LinRole::SLAVE;
+  if (s_requested == LinRole::MASTER && start_master())
+    s_active = LinRole::MASTER;
+  if (s_active == LinRole::SLAVE)
+    start_slave();
+
+  // ---- MQTT-Anbindung je nach aktiver Rolle ----
+  BridgeConfig cfg;
+  cfg.base_topic = CONFIG_LBA_MQTT_BASE_TOPIC;
+  cfg.node_id = CONFIG_LBA_NODE_ID;
+  cfg.device_name = CONFIG_LBA_DEVICE_NAME;
+#ifdef CONFIG_LBA_HA_DISCOVERY
+  cfg.discovery_enabled = true;
+  cfg.discovery_prefix = CONFIG_LBA_HA_DISCOVERY_PREFIX;
+#else
+  cfg.discovery_enabled = false;
+#endif
+  MqttListener *listener = nullptr;
+  if (s_active == LinRole::SLAVE) {
+    static TrumaBridge bridge(s_app, &s_transport, cfg);
+    s_bridge = &bridge;
+    bridge.setup();
+    s_set_info = [](const std::string &k, const std::string &v) { s_bridge->set_info(k, v); };
+    listener = &bridge;
+  } else {
+    s_master_mqtt = new MasterMqtt(&s_transport, cfg.base_topic);
+    s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
+    listener = s_master_mqtt;
+  }
+  s_set_info("version", LBA_ADAPTER_VERSION);
+  s_set_info("role", role_name(s_active));
+  s_set_info("role_requested", role_name(s_requested));
+
+  // ---- USB-Konsole / Debugger (UART0) ----
+#if CONFIG_LBA_ENABLE_CONSOLE
+  s_console = new Console(console_stdout_write, CONFIG_LBA_CONSOLE_ECHO);
+  s_debug.console = s_console;
+  s_debug.master = s_master;  // nullptr im Slave-Betrieb
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+  s_debug.hdr = s_hdr;
+#endif
+  s_debug.requested = s_requested;
+  s_debug.active = s_active;
+  s_debug.default_log_level = console_level_from_kconfig(CONFIG_LBA_LIN_CORE_LOG_LEVEL);
+  s_debug.ops.reboot = []() { esp_restart(); };
+  s_debug.ops.store_role = [](LinRole r) { return role_store(r); };
+  s_debug.ops.set_log_level = [](int l) { apply_console_log_level(l); };
+  s_debug.ops.free_heap = []() { return (uint32_t) esp_get_free_heap_size(); };
+  s_debug.ops.uptime_s = []() { return (uint32_t) (esp_timer_get_time() / 1000000); };
+  s_debug.master_changed = []() {
+    if (s_master != nullptr)
+      capture_master_config(*s_cfg, s_master->config());  // "lin brk/cs/echo/baud": Stand als ungespeicherte Änderung übernehmen
+  };
+  register_debug_commands(s_debug);
+  register_config_commands(*s_console, *s_cfg, [](const std::string &) -> std::string {
+    // Nur sofort wirksame Schlüssel (master.*) kommen hierher.
+    if (s_master == nullptr)
+      return "Master nicht aktiv: gilt, sobald der Master läuft (role set master, reboot)";
+    return apply_master_live(*s_cfg, *s_master) == ESP_OK ? "" : "Leitung konnte nicht umgestellt werden";
+  });
+  if (console_start_uart0(*s_console) != ESP_OK)
+    ESP_LOGW(TAG, "USB-Konsole konnte nicht gestartet werden");
+#endif
+
+  // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehlsliste folgt (Dispatcher ist noch leer). ----
+#if CONFIG_LBA_ENABLE_RS485
+  Rs485Config rc;
+  rc.uart_num = CONFIG_LBA_RS485_UART_NUM;
+  rc.tx_pin = CONFIG_LBA_RS485_TX_PIN;
+  rc.rx_pin = CONFIG_LBA_RS485_RX_PIN;
+  rc.baud = CONFIG_LBA_RS485_BAUD;
+  rc.cmd_timeout_ms = CONFIG_LBA_RS485_CMD_TIMEOUT_MS;
+  s_rs485 = new Rs485Port(s_rs485_dispatcher, rc);
+  if (s_rs485->start() != ESP_OK)
+    ESP_LOGW(TAG, "RS485 konnte nicht gestartet werden");
+#endif
+
+  // WLAN ist aus, solange keine SSID konfiguriert ist (cfg set wifi.ssid ...). MQTT braucht zusätzlich eine Broker-URI.
+  if (s_cfg->wifi_enabled()) {
+    WifiCredentials wc;
+    wc.ssid = s_cfg->get("wifi.ssid");
+    wc.pass = s_cfg->get("wifi.pass");
+    wc.ssid2 = s_cfg->get("wifi.ssid2");
+    wc.pass2 = s_cfg->get("wifi.pass2");
+    wifi_start(wc);
+    if (s_cfg->mqtt_enabled()) {
+      MqttCredentials mq;
+      mq.uri = s_cfg->get("mqtt.uri");
+      mq.user = s_cfg->get("mqtt.user");
+      mq.pass = s_cfg->get("mqtt.pass");
+      s_transport.start(listener, cfg.base_topic, mq);
+    } else {
+      ESP_LOGI(TAG, "MQTT aus (mqtt.uri leer; cfg set mqtt.uri ...)");
+    }
+  } else {
+    ESP_LOGI(TAG, "WLAN, MQTT und OTA aus (wifi.ssid leer; cfg set wifi.ssid ..., cfg save, reboot)");
+  }
+
+  xTaskCreatePinnedToCore(main_loop_task, "lba_main", 8192, nullptr, 5, nullptr, 1);
+
+  // OTA: Ein frisch per OTA eingespieltes Image wird erst bestätigt, wenn dieser Check besteht
+  // (Main-Loop lebt, LIN-Stack der aktiven Rolle ohne Setup-Fehler). Sonst Rollback auf den vorherigen Slot.
+  ota_init([]() -> bool {
+    if ((millis() - s_loop_alive_ms.load()) >= 2000)
+      return false;
+    if (s_active == LinRole::MASTER)
+      return s_master != nullptr && s_master->is_up();
+    return s_uart != nullptr && !s_uart->is_failed() && s_app != nullptr && !s_app->is_failed();
+  });
+  ESP_LOGI(TAG, "gestartet: Rolle %s (gewählt %s), MQTT-Basis '%s'", role_name(s_active), role_name(s_requested),
+           cfg.base_topic.c_str());
+}
