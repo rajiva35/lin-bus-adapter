@@ -24,11 +24,20 @@ jobs:
           target: esp32
           command: idf.py build
 
+      - name: Komplettpaket für USB-Flash als ZIP erstellen
+        run: |
+          mkdir -p release_pkg
+          cp build/bootloader/bootloader.bin release_pkg/
+          cp build/partition_table/partition-table.bin release_pkg/
+          cp build/ota_data_initial.bin release_pkg/
+          cp build/lin_bus_adapter.bin release_pkg/
+          cp build/flash_args release_pkg/flash_args.txt
+          cd release_pkg && zip -r ../firmware-usb-full.zip ./*
+
       - name: Binärdateien als GitHub Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/*.bin
-            build/bootloader/bootloader.bin
-            build/partition_table/partition-table.bin
+            build/lin_bus_adapter.bin
+            firmware-usb-full.zip
 

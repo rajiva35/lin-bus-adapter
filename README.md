@@ -35,7 +35,31 @@ ESP32-S3** nach **reinem ESP-IDF auf ESP32-WROOM** mit **generischer MQTT-Schnit
 UART-Parameter wie im Original: 9600 Baud, 8N2, LIN-Prüfsumme `VERSION_2`. UART0 bleibt die Konsole (USB).
 Für CS/Fault-Pins keine Strapping-Pins des ESP32 verwenden (0, 2, 5, 12, 15).
 
-## Bauen und Flashen
+## Erstinstallation (USB-Flash)
+
+Für die Erstinstallation auf einem neuen ESP32 benötigst du keine installierte ESP-IDF-Umgebung. Es genügt Python mit dem offiziellen `esptool`.
+
+### 1. Vorbereitung
+1. Lade die Datei **`firmware-usb-full.zip`** aus dem neuesten [Release](../../releases/latest) herunter und entpacke sie in einen Ordner.
+2. Installiere das Flash-Tool von Espressif (falls noch nicht vorhanden):
+   ```bash
+   pip install esptool
+   ```
+
+### 2. Firmware auf den ESP32 flashen
+Öffne ein Terminal in dem entpackten Ordner und führe den passenden Befehl für dein Betriebssystem aus (passe ggf. den COM-/USB-Port an):
+
+**Unter Windows:**
+```bash
+esptool.py --chip esp32 -p COM3 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 lin_bus_adapter.bin
+```
+
+**Unter Linux / macOS:**
+```bash
+esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 lin_bus_adapter.bin
+```
+
+## Aus den Sourcen Bauen und Flashen
 
 Benötigt **ESP-IDF ≥ 5.2** (verwendet `esp_netif_sntp` und die Config-Struktur von `esp-mqtt` 5.x).
 

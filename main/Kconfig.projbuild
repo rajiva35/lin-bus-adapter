@@ -98,7 +98,7 @@ menu "LIN-Bus-Adapter (lba)"
     menu "OTA-Update"
         config LBA_OTA_URL
             string "URL des Firmware-Images (Pull-Update)"
-            default "http://OTA-URL.de"
+            default "https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter.bin"
             help
                 Fest in der Firmware: wird vom RS485-Befehl #:CO># verwendet und ist zur Laufzeit nicht änderbar (nur
                 durch ein Firmwareupdate, das wieder eine feste URL trägt). Der Platzhalter ist absichtlich ungültig: das
