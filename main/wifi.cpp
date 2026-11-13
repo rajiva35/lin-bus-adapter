@@ -22,6 +22,8 @@ static int s_fail_count = 0;
 static bool s_use_second = false;
 static WifiCredentials s_cred;
 static bool s_sntp_started = false;
+static bool s_inited = false;               // esp_wifi_init & Co. nur einmal
+static std::atomic<bool> s_running{false};  // zwischen wifi_start() und wifi_stop(); steuert, ob auf Verbindungsabbrüche reagiert wird
 static char s_ip[16] = "";
 
 static bool second_configured() { return !s_cred.ssid2.empty(); }
@@ -44,6 +46,11 @@ static void reconnect_cb(void *) {
 }
 
 static void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
+  if (!s_running && base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+    s_connected = false;  // durch wifi_stop() ausgelöst: kein erneuter Verbindungsversuch
+    s_ip[0] = '\0';
+    return;
+  }
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
     apply_credentials();
     esp_wifi_connect();
@@ -71,28 +78,55 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
 }
 
 void wifi_start(const WifiCredentials &creds) {
+  if (s_running)
+    return;  // läuft schon (Zugangsdaten gelten erst nach wifi_stop() + wifi_start())
   s_cred = creds;
-  s_netif = esp_netif_create_default_wifi_sta();
-  esp_netif_set_hostname(s_netif, CONFIG_LBA_HOSTNAME);
+  s_fail_count = 0;
+  s_use_second = false;
 
-  wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-  ESP_ERROR_CHECK(esp_wifi_init(&init));
+  if (!s_inited) {  // einmalige Initialisierung; danach nur noch Start/Stopp
+    s_netif = esp_netif_create_default_wifi_sta();
+    esp_netif_set_hostname(s_netif, CONFIG_LBA_HOSTNAME);
 
-  esp_timer_create_args_t targs = {};
-  targs.callback = reconnect_cb;
-  targs.name = "wifi_reconnect";
-  ESP_ERROR_CHECK(esp_timer_create(&targs, &s_reconnect_timer));
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init));
 
-  ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &on_event, nullptr));
-  ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &on_event, nullptr));
+    esp_timer_create_args_t targs = {};
+    targs.callback = reconnect_cb;
+    targs.name = "wifi_reconnect";
+    ESP_ERROR_CHECK(esp_timer_create(&targs, &s_reconnect_timer));
 
-  ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-  ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &on_event, nullptr));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &on_event, nullptr));
+
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    s_inited = true;
+  }
+  s_running = true;
   ESP_ERROR_CHECK(esp_wifi_start());
   // Wie im ESPHome-Beispiel: kein WLAN-Powersave (stabilere Latenzen), feste Sendeleistung.
   ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
   ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(CONFIG_LBA_WIFI_TX_POWER_DBM * 4));  // Einheit: 0,25 dBm
 }
+
+void wifi_stop() {
+  if (!s_running)
+    return;
+  s_running = false;  // zuerst: das folgende DISCONNECTED-Ereignis darf keinen Reconnect-Timer mehr starten
+  esp_timer_stop(s_reconnect_timer);
+  esp_wifi_disconnect();
+  esp_wifi_stop();
+  if (s_sntp_started) {
+    esp_netif_sntp_deinit();
+    s_sntp_started = false;
+  }
+  s_connected = false;
+  s_ip[0] = '\0';
+  ESP_LOGI(TAG, "WLAN gestoppt");
+}
+
+bool wifi_running() { return s_running; }
 
 bool wifi_connected() { return s_connected; }
 std::string wifi_ip() { return s_ip; }

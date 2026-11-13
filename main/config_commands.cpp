@@ -64,7 +64,7 @@ void register_config_commands(Console &console, Config &config, ConfigChangedFn 
         con->print(a.size() == 2 ? "Unbekannter Schlüssel '" + a[1] + "' (cfg list)" : "Aufruf: cfg get <key>");
         return;
       }
-      std::string s = line(*cfg, *k) + "\n  " + k->help + " [" + scope_name(k->scope) + (k->reboot ? ", wirkt nach Neustart" : ", wirkt sofort") + "]";
+      std::string s = line(*cfg, *k) + "\n  " + k->help + " [" + scope_name(k->scope) + (k->reboot ? ", wirkt nach Neustart" : (k->note ? std::string(", ") + k->note : std::string(", wirkt sofort"))) + "]";
       if (!cfg->is_default(k->name))
         s += "\n  Standard: " + show(*k, k->def);
       if (k->type == CfgType::ENUM)
@@ -92,7 +92,9 @@ void register_config_commands(Console &console, Config &config, ConfigChangedFn 
         s += "\nNicht gespeichert (cfg save).";
       if (k->reboot)
         s += " Wirkt nach Neustart (reboot).";
-      else if (on_changed) {
+      else if (k->note)
+        s += std::string("\n") + k->note + ".";
+      if (!k->reboot && on_changed) {
         const std::string extra = on_changed(k->name);
         if (!extra.empty())
           s += "\n" + extra;

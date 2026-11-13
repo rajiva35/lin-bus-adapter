@@ -8,7 +8,12 @@ struct WifiCredentials {
 };
 
 // Startet WLAN (STA) mit automatischem Reconnect und startet SNTP, sobald eine IP vorliegt. Nur aufrufen, wenn eine SSID gesetzt ist.
+// Beliebig oft wiederholbar (wifi_start / wifi_stop / wifi_start ...); die Zugangsdaten werden bei jedem Start neu übernommen.
+// Läuft WLAN schon, passiert nichts. Nicht aus dem Event-Task aufrufen.
 void wifi_start(const WifiCredentials &creds);
+// Stoppt WLAN (kein Reconnect mehr, SNTP wird beendet). Läuft es nicht, passiert nichts.
+void wifi_stop();
+bool wifi_running();
 bool wifi_connected();
 std::string wifi_ip();
 int wifi_rssi();  // dBm, 0 wenn nicht verbunden

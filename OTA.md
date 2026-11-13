@@ -170,8 +170,10 @@ zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern
 
 ## 8. Noch offen
 
-* Auslöser (MQTT-Befehl und/oder RS485-Kommando), Abbruch-Kommando und Statusmeldungen (`ota/…`-Topics o. ä.).
-* WLAN ist per Konfiguration abschaltbar (`wifi.ssid` leer, siehe `CONFIG.md`) und wird per `cfg set wifi.ssid …`, `cfg save`, `reboot`
-  über USB wieder eingeschaltet. Offen: ein Weg ohne USB (z. B. RS485-Kommando oder Taster).
+* **Erledigt (RS485):** `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in `LIN_MASTER.md`,
+  Abschnitt 5). Die URL steht fest in der Firmware (`CONFIG_LBA_OTA_URL`, Standard ist der ungültige Platzhalter `http://OTA-URL.de`),
+  es gibt keinen Weg, sie zur Laufzeit zu ändern. Noch offen: Auslöser per MQTT und Statusmeldungen (`ota/…`-Topics o. ä.).
+* **Erledigt:** WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist
+  persistent (siehe `CONFIG.md`). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
 * Versionsanzeige über MQTT (aktuell nur im Log).
 * Versions-/Downgrade-Schutz, Signierung der Images.

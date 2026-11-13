@@ -12,8 +12,8 @@
 //   ESPHome-Shims                       components/esphome_compat
 //   LIN-Master                          components/lin_master
 //   MQTT-Bridge (Slave)                 main/truma_bridge*.cpp      MQTT (Master): main/master_mqtt.*
-//   WLAN/SNTP/esp-mqtt                  main/wifi.cpp, main/mqtt_esp.cpp
-//   Konsole/Debugger, RS485             main/console*.cpp, main/debug_commands.cpp, main/rs485*.cpp
+//   WLAN/SNTP/esp-mqtt                  main/wifi.cpp, main/mqtt_esp.cpp, Ein/Aus zur Laufzeit: main/net_control.*
+//   Konsole/Debugger, RS485             main/console*.cpp, main/debug_commands.cpp, main/rs485*.cpp (Befehle: rs485_commands.*)
 #include <atomic>
 #include <cstdlib>
 #include <functional>
@@ -44,8 +44,10 @@
 #include "lin_scheduled.h"
 #include "master_mqtt.h"
 #include "mqtt_esp.h"
+#include "net_control.h"
 #include "ota_update.h"
 #include "role.h"
+#include "rs485_commands.h"
 #include "rs485_port.h"
 #include "truma_bridge.h"
 #include "lba_version.h"
@@ -76,6 +78,9 @@ static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft 
 static NvsConfigStore s_cfg_store;
 static Config *s_cfg = nullptr;  // Laufzeit-Konfiguration (NVS), siehe config.h
 static EspMqttTransport s_transport;
+static NetControl *s_net = nullptr;          // WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), siehe net_control.h
+static MqttListener *s_mqtt_listener = nullptr;
+static std::string s_mqtt_base_topic;
 static LinRole s_requested = LinRole::SLAVE;
 static LinRole s_active = LinRole::SLAVE;
 static std::atomic<uint32_t> s_loop_alive_ms{0};  // Lebenszeichen der Main-Loop für den OTA-Gesundheitscheck
@@ -295,6 +300,33 @@ extern "C" void app_main(void) {
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
     listener = s_master_mqtt;
   }
+  s_mqtt_listener = listener;
+  s_mqtt_base_topic = cfg.base_topic;
+
+  // ---- WLAN/MQTT: Schalter wifi.enable (Konsole: cfg set wifi.enable, RS485: #:CW>#/#:CW<#), wirkt ohne Neustart ----
+  {
+    NetOps ops;
+    ops.wifi_start = []() {
+      WifiCredentials wc;  // aktueller RAM-Stand der Konfiguration (auch ungespeichert)
+      wc.ssid = s_cfg->get("wifi.ssid");
+      wc.pass = s_cfg->get("wifi.pass");
+      wc.ssid2 = s_cfg->get("wifi.ssid2");
+      wc.pass2 = s_cfg->get("wifi.pass2");
+      wifi_start(wc);
+    };
+    ops.wifi_stop = []() { wifi_stop(); };
+    ops.wifi_connected = []() { return wifi_connected(); };
+    ops.mqtt_start = []() {
+      MqttCredentials mq;
+      mq.uri = s_cfg->get("mqtt.uri");
+      mq.user = s_cfg->get("mqtt.user");
+      mq.pass = s_cfg->get("mqtt.pass");
+      s_transport.start(s_mqtt_listener, s_mqtt_base_topic, mq);
+    };
+    ops.mqtt_stop = []() { s_transport.stop(); };
+    ops.ota_busy = []() { return ota_busy(); };
+    s_net = new NetControl(*s_cfg, ops);
+  }
   s_set_info("version", LBA_ADAPTER_VERSION);
   s_set_info("role", role_name(s_active));
   s_set_info("role_requested", role_name(s_requested));
@@ -320,8 +352,13 @@ extern "C" void app_main(void) {
       capture_master_config(*s_cfg, s_master->config());  // "lin brk/cs/echo/baud": Stand als ungespeicherte Änderung übernehmen
   };
   register_debug_commands(s_debug);
-  register_config_commands(*s_console, *s_cfg, [](const std::string &) -> std::string {
-    // Nur sofort wirksame Schlüssel (master.*) kommen hierher.
+  register_config_commands(*s_console, *s_cfg, [](const std::string &key) -> std::string {
+    // Nur ohne Neustart wirksame Schlüssel kommen hierher: wifi.enable (sofort), master.* (sofort); wifi.*/mqtt.* gelten erst beim
+    // nächsten Einschalten von WLAN und brauchen hier nichts.
+    if (key == "wifi.enable")
+      return s_net->apply();
+    if (key.compare(0, 7, "master.") != 0)
+      return "";
     if (s_master == nullptr)
       return "Master nicht aktiv: gilt, sobald der Master läuft (role set master, reboot)";
     return apply_master_live(*s_cfg, *s_master) == ESP_OK ? "" : "Leitung konnte nicht umgestellt werden";
@@ -330,8 +367,29 @@ extern "C" void app_main(void) {
     ESP_LOGW(TAG, "USB-Konsole konnte nicht gestartet werden");
 #endif
 
-  // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehlsliste folgt (Dispatcher ist noch leer). ----
+  // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehle: rs485_commands.h (CW = WLAN, CO = OTA) ----
 #if CONFIG_LBA_ENABLE_RS485
+  {
+    Rs485Env env;  // vor dem Start des Ports registrieren: der Dispatcher wird danach nur noch gelesen
+    env.wifi_state = []() { return s_net->wifi_state(); };
+    env.wifi_set = [](bool on) -> uint8_t {
+      switch (s_net->set_wifi(on, true)) {  // true = dauerhaft speichern (nur wifi.enable)
+        case NetControl::Result::OK: return 0;
+        case NetControl::Result::NO_SSID: return RS485_R_NO_SSID;
+        case NetControl::Result::OTA_BUSY: return RS485_R_OTA_BUSY;
+        default: return RS485_R_INTERNAL;
+      }
+    };
+    env.ota_info = []() {
+      Rs485OtaInfo i;
+      i.busy = ota_busy();
+      i.status = ota_status();
+      return i;
+    };
+    env.ota_start = []() { return ota_start_url(CONFIG_LBA_OTA_URL); };
+    env.ota_cancel = []() { return ota_cancel(); };
+    register_rs485_commands(s_rs485_dispatcher, env);
+  }
   Rs485Config rc;
   rc.uart_num = CONFIG_LBA_RS485_UART_NUM;
   rc.tx_pin = CONFIG_LBA_RS485_TX_PIN;
@@ -343,26 +401,8 @@ extern "C" void app_main(void) {
     ESP_LOGW(TAG, "RS485 konnte nicht gestartet werden");
 #endif
 
-  // WLAN ist aus, solange keine SSID konfiguriert ist (cfg set wifi.ssid ...). MQTT braucht zusätzlich eine Broker-URI.
-  if (s_cfg->wifi_enabled()) {
-    WifiCredentials wc;
-    wc.ssid = s_cfg->get("wifi.ssid");
-    wc.pass = s_cfg->get("wifi.pass");
-    wc.ssid2 = s_cfg->get("wifi.ssid2");
-    wc.pass2 = s_cfg->get("wifi.pass2");
-    wifi_start(wc);
-    if (s_cfg->mqtt_enabled()) {
-      MqttCredentials mq;
-      mq.uri = s_cfg->get("mqtt.uri");
-      mq.user = s_cfg->get("mqtt.user");
-      mq.pass = s_cfg->get("mqtt.pass");
-      s_transport.start(listener, cfg.base_topic, mq);
-    } else {
-      ESP_LOGI(TAG, "MQTT aus (mqtt.uri leer; cfg set mqtt.uri ...)");
-    }
-  } else {
-    ESP_LOGI(TAG, "WLAN, MQTT und OTA aus (wifi.ssid leer; cfg set wifi.ssid ..., cfg save, reboot)");
-  }
+  // WLAN, MQTT und OTA laufen nur, wenn wifi.enable gespeichert an ist (und eine SSID gesetzt ist).
+  s_net->boot();
 
   xTaskCreatePinnedToCore(main_loop_task, "lba_main", 8192, nullptr, 5, nullptr, 1);
 

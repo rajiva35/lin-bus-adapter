@@ -11,9 +11,12 @@
 //    inkompatibler Wunsch bekommt einen NEUEN Schlüsselnamen.
 //  * Beim Laden wird jeder Wert geprüft; ein ungültiger Wert wird durch den Standardwert ersetzt (Warnung), der Start bricht nie ab.
 //  * Schlüsselnamen höchstens 15 Zeichen (NVS-Grenze).
+//  * Thread-sicher: Konsole (USB) und RS485 greifen aus verschiedenen Tasks zu (rekursiver Mutex, get() liefert Kopien).
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -40,6 +43,7 @@ struct CfgKey {
   bool reboot;         // Änderung wirkt erst nach Neustart
   const char *help;
   bool (*check)(const std::string &value, std::string *err);  // optionale Zusatzprüfung (nach der Typprüfung), kann nullptr sein
+  const char *note = nullptr;  // nur reboot == false: statt "wirkt sofort" dieser Hinweis (z. B. "gilt beim nächsten Einschalten von WLAN")
 };
 
 // Speicher hinter der Konfiguration (NVS auf dem ESP32, Fake im Test).
@@ -82,6 +86,14 @@ class Config {
   bool set(const std::string &name, const std::string &value, std::string *err, std::string *normalized = nullptr);
   bool reset(const std::string &name, std::string *err);  // name leer = alle; nur RAM
   bool save(std::string *err);                            // schreibt geänderte Werte
+  // Schreibt nur diesen einen Schlüssel (andere ungespeicherte Änderungen bleiben ungespeichert). Für Einstellungen, die ein anderer Weg
+  // (RS485) sofort dauerhaft setzt. Ist der Wert nicht geändert, passiert nichts (true).
+  bool save_key(const std::string &name, std::string *err);
+
+  // Zusätzliche Prüfung beim Setzen (nach der Typprüfung), z. B. "WLAN einschalten nur mit SSID". false + err = abgelehnt, Wert bleibt.
+  // Gilt für set(), nicht für reset()/load(). Wird mit gehaltener Sperre aufgerufen: darf get() benutzen, nicht set()/save().
+  using SetGuard = std::function<bool(const std::string &name, const std::string &normalized, std::string *err)>;
+  void set_guard(SetGuard g);
 
   bool is_default(const std::string &name) const;
   bool dirty(const std::string &name) const;  // RAM-Wert weicht vom gespeicherten Stand ab
@@ -90,8 +102,8 @@ class Config {
   // Prüfung ohne Setzen (für Tests und Konsole).
   static bool validate(const CfgKey &k, const std::string &in, std::string *normalized, std::string *err);
 
-  // Abgeleitet: WLAN ist aktiv, wenn eine SSID gesetzt ist; MQTT nur mit aktivem WLAN und gesetzter URI.
-  bool wifi_enabled() const { return !get("wifi.ssid").empty(); }
+  // Abgeleitet: WLAN ist gewollt, wenn wifi.enable an ist UND eine SSID gesetzt ist; MQTT nur mit gewolltem WLAN und gesetzter URI.
+  bool wifi_enabled() const { return get_bool("wifi.enable") && !get("wifi.ssid").empty(); }
   bool mqtt_enabled() const { return wifi_enabled() && !get("mqtt.uri").empty(); }
 
  private:
@@ -99,6 +111,9 @@ class Config {
   ConfigStore *store_;
   std::map<std::string, std::string> value_;  // aktueller RAM-Wert
   std::map<std::string, std::string> saved_;  // Stand im Speicher (bzw. Standard, wenn nichts gespeichert)
+  SetGuard guard_;
+  mutable std::recursive_mutex mu_;
+  bool dirty_nolock_(const std::string &name) const;
 };
 
 }  // namespace lin_bus_adapter

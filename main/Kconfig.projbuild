@@ -96,6 +96,14 @@ menu "LIN-Bus-Adapter (lba)"
     endmenu
 
     menu "OTA-Update"
+        config LBA_OTA_URL
+            string "URL des Firmware-Images (Pull-Update)"
+            default "http://OTA-URL.de"
+            help
+                Fest in der Firmware: wird vom RS485-Befehl #:CO># verwendet und ist zur Laufzeit nicht änderbar (nur
+                durch ein Firmwareupdate, das wieder eine feste URL trägt). Der Platzhalter ist absichtlich ungültig: das
+                Update scheitert dann mit Zustand FAILED. Für den Echtbetrieb eine https://-URL eintragen (Zertifikatsprüfung
+                über das CA-Bündel); http:// lehnt ESP-IDF ohne CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP ab.
         config LBA_OTA_VALIDATE_AFTER_S
             int "Neues Image nach X Sekunden Laufzeit bestätigen"
             range 5 600

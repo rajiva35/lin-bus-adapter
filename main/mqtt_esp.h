@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <mutex>
 #include <string>
 
 #include "mqtt_client.h"
@@ -19,12 +20,17 @@ class EspMqttTransport : public MqttTransport {
   // Startet den Client. Last-Will: <base>/status = "offline" (retained).
   void start(MqttListener *listener, const std::string &base_topic, const MqttCredentials &creds);
 
+  // Beendet den Client sauber: meldet vorher "offline" (retained) auf <base>/status, weil der Last-Will bei sauberem Trennen nicht
+  // ausgelöst wird. Danach kann start() erneut aufgerufen werden. Nicht aus dem MQTT-Task (Listener-Methoden) aufrufen.
+  void stop();
+
   bool connected() const override { return this->connected_; }
   bool publish(const std::string &topic, const std::string &payload, int qos, bool retain) override;
   bool subscribe(const std::string &topic, int qos) override;
 
  private:
   static void event_handler_(void *arg, esp_event_base_t base, int32_t id, void *data);
+  std::mutex mu_;  // schützt client_ gegen stop() während publish()/subscribe()
   esp_mqtt_client_handle_t client_{nullptr};
   MqttListener *listener_{nullptr};
   std::atomic<bool> connected_{false};

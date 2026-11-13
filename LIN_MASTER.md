@@ -173,13 +173,40 @@ Eigenes Protokoll, **unabhängig von USB und MQTT**, der ESP ist immer Slave und
 | Antwort | rohe Bytes ohne Rahmung. Unbekannte Befehle: keine Antwort |
 | Echo | Während des Sendens und `echo_guard_ms` (20 ms) danach wird alles Empfangene verworfen: Echo des Wandlers und binäre Antworten, die selbst ein `#:` enthalten, lösen nichts aus |
 
-Die **Befehlsliste ist noch leer** (`Rs485Dispatcher` in `main.cpp`). Ein Befehl wird mit
-`dispatcher.add("CI", [](const Rs485Command& cmd, std::vector<uint8_t>& response) { …; return true; });` registriert (`cmd.value` ist `int32_t`, `cmd.flag` ist `Rs485Flag::NONE`/`GREATER`/`LESS`); der Handler läuft im RS485-Task
-(kurz, nicht blockierend). Vorgesehen: ein Befehl, der das OTA anstößt, und einer für den Status. Die Update-URL steht fest im Code.
+**Befehle** (Code `main/rs485_commands.*`, Handler im RS485-Task, kurz und nicht blockierend). Ein Befehl wird mit
+`dispatcher.add("CI", [](const Rs485Command& cmd, std::vector<uint8_t>& response) { …; return true; });` registriert (`cmd.value` ist
+`int32_t`, `cmd.flag` ist `Rs485Flag::NONE`/`GREATER`/`LESS`), und zwar **vor** dem Start des Ports.
+
+*Antwortformat:* `[Daten…] 0x13` = Erfolg (mit Daten, oder `0x13` allein = einfach ok); `[Grund] 0x27` = Fehler (mit Grund, oder `0x27` allein).
+Liegt eine Information sofort vor, steht sie in der Antwort; sonst kommt nur `0x13`/`0x27` und der Status wird mit einem eigenen Befehl
+abgefragt. Ein **bekannter** Befehl mit unpassendem Flag/Wert wird mit `0x01 0x27` abgewiesen, **unbekannte** Befehle bleiben ohne Antwort
+(der Master läuft in seinen Timeout). Das Schema `>` = ein/starten, `<` = aus/abbrechen, ohne Flag = Status gilt nur für diese Befehle, nicht
+allgemein; andere Befehle dürfen Daten oder über die Zahl einen Unterbefehl tragen.
+
+| Befehl | Bedeutung | Antwort |
+|---|---|---|
+| `#:CW>#` | WLAN ein (wie `cfg set wifi.enable on` + `cfg save`, sofort, ohne Neustart) | `0x13` sofort (die Verbindung kommt später) · `0x04 0x27` keine SSID |
+| `#:CW<#` | WLAN aus (dauerhaft) | `0x13` · `0x05 0x27` OTA läuft |
+| `#:CW#` | WLAN-Status | `0x00 0x13` aus · `0x01 0x13` an, nicht verbunden · `0x02 0x13` an und verbunden |
+| `#:CO>#` | OTA-Update starten (URL fest in der Firmware, `LBA_OTA_URL`) | `<Status> <Prozent> 0x13` · `0x02 0x27` WLAN aus · `0x03 0x27` nicht verbunden · `0x05 0x27` läuft schon · `0x07 0x27` Start fehlgeschlagen |
+| `#:CO<#` | OTA-Update abbrechen | `<Status> <Prozent> 0x13` (auch wenn nichts läuft) · `0x06 0x27` zu spät (Image wird geprüft/umgeschaltet) |
+| `#:CO#` | OTA-Status (Polling) | `<Status> <Prozent> 0x13` |
+
+*OTA-Status:* `0x00` IDLE · `0x01` RECEIVING · `0x02` FINISHING · `0x03` REBOOTING · `0x04` FAILED (wie `OtaState`). *Prozent:* 0..100, `0xFF` =
+unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau; nie 100 vor dem Ende, abgerundet). Direkt nach `CO>` meldet der
+Adapter `0x01 0xFF`, auch wenn der Updater intern noch den Zustand des letzten Laufs zeigt. Ein Fehlschlag (`0x04`) liefert den letzten
+Fortschritt; Details zum Grund gibt es noch nicht (dafür kann später ein eigener Befehl kommen). Einen Wert außer 0 (`#:CW5#`) oder ein
+falsches Flag (`#:CO-1#`) weist jeder dieser Befehle mit `0x01 0x27` ab.
+
+*Fehlergründe* (Byte vor `0x27`): `0x01` ungültiger Parameter · `0x02` WLAN aus · `0x03` WLAN nicht verbunden · `0x04` keine SSID · `0x05` OTA läuft
+· `0x06` OTA-Abbruch zu spät · `0x07` interner Fehler (z. B. Task nicht startbar, Speichern fehlgeschlagen). Erweiterbar.
+
+Ist nur `CW>` gesendet und die Verbindung schlägt fehl, bleibt WLAN „an, nicht verbunden“ (`0x01`) und versucht es weiter (Zweitnetz nach 5
+Fehlversuchen). Mit dem Platzhalter `http://OTA-URL.de` scheitert `CO>` absichtlich: ESP-IDF lehnt `http://` ab, der Zustand wird `0x04`.
 
 ## 6. MQTT im Master-Betrieb
 
-Nur `<base>/status` (`online`, Last-Will `offline`) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`). Befehle werden noch ignoriert.
+Nur `<base>/status` (`online`, Last-Will `offline`; beim Ausschalten von WLAN per Befehl wird `offline` selbst gemeldet) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`). Befehle werden noch ignoriert.
 
 ## 7. Konfiguration (Kconfig)
 
@@ -190,5 +217,4 @@ Nur `<base>/status` (`online`, Last-Will `offline`) und `<base>/info/…` (`role
 | … → RS485 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` |
 | LIN-Master (lin_master) | `LIN_MASTER_BREAK_BITS_X10` (135), `LIN_MASTER_DELIMITER_EXTRA_US`, `LIN_MASTER_RESPONSE_FACTOR_X10` (14), `LIN_MASTER_FRAME_GAP_MS` (0 = automatisch), `LIN_MASTER_TX_ECHO`, `LIN_MASTER_DEFAULT_CHECKSUM`, `LIN_MASTER_BREAK_TESTER` |
 
-Die LIN-Pins und die UART-Nummer des Masters sind dieselben wie beim Slave (`LBA_LIN_*`). Eine Konfiguration zur Laufzeit (NVS, JSON über
-USB) gibt es bisher nur für die Rolle.
+Die LIN-Pins und die UART-Nummer des Masters sind dieselben wie beim Slave (`LBA_LIN_*`). Die Laufzeit-Konfiguration (`cfg`, siehe `CONFIG.md`) liegt im NVS; JSON über USB gibt es nicht.

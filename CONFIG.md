@@ -22,19 +22,34 @@ Standard werden nicht gespeichert, sondern gelöscht, damit geänderte Firmware-
 
 ## WLAN, MQTT, OTA ein- und ausschalten
 
-* **WLAN ist standardmäßig aus.** Es wird aktiv, sobald `wifi.ssid` gesetzt ist. Leere SSID = WLAN, MQTT und OTA aus.
+* **WLAN ist standardmäßig aus.** Der Schalter ist `wifi.enable` (Standard `off`). Er wirkt **sofort und ohne Neustart** und schaltet WLAN,
+  MQTT und OTA gemeinsam. Eine gesetzte SSID allein schaltet nichts mehr ein.
+* **Einschalten braucht `wifi.ssid`.** `cfg set wifi.enable on` ohne SSID wird abgelehnt; die Zugangsdaten müssen also zuerst über die
+  USB-Konsole gesetzt werden (über RS485 lassen sie sich nicht einstellen).
+* MQTT läuft, wenn WLAN läuft **und** `mqtt.uri` gesetzt ist. Beim Ausschalten meldet der Adapter vorher `offline` auf `<base>/status`.
+* **Ausschalten bei laufendem OTA ist nicht möglich** (Konsole: `cfg set wifi.enable off` wird abgelehnt, RS485: Fehler `0x05`). Erst das
+  Update abbrechen.
+* `wifi.*` und `mqtt.*` werden bei jedem Einschalten aus dem **aktuellen RAM-Stand** gelesen, auch ungespeichert. Änderungen im laufenden
+  Betrieb gelten ab dem nächsten Aus/Ein (`cfg set wifi.enable off`, dann `on`), nicht erst nach einem Neustart.
+* **Dauerhaft oder nur zum Testen:**
+  * Konsole: `cfg set wifi.enable on` gilt nur im RAM. Erst `cfg save` macht es dauerhaft (ein Neustart ohne Speichern schaltet WLAN wieder aus).
+    So lässt sich testen, bevor man speichert.
+  * RS485: `#:CW>#` / `#:CW<#` setzen **und speichern** sofort, aber nur `wifi.enable`. Andere ungespeicherte `cfg`-Änderungen bleiben
+    ungespeichert. Konsole und RS485 ändern denselben Schlüssel, das eine sieht das Ergebnis des anderen.
+  * Beim Start läuft WLAN, wenn der **gespeicherte** Wert `on` ist und eine SSID gesetzt ist (sonst Log-Warnung, WLAN bleibt aus).
 * `wifi.ssid2`/`wifi.pass2` = Rückfallnetz (nach 5 Fehlversuchen abwechselnd). Eine nur gesetzte `ssid2` aktiviert nichts.
-* MQTT wird aktiv, wenn WLAN aktiv ist **und** `mqtt.uri` gesetzt ist.
-* Erstinbetriebnahme: `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri mqtt://host:1883`, `cfg save`, `reboot`.
-* Abschalten: `cfg set wifi.ssid ""`, `cfg save`, `reboot`. Die Zugangsdaten bleiben nur erhalten, wenn man sie nicht löscht.
+* Erstinbetriebnahme: `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri mqtt://host:1883`, `cfg set wifi.enable on`
+  (testen), wenn alles passt `cfg save`. Kein Neustart nötig.
+* **Einmaliger Effekt beim Update auf diese Version:** Ein Gerät mit gesetzter SSID, aber ohne `wifi.enable`, startet mit WLAN aus.
 
 ## Schlüssel
 
 | Schlüssel | Wirkt | Standard | Bedeutung |
 |---|---|---|---|
-| `wifi.ssid`, `wifi.pass` | Neustart | leer | Primäres Netz (Passwort leer = offen, sonst 8..63 Zeichen) |
-| `wifi.ssid2`, `wifi.pass2` | Neustart | leer | Rückfallnetz |
-| `mqtt.uri`, `mqtt.user`, `mqtt.pass` | Neustart | leer | Broker (`mqtt://`, `mqtts://`, `ws://`, `wss://`), leer = MQTT aus |
+| `wifi.enable` | sofort | `off` | WLAN (und damit MQTT/OTA) ein/aus; Einschalten nur mit SSID. Auch per RS485 `#:CW>#`/`#:CW<#` (dort sofort gespeichert) |
+| `wifi.ssid`, `wifi.pass` | beim nächsten Einschalten | leer | Primäres Netz (Passwort leer = offen, sonst 8..63 Zeichen) |
+| `wifi.ssid2`, `wifi.pass2` | beim nächsten Einschalten | leer | Rückfallnetz |
+| `mqtt.uri`, `mqtt.user`, `mqtt.pass` | beim nächsten Einschalten | leer | Broker (`mqtt://`, `mqtts://`, `ws://`, `wss://`), leer = MQTT aus |
 | `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone |
 | `truma.checksum` | Neustart | `enhanced` | Truma-Slave: `classic` oder `enhanced` |
 | `truma.observer` | Neustart | aus | Truma-Slave: nur mithören |

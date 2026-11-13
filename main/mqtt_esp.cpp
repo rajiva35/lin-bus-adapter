@@ -11,6 +11,9 @@ namespace lin_bus_adapter {
 static const char *const TAG = "lba_mqtt_esp";
 
 void EspMqttTransport::start(MqttListener *listener, const std::string &base_topic, const MqttCredentials &creds) {
+  std::lock_guard<std::mutex> lock(this->mu_);
+  if (this->client_ != nullptr)
+    return;  // läuft schon
   this->creds_ = creds;
   this->listener_ = listener;
   this->status_topic_ = base_topic + "/status";
@@ -46,8 +49,24 @@ void EspMqttTransport::start(MqttListener *listener, const std::string &base_top
   esp_mqtt_client_start(this->client_);
 }
 
+void EspMqttTransport::stop() {
+  std::lock_guard<std::mutex> lock(this->mu_);
+  if (this->client_ == nullptr)
+    return;
+  if (this->connected_)  // Verfügbarkeit selbst auf offline setzen (Last-Will greift nur bei unsauberem Abbruch)
+    esp_mqtt_client_publish(this->client_, this->status_topic_.c_str(), "offline", 7, 1, 1);
+  esp_mqtt_client_stop(this->client_);
+  esp_mqtt_client_destroy(this->client_);
+  this->client_ = nullptr;
+  const bool was_connected = this->connected_.exchange(false);
+  if (was_connected && this->listener_ != nullptr)
+    this->listener_->on_mqtt_disconnected();
+  ESP_LOGI(TAG, "MQTT gestoppt");
+}
+
 bool EspMqttTransport::publish(const std::string &topic, const std::string &payload, int qos, bool retain) {
-  if (!this->connected_ || this->client_ == nullptr)
+  std::unique_lock<std::mutex> lock(this->mu_, std::try_to_lock);  // stop() läuft gerade: später erneut versuchen
+  if (!lock.owns_lock() || !this->connected_ || this->client_ == nullptr)
     return false;
   // enqueue: blockiert nicht (Versand im MQTT-Task); store=true -> auch QoS 0 geht durch den Outbox-Puffer.
   int id = esp_mqtt_client_enqueue(this->client_, topic.c_str(), payload.data(), (int) payload.size(), qos,
@@ -56,7 +75,8 @@ bool EspMqttTransport::publish(const std::string &topic, const std::string &payl
 }
 
 bool EspMqttTransport::subscribe(const std::string &topic, int qos) {
-  if (!this->connected_ || this->client_ == nullptr)
+  std::unique_lock<std::mutex> lock(this->mu_, std::try_to_lock);
+  if (!lock.owns_lock() || !this->connected_ || this->client_ == nullptr)
     return false;
   return esp_mqtt_client_subscribe_single(this->client_, topic.c_str(), qos) >= 0;
 }

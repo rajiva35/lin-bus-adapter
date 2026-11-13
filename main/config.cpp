@@ -125,18 +125,22 @@ const char *def_tz() {
 #endif
 }
 
+const char *const kWifiNote = "gilt beim nächsten Einschalten von WLAN (cfg set wifi.enable off, dann on)";
+
 }  // namespace
 
 const std::vector<CfgKey> &config_keys() {
   static const std::vector<CfgKey> keys = {
       // name, type, scope, default, min, max, choices, reboot, help, check
-      {"wifi.ssid", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, true, "WLAN-Name. Leer = WLAN, MQTT und OTA aus (Standard)", nullptr},
-      {"wifi.pass", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, true, "WLAN-Passwort (leer = offenes Netz, sonst 8..63 Zeichen)", nullptr},
-      {"wifi.ssid2", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, true, "Zweites Netz (Rückfall nach 5 Fehlversuchen), leer = keins", nullptr},
-      {"wifi.pass2", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, true, "Passwort des zweiten Netzes", nullptr},
-      {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, true, "Broker, z. B. mqtt://192.168.1.10:1883. Leer = MQTT aus", check_mqtt_uri},
-      {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, true, "MQTT-Benutzer (leer = anonym)", nullptr},
-      {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, true, "MQTT-Passwort", nullptr},
+      {"wifi.enable", CfgType::BOOL, CFG_BOTH, "0", 0, 1, nullptr, false,
+       "WLAN ein/aus (Standard aus). Wirkt sofort (inkl. MQTT/OTA); cfg save macht es dauerhaft. Einschalten braucht wifi.ssid", nullptr},
+      {"wifi.ssid", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, "WLAN-Name", nullptr, kWifiNote},
+      {"wifi.pass", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, "WLAN-Passwort (leer = offenes Netz, sonst 8..63 Zeichen)", nullptr, kWifiNote},
+      {"wifi.ssid2", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, "Zweites Netz (Rückfall nach 5 Fehlversuchen), leer = keins", nullptr, kWifiNote},
+      {"wifi.pass2", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, "Passwort des zweiten Netzes", nullptr, kWifiNote},
+      {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, false, "Broker, z. B. mqtt://192.168.1.10:1883. Leer = MQTT aus", check_mqtt_uri, kWifiNote},
+      {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Benutzer (leer = anonym)", nullptr, kWifiNote},
+      {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Passwort", nullptr, kWifiNote},
       {"tz", CfgType::STR, CFG_BOTH, def_tz(), 1, 63, nullptr, true, "Zeitzone (POSIX-Format, z. B. CET-1CEST,M3.5.0,M10.5.0/3)", nullptr},
       {"truma.checksum", CfgType::ENUM, CFG_SLAVE, def_slave_checksum(), 0, 0, "classic|enhanced", true, "Prüfsumme des Truma-LIN-Slaves", nullptr},
       {"truma.observer", CfgType::BOOL, CFG_SLAVE, def_observer(), 0, 1, nullptr, true, "Slave: nur mithören, nichts senden", nullptr},
@@ -230,6 +234,7 @@ bool Config::validate(const CfgKey &k, const std::string &in, std::string *norma
 }
 
 Config::LoadReport Config::load() {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
   LoadReport rep;
   for (const auto &k : keys_) {
     std::string raw, norm, err;
@@ -258,6 +263,7 @@ Config::LoadReport Config::load() {
 }
 
 std::string Config::get(const std::string &name) const {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
   auto it = value_.find(name);
   return it == value_.end() ? std::string() : it->second;
 }
@@ -267,6 +273,7 @@ double Config::get_float(const std::string &name) const { return strtod(get(name
 bool Config::get_bool(const std::string &name) const { return get(name) == "1"; }
 
 bool Config::set(const std::string &name, const std::string &value, std::string *err, std::string *normalized) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
   const CfgKey *k = find(name);
   if (!k) {
     if (err)
@@ -276,6 +283,8 @@ bool Config::set(const std::string &name, const std::string &value, std::string 
   std::string norm;
   if (!validate(*k, value, &norm, err))
     return false;
+  if (guard_ && !guard_(name, norm, err))
+    return false;
   value_[name] = norm;
   if (normalized)
     *normalized = norm;
@@ -283,6 +292,7 @@ bool Config::set(const std::string &name, const std::string &value, std::string 
 }
 
 bool Config::reset(const std::string &name, std::string *err) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
   if (name.empty()) {
     for (const auto &k : keys_)
       value_[k.name] = k.def;
@@ -299,16 +309,23 @@ bool Config::reset(const std::string &name, std::string *err) {
 }
 
 bool Config::is_default(const std::string &name) const {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
   const CfgKey *k = find(name);
   return k && get(name) == k->def;
 }
 
 bool Config::dirty(const std::string &name) const {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
+  return dirty_nolock_(name);
+}
+
+bool Config::dirty_nolock_(const std::string &name) const {
   auto a = value_.find(name), b = saved_.find(name);
   return a != value_.end() && b != saved_.end() && a->second != b->second;
 }
 
 bool Config::any_dirty() const {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
   for (const auto &k : keys_)
     if (dirty(k.name))
       return true;
@@ -316,6 +333,7 @@ bool Config::any_dirty() const {
 }
 
 bool Config::save(std::string *err) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
   if (!store_) {
     if (err)
       *err = "kein Speicher";
@@ -343,6 +361,41 @@ bool Config::save(std::string *err) {
       *err = "Schema-Version konnte nicht gespeichert werden";
   }
   return ok;
+}
+
+bool Config::save_key(const std::string &name, std::string *err) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
+  const CfgKey *k = find(name);
+  if (!k) {
+    if (err)
+      *err = "unbekannter Schlüssel";
+    return false;
+  }
+  if (!store_) {
+    if (err)
+      *err = "kein Speicher";
+    return false;
+  }
+  if (!dirty_nolock_(name))
+    return true;
+  const std::string &v = value_[name];
+  if (!((v == k->def) ? store_->remove(name) : store_->write(name, v))) {
+    if (err)
+      *err = std::string("Speichern von '") + name + "' fehlgeschlagen";
+    return false;
+  }
+  saved_[name] = v;
+  if (!store_->write(kVersionKey, std::to_string(kSchemaVersion))) {
+    if (err)
+      *err = "Schema-Version konnte nicht gespeichert werden";
+    return false;
+  }
+  return true;
+}
+
+void Config::set_guard(SetGuard g) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
+  guard_ = std::move(g);
 }
 
 }  // namespace lin_bus_adapter

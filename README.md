@@ -53,7 +53,8 @@ Alternativ die Werte vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.default
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| WLAN, MQTT-Broker, Zugangsdaten | – | **Nicht in menuconfig**, sondern zur Laufzeit per `cfg set …` (USB-Konsole), siehe `CONFIG.md`. WLAN ist standardmäßig aus |
+| WLAN, MQTT-Broker, Zugangsdaten | – | **Nicht in menuconfig**, sondern zur Laufzeit per `cfg set …` (USB-Konsole), siehe `CONFIG.md`. WLAN ist standardmäßig aus (`wifi.enable`, zur Laufzeit schaltbar, auch per RS485 `#:CW>#`/`#:CW<#`) |
+| OTA-URL | `http://OTA-URL.de` (Platzhalter) | `LBA_OTA_URL`: fest in der Firmware, nicht zur Laufzeit änderbar |
 | Basis-Topic | `lin_bus_adapter` | Wurzel aller Topics; Truma-Werte unter `<Basis>/truma/…`, Adapter-Werte unter `<Basis>/status` und `<Basis>/info/…` |
 | HA-Discovery / Prefix | an / `homeassistant` | |
 | Node-ID | `lin_bus_adapter` | Gerätekennung des Adapters und `unique_id`-Präfix in HA (die Truma erscheint als Gerät `<Node-ID>_truma`). Bei mehreren Adaptern **eindeutig** wählen |
@@ -92,7 +93,9 @@ main/                         Neu: WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assis
   truma_bridge.*              Zustände ↔ Topics, Befehle ↔ Truma-Actions (kein ESP-IDF nötig, host-testbar)
   truma_bridge_discovery.cpp  HA-Discovery (Adapter-Gerät und Truma-Gerät getrennt)
   lba_version.h               LBA_ADAPTER_VERSION (Version des Adapters)
-  mqtt_esp.*, wifi.*          Anbindung an esp-mqtt / WLAN+SNTP
+  mqtt_esp.*, wifi.*          Anbindung an esp-mqtt / WLAN+SNTP (wiederholt start-/stoppbar)
+  net_control.*               WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), host-testbar
+  rs485_commands.*            RS485-Befehle CW (WLAN) und CO (OTA)
   ota_update.*                OTA-Updater (nur Pull per HTTPS, Rollback-Bestätigung)
   role.*, console*.cpp,       Rollenwahl (NVS, IO27), USB-Konsole, Debug-Befehle, RS485-Parser und -Port,
   debug_commands.*, rs485*,   MQTT im Master-Betrieb
@@ -112,7 +115,7 @@ ausschließlich dort.
 ## Tests (ohne ESP32)
 
 ```bash
-host_test/run_tests.sh            # Bridge 197, LIN-Slave 9, LIN-Master 120, RS485 103, Konsole 113, Konfiguration 111, MasterMqtt 10, OTA 71 Prüfungen
+host_test/run_tests.sh            # Bridge 197, LIN-Slave 9, LIN-Master 120, RS485 103, Netz/RS485-Befehle 86, Konsole 113, Konfiguration 144, MasterMqtt 10, OTA 71 Prüfungen
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 3, 5, 6)
 host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs (kein echter Build!)
 ```
