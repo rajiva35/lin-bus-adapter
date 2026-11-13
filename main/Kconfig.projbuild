@@ -64,7 +64,7 @@ menu "LIN-Bus-Adapter (lba)"
         config LBA_LIN_CS_PIN
             int "CS-/SLP-Pin des LIN-Treibers (GPIO, -1 = nicht verbunden)"
             range -1 39
-            default -1
+            default 4
         config LBA_LIN_CS_PIN_INVERTED
             bool "CS-Pin invertiert"
             default n

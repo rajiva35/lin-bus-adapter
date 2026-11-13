@@ -170,6 +170,7 @@ zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern
 
 ## 8. Noch offen
 
+* **Test mit eigenem Server:** `tools/ota_slow_server.py` (gedrosselt, für Abbruchtests) und `tools/rs485_test.py <port> ota`; Ablauf in der Hardwaretest-Checkliste (Abschnitt 5a). `http://` braucht in ESP-IDF `CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP` (nur Test).
 * **Erledigt (RS485):** `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in `LIN_MASTER.md`,
   Abschnitt 5). Die URL steht fest in der Firmware (`CONFIG_LBA_OTA_URL`, Standard ist der ungültige Platzhalter `http://OTA-URL.de`),
   es gibt keinen Weg, sie zur Laufzeit zu ändern. Noch offen: Auslöser per MQTT und Statusmeldungen (`ota/…`-Topics o. ä.).
@@ -177,3 +178,21 @@ zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern
   persistent (siehe `CONFIG.md`). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
 * Versionsanzeige über MQTT (aktuell nur im Log).
 * Versions-/Downgrade-Schutz, Signierung der Images.
+
+## Test mit eigenem Server
+
+Die URL steht fest in der Firmware (`LBA_OTA_URL`, menuconfig unter *LIN-Bus-Adapter → OTA*). Für Tests baust du zwei Images mit derselben Test-URL
+(`http://<pc-ip>:8000/lin_bus_adapter.bin`): **A** wird per USB geflasht und führt das Update aus, **B** liegt auf dem Server. Für B ändere zum
+Wiedererkennen `LBA_ADAPTER_VERSION` in `main/lba_version.h` (sichtbar als MQTT `info/version`).
+
+* **Erster Flash komplett per USB** (`idf.py flash`): Die Rollback-Option steckt im Bootloader und wirkt erst danach.
+* **http:// statt https://:** ESP-IDF lehnt `http://` ab, solange `CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP` nicht gesetzt ist (menuconfig, *Component config →
+  ESP HTTPS OTA*; Name aus der Erinnerung, nicht gegen die IDF geprüft). Nur für das Testimage A setzen, nie für die Auslieferung. Mit https://
+  funktioniert ein Server, dessen Zertifikat von einer öffentlichen CA stammt (CA-Bündel); ein selbstsigniertes Zertifikat wird abgelehnt.
+* **Server:** `python3 -m http.server 8000` im Ordner `build/`, oder gedrosselt für Abbruch-Tests `python3 host_test/tools/ota_slow_server.py build/lin_bus_adapter.bin 150 8000`.
+* **Größe:** das Image muss in einen Slot passen (0x1F0000 = 2.031.616 Byte).
+* **Geprüft wird nur der Projektname** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), nicht die Version: dasselbe Image lässt sich also erneut einspielen.
+* **Rollback ohne Codeänderung:** Direkt nach dem OTA-Neustart (vor `Neues Image bestätigt`, 30 s) `reboot` eingeben, der Bootloader startet wieder den alten Slot.
+* Der RS485-Befehlsablauf steht in `LIN_MASTER.md`, die Schritt-für-Schritt-Prüfung in der Hardwaretest-Checkliste. `host_test/tools/rs485_test.py poll` zeigt den
+  OTA-Status zyklisch.
+

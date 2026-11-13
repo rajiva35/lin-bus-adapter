@@ -3,6 +3,12 @@
 //
 // Antwortformat (roh, ohne Rahmen):   [Daten...] 0x13   Erfolg (mit Daten, oder 0x13 allein = einfach ok)
 //                                      [Grund]    0x27   Fehler (mit Grund, oder 0x27 allein = Fehler ohne Details)
+// So wertet der Master eine Antwort aus (festgelegt, vom Test abgesichert): (1) das erste Byte ist 0x13 oder 0x27 -> Antwort ohne Daten;
+// oder (2) die Länge der Antwort ist je Befehl fest und das letzte Byte ist 0x13 (Erfolg) oder 0x27 (Fehler). Trifft keins von beiden zu,
+// gilt die Antwort als fehlerhaft. Deshalb: ein Daten- oder Grundbyte an erster Stelle ist nie 0x13/0x27 (Status 0..4, WLAN-Status 0..2,
+// Gründe 1..7), das Prozentbyte darf jeden Wert haben (19 = 0x13 und 39 = 0x27 bleiben unverändert), und bei CO hat der Fehler dieselbe
+// Länge wie der Erfolg: <Status> <Prozent> 0x13 gegen <Grund> 0x00 0x27 (Füllbyte). Sonst sähe "01 27" (Prozent 39) nach 2 Byte wie ein
+// Fehler aus. CW: Status <Wert> 0x13 und Fehler <Grund> 0x27 haben beide 2 Byte; CW> / CW< melden Erfolg mit 0x13 allein (Regel 1).
 // Liegt eine Information sofort vor, steht sie in der Antwort. Kann ein Ergebnis erst später abgefragt werden, kommt nur 0x13/0x27 und
 // der Status wird mit einem eigenen Befehl abgefragt. Ein bekannter Befehl mit unpassendem Flag oder Wert wird mit 0x01 0x27
 // abgewiesen; unbekannte Befehle bleiben ohne Antwort (der Master läuft in seinen Timeout).
@@ -11,8 +17,8 @@
 //   #:CW>#  WLAN ein (sofort 0x13, Verbindung kommt später; dauerhaft gespeichert, wie "cfg set wifi.enable on" + "cfg save")
 //   #:CW<#  WLAN aus (dauerhaft gespeichert); bei laufendem OTA Fehler 0x05
 //   #:CW#   WLAN-Status: 0x00 aus | 0x01 an, nicht verbunden | 0x02 an und verbunden, jeweils gefolgt von 0x13
-//   #:CO>#  OTA-Update starten (URL fest in der Firmware): <Status> <Prozent> 0x13 | <Grund> 0x27
-//   #:CO<#  OTA-Update abbrechen: <Status> <Prozent> 0x13 (auch wenn nichts läuft) | 0x06 0x27 (zu spät)
+//   #:CO>#  OTA-Update starten (URL fest in der Firmware): <Status> <Prozent> 0x13 | <Grund> 0x00 0x27
+//   #:CO<#  OTA-Update abbrechen: <Status> <Prozent> 0x13 (auch wenn nichts läuft) | 0x06 0x00 0x27 (zu spät)
 //   #:CO#   OTA-Status (Polling): <Status> <Prozent> 0x13
 //   OTA-Status: 0x00 IDLE | 0x01 RECEIVING | 0x02 FINISHING | 0x03 REBOOTING | 0x04 FAILED (wie OtaState)
 //   Prozent:    0..100, 0xFF = unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau)
@@ -27,6 +33,7 @@ namespace lin_bus_adapter {
 
 constexpr uint8_t RS485_OK = 0x13;
 constexpr uint8_t RS485_ERR = 0x27;
+constexpr uint8_t RS485_FILL = 0x00;  // Füllbyte: bei CO haben Fehler dieselbe Länge wie der Erfolg (3 Byte), der Master liest immer 3 Byte
 
 enum Rs485Reason : uint8_t {
   RS485_R_BAD_PARAM = 0x01,         // Flag oder Wert passt nicht zum Befehl

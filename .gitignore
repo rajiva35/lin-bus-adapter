@@ -15,6 +15,7 @@ flash_args*.json
 partition_table/
 *.pb
 sdkconfig
+sdkconfig.old
 
 # IDE / editor
 .vscode/

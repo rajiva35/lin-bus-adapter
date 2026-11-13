@@ -188,15 +188,22 @@ allgemein; andere Befehle dürfen Daten oder über die Zahl einen Unterbefehl tr
 | `#:CW>#` | WLAN ein (wie `cfg set wifi.enable on` + `cfg save`, sofort, ohne Neustart) | `0x13` sofort (die Verbindung kommt später) · `0x04 0x27` keine SSID |
 | `#:CW<#` | WLAN aus (dauerhaft) | `0x13` · `0x05 0x27` OTA läuft |
 | `#:CW#` | WLAN-Status | `0x00 0x13` aus · `0x01 0x13` an, nicht verbunden · `0x02 0x13` an und verbunden |
-| `#:CO>#` | OTA-Update starten (URL fest in der Firmware, `LBA_OTA_URL`) | `<Status> <Prozent> 0x13` · `0x02 0x27` WLAN aus · `0x03 0x27` nicht verbunden · `0x05 0x27` läuft schon · `0x07 0x27` Start fehlgeschlagen |
-| `#:CO<#` | OTA-Update abbrechen | `<Status> <Prozent> 0x13` (auch wenn nichts läuft) · `0x06 0x27` zu spät (Image wird geprüft/umgeschaltet) |
+| `#:CO>#` | OTA-Update starten (URL fest in der Firmware, `LBA_OTA_URL`) | `<Status> <Prozent> 0x13` · Fehler mit Füllbyte: `0x02 0x00 0x27` WLAN aus · `0x03 0x00 0x27` nicht verbunden · `0x05 0x00 0x27` läuft schon · `0x07 0x00 0x27` Start fehlgeschlagen |
+| `#:CO<#` | OTA-Update abbrechen | `<Status> <Prozent> 0x13` (auch wenn nichts läuft) · `0x06 0x00 0x27` zu spät (Image wird geprüft/umgeschaltet) |
 | `#:CO#` | OTA-Status (Polling) | `<Status> <Prozent> 0x13` |
+
+*Auswertung im Master:* Eine Antwort gilt als gültig, wenn (1) das **erste** Byte `0x13` oder `0x27` ist (Antwort ohne Daten), **oder** (2) die Länge der Antwort
+je Befehl fest ist und das **letzte** Byte `0x13` (Erfolg) oder `0x27` (Fehler) ist. Trifft beides nicht zu, ist die Antwort fehlerhaft.
+Darum steht an erster Stelle nie `0x13`/`0x27` (Status 0..4, WLAN-Status 0..2, Gründe 1..7), das Prozentbyte dagegen bleibt unverändert (19 % = `0x13`,
+39 % = `0x27`, z. B. `01 13 13`). **Erfolg und Fehler haben bei einem Befehl dieselbe Länge:** bei `CO` immer 3 Byte, der Fehler mit Füllbyte `0x00`
+(`<Grund> 00 27`), sonst sähe der Erfolg `01 27 13` (Prozent 39) nach 2 Byte wie ein Fehler `01 27` aus. `CW`-Status (`<Wert> 13`) und `CW`-Fehler
+(`<Grund> 27`) haben beide 2 Byte; `CW>`/`CW<` melden Erfolg mit `13` allein (Regel 1). Der Test `test_net` prüft das für alle 5022 möglichen Antworten.
 
 *OTA-Status:* `0x00` IDLE · `0x01` RECEIVING · `0x02` FINISHING · `0x03` REBOOTING · `0x04` FAILED (wie `OtaState`). *Prozent:* 0..100, `0xFF` =
 unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau; nie 100 vor dem Ende, abgerundet). Direkt nach `CO>` meldet der
 Adapter `0x01 0xFF`, auch wenn der Updater intern noch den Zustand des letzten Laufs zeigt. Ein Fehlschlag (`0x04`) liefert den letzten
 Fortschritt; Details zum Grund gibt es noch nicht (dafür kann später ein eigener Befehl kommen). Einen Wert außer 0 (`#:CW5#`) oder ein
-falsches Flag (`#:CO-1#`) weist jeder dieser Befehle mit `0x01 0x27` ab.
+falsches Flag (`#:CO-1#`) weist jeder dieser Befehle ab: `CW` mit `0x01 0x27`, `CO` mit `0x01 0x00 0x27`.
 
 *Fehlergründe* (Byte vor `0x27`): `0x01` ungültiger Parameter · `0x02` WLAN aus · `0x03` WLAN nicht verbunden · `0x04` keine SSID · `0x05` OTA läuft
 · `0x06` OTA-Abbruch zu spät · `0x07` interner Fehler (z. B. Task nicht startbar, Speichern fehlgeschlagen). Erweiterbar.
