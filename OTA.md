@@ -198,18 +198,26 @@ Welche Quelle `#:CO>#` benutzt, entscheidet **nur** `LBA_GITHUB_OTA_TOKEN` (menu
 
 Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), nie mit dem Token: `401` Token ungültig/abgelaufen · `403` Zugriff verweigert oder Rate-Limit · `404` Release/Asset nicht gefunden (bei privatem Repository oft: Token ohne Zugriff) · `Release enthält kein Asset 'lin_bus_adapter.bin' (n Assets)` · `GitHub nicht erreichbar: …`. Ist die Konfiguration unbrauchbar (Token mit Leerzeichen, Repository nicht `owner/name`), beantwortet RS485 `#:CO>#` mit `07 00 27` und das Log nennt den Grund.
 
-**Token:** Fine-grained Personal Access Token, nur dieses Repository, nur *Contents: Read-only*. `releases/latest` liefert das neueste veröffentlichte Release (kein Entwurf, kein Pre-Release).
+**Token:** Fine-grained Personal Access Token, nur dieses Repository, nur *Contents: Read-only*. `releases/latest` liefert das neueste veröffentlichte Release (kein Entwurf, kein Pre-Release); es wird immer das neueste verwendet, die Version wird nicht verglichen. Das Token wird nur gebraucht, solange das Repository privat ist. Danach (öffentliches Repository) bleibt das Token leer, und `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter.bin` ist der Link (entspricht dem abgeleiteten Link bei leerem `LBA_OTA_URL`).
 
-**Sicherheit (wichtig):**
+**Wo das Token herkommt** (höchste Priorität zuerst):
 
-* Das Token steht im **Klartext im Firmware-Image** (Flash, ohne Flash-Verschlüsselung auslesbar) und in der lokalen Datei `sdkconfig`. `sdkconfig` steht in `.gitignore`; das Token nie in `sdkconfig.defaults` oder eine andere eingecheckte Datei schreiben.
-* **Ein Image mit eingebautem Token nie als Release-Asset hochladen.** Wer es herunterlädt, hat das Token, bei einem öffentlichen Repository jeder. Release-Images (z. B. aus GitHub Actions) mit **leerem** Token bauen.
-* **Folge für die Update-Kette:** Ein per OTA eingespieltes Release-Image (Token leer) enthält kein Token. Das Gerät kann sich danach nicht mehr aus einem privaten Repository aktualisieren, bis wieder ein Image mit Token per USB eingespielt wird. Dauerhaft löst das nur ein Token außerhalb des Images (z. B. im NVS, `cfg set …`); das ist noch nicht gebaut.
-* Das Token wird nie geloggt und nicht in Fehlertexte übernommen; die Kopie im Header wird nach der Anfrage überschrieben.
+1. `cfg set ota.token <token>` (optional `cfg save`: dann im NVS, überlebt Neustart **und OTA-Updates**; `cfg reset ota.token` entfernt es).
+2. `LBA_GITHUB_OTA_TOKEN` aus menuconfig: nur Standard im Image, wird nie ins NVS geschrieben.
+3. Kein Token: direkter Link (`LBA_OTA_URL` bzw. abgeleiteter öffentlicher Link).
+
+`cfg list`/`cfg get`/`cfg set` zeigen das Token **nie** an, nur `<gesetzt, N Zeichen>` (Terminal-Mitschnitte bleiben unkritisch). Der eingegebene Befehl `cfg set ota.token …` steht allerdings im Terminal; diese Zeile nicht in Logs weitergeben. Das Log beim Start nennt nur die Herkunft (`Token aus cfg` / `Token aus menuconfig`).
+
+**Sicherheit:**
+
+* Das Token aus menuconfig steht im **Klartext im Firmware-Image** (Flash, ohne Flash-Verschlüsselung auslesbar) und in der lokalen Datei `sdkconfig`. `sdkconfig` muss in `.gitignore` stehen (prüfen: `git check-ignore -v sdkconfig` und `git ls-files sdkconfig` muss leer sein); das Token nie in `sdkconfig.defaults` oder eine andere eingecheckte Datei schreiben.
+* **Release-Images entstehen im GitHub-Workflow** (`.github/workflows/release.yml`). Der Workflow baut aus dem Repository, in dem es keine `sdkconfig` gibt, also mit **leerem** Token. Das Token gelangt dadurch weder ins Repository noch in ein Release. Voraussetzung: das Token nicht als Secret oder Variable in den Workflow geben. Ein lokal gebautes Image mit Token darf nie von Hand an ein Release gehängt werden. Prüfung eines Images: `strings build/lin_bus_adapter.bin | grep -c "<erste 10 Zeichen des Tokens>"` muss `0` ergeben.
+* **Update-Kette:** Ein per OTA eingespieltes Release-Image hat kein menuconfig-Token. Damit sich das Gerät danach weiter aus dem privaten Repository aktualisieren kann, das Token einmal per `cfg set ota.token …` und `cfg save` im NVS ablegen (NVS bleibt bei OTA erhalten). Ist das Repository öffentlich, wird nichts davon gebraucht.
+* Das Token wird nie geloggt, nicht in Fehlertexte übernommen und nicht angezeigt; die Kopie im HTTP-Header wird nach der Anfrage überschrieben. Im NVS liegt es im Klartext (wie WLAN- und MQTT-Passwort), ausgelesen werden kann es nur mit Zugriff auf den Flash.
 
 ## Test mit eigenem Server
 
-Mit leerem Token und `LBA_OTA_URL = https://…` (immer https). Für Tests baust du zwei Images mit derselben Test-URL: **A** wird per USB geflasht und führt das Update aus, **B** liegt auf dem Server. Für B ändere zum Wiedererkennen `LBA_ADAPTER_VERSION` in `main/lba_version.h` (sichtbar als MQTT `info/version`).
+Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) führt das Update aus, **B** ist das Release-Image (aus dem Workflow, Token leer). Zum Wiedererkennen unterscheiden sich A und B in `LBA_ADAPTER_VERSION` (`main/lba_version.h`, sichtbar als MQTT `info/version`). Mit eigenem https-Server statt GitHub: Token leer und `LBA_OTA_URL = https://…`.
 
 * **Erster Flash komplett per USB** (`idf.py flash`): Die Rollback-Option steckt im Bootloader und wirkt erst danach.
 * **https:** funktioniert mit einem Server, dessen Zertifikat von einer öffentlichen CA stammt (CA-Bündel); ein selbstsigniertes Zertifikat wird abgelehnt.

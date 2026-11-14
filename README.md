@@ -78,7 +78,7 @@ Alternativ die Werte vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.default
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | WLAN, MQTT-Broker, Zugangsdaten | – | **Nicht in menuconfig**, sondern zur Laufzeit per `cfg set …` (USB-Konsole), siehe `CONFIG.md`. WLAN ist standardmäßig aus (`wifi.enable`, zur Laufzeit schaltbar, auch per RS485 `#:CW>#`/`#:CW<#`) |
-| OTA-Quelle | Token leer, URL leer | Fest in der Firmware, nicht zur Laufzeit änderbar. `LBA_GITHUB_OTA_TOKEN` leer = direkter https-Link (`LBA_OTA_URL`, leer = GitHub-„latest“-Link von `LBA_GITHUB_REPO`); gesetzt = GitHub-API für ein privates Repository (Details und **Sicherheitshinweise** in `OTA.md`). Token nie einchecken, nie in ein veröffentlichtes Image bauen |
+| OTA-Quelle | Token leer, URL leer | Fest in der Firmware, nicht zur Laufzeit änderbar. `LBA_GITHUB_OTA_TOKEN` leer = direkter https-Link (`LBA_OTA_URL`, leer = GitHub-„latest“-Link von `LBA_GITHUB_REPO`); gesetzt = GitHub-API für ein privates Repository (Details und **Sicherheitshinweise** in `OTA.md`). Zur Laufzeit hat `cfg set ota.token` Vorrang. Token nie einchecken, nie in ein veröffentlichtes Image bauen |
 | Basis-Topic | `lin_bus_adapter` | Wurzel aller Topics; Truma-Werte unter `<Basis>/truma/…`, Adapter-Werte unter `<Basis>/status` und `<Basis>/info/…` |
 | HA-Discovery / Prefix | an / `homeassistant` | |
 | Node-ID | `lin_bus_adapter` | Gerätekennung des Adapters und `unique_id`-Präfix in HA (die Truma erscheint als Gerät `<Node-ID>_truma`). Bei mehreren Adaptern **eindeutig** wählen |
@@ -139,7 +139,7 @@ ausschließlich dort.
 ## Tests (ohne ESP32)
 
 ```bash
-host_test/run_tests.sh            # Bridge 197, LIN-Slave 9, LIN-Master 120, RS485 103, Netz/RS485-Befehle 90, Konsole 113, Konfiguration 144, MasterMqtt 10, GitHub-OTA 95, OTA 95 Prüfungen
+host_test/run_tests.sh            # Bridge 197, LIN-Slave 9, LIN-Master 120, RS485 103, Netz/RS485-Befehle 90, Konsole 113, Konfiguration 177, MasterMqtt 10, GitHub-OTA 102, OTA 95 Prüfungen
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 3, 5, 6)
 host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs (kein echter Build!)
 ```

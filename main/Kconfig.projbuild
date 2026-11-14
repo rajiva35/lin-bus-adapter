@@ -105,18 +105,21 @@ menu "LIN-Bus-Adapter (lba)"
                 Server gehen. Leer = https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_NAME>
                 (nur für öffentliche Repositories). Fest in der Firmware, zur Laufzeit nicht änderbar.
         config LBA_GITHUB_OTA_TOKEN
-            string "GitHub-Token (PAT) für ein privates Repository"
+            string "GitHub-Token (PAT) als Standard für ein privates Repository"
             default ""
             help
                 Leer (Standard) = direkter Download-Link ohne Authentifizierung (LBA_OTA_URL), ohne GitHub-API.
                 Gesetzt = Download aus den Releases eines PRIVATEN Repositories über die GitHub-API: neuestes Release, Asset
                 LBA_GITHUB_ASSET_NAME. Empfohlen: Fine-grained Personal Access Token, nur dieses Repository, nur "Contents: Read-only".
+                Gebraucht nur, solange das Repository privat ist; danach leer lassen.
+
+                Dieser Wert ist nur der Standard im Image. Zur Laufzeit hat "cfg set ota.token <token>" (optional mit "cfg save",
+                im NVS, überlebt OTA-Updates) Vorrang; "cfg reset ota.token" geht zurück auf diesen Standard.
 
                 SICHERHEIT: Das Token steht im Klartext im Firmware-Image (Flash, auslesbar) und in der lokalen Datei sdkconfig.
-                * Nie in sdkconfig.defaults oder eine andere eingecheckte Datei schreiben (sdkconfig steht in .gitignore).
-                * Ein Image mit eingebautem Token niemals als Release-Asset hochladen oder weitergeben: wer es herunterlädt, hat das Token
-                  (bei öffentlichem Repository jeder). Release-Images (z. B. aus GitHub Actions) mit LEEREM Token bauen.
-                * Ein per OTA eingespieltes Image ohne Token kann sich danach nicht mehr aus einem privaten Repository aktualisieren.
+                * sdkconfig muss in .gitignore stehen; das Token nie in sdkconfig.defaults oder eine andere eingecheckte Datei schreiben.
+                * Ein lokal gebautes Image mit Token niemals als Release-Asset hochladen oder weitergeben (z. B. von Hand an ein Release
+                  hängen). Release-Images entstehen im GitHub-Workflow aus dem Repository ohne sdkconfig, also mit leerem Token.
         config LBA_GITHUB_REPO
             string "GitHub-Repository (owner/name)"
             default "rajiva35/lin-bus-adapter"

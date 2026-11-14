@@ -49,6 +49,7 @@ Standard werden nicht gespeichert, sondern gelöscht, damit geänderte Firmware-
 | `wifi.enable` | sofort | `off` | WLAN (und damit MQTT/OTA) ein/aus; Einschalten nur mit SSID. Auch per RS485 `#:CW>#`/`#:CW<#` (dort sofort gespeichert) |
 | `wifi.ssid`, `wifi.pass` | beim nächsten Einschalten | leer | Primäres Netz (Passwort leer = offen, sonst 8..63 Zeichen) |
 | `wifi.ssid2`, `wifi.pass2` | beim nächsten Einschalten | leer | Rückfallnetz |
+| `ota.token` | beim nächsten OTA-Start | leer | GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Standard aus menuconfig (`LBA_GITHUB_OTA_TOKEN`). **Wird nie angezeigt** (`<gesetzt, N Zeichen>`); `cfg save` legt es im NVS ab (überlebt OTA). Details: `OTA.md` |
 | `mqtt.uri`, `mqtt.user`, `mqtt.pass` | beim nächsten Einschalten | leer | Broker (`mqtt://`, `mqtts://`, `ws://`, `wss://`), leer = MQTT aus |
 | `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone |
 | `truma.checksum` | Neustart | `enhanced` | Truma-Slave: `classic` oder `enhanced` |

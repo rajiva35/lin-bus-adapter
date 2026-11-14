@@ -63,6 +63,14 @@ class GithubAssetFinder {
   uint64_t cand_id_{0};
 };
 
+// Welches Token gilt: ein per cfg gesetztes (ota.token, optional im NVS gespeichert) gewinnt, sonst der Standard aus menuconfig
+// (LBA_GITHUB_OTA_TOKEN, nur im Image, nie im NVS). origin: "cfg", "menuconfig" oder "" (kein Token).
+struct OtaToken {
+  std::string value;
+  const char *origin{""};
+};
+OtaToken pick_ota_token(const std::string &cfg_token, const std::string &menuconfig_token);
+
 struct GithubOtaSource {
   bool github{false};   // true: GitHub-API-Weg mit Token; false: direkter Download von url
   std::string url;      // nur bei github == false

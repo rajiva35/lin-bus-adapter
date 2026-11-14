@@ -125,6 +125,18 @@ const char *def_tz() {
 #endif
 }
 
+bool check_token(const std::string &v, std::string *err) {  // sichtbare ASCII-Zeichen ohne Leerzeichen (kein Zeilenumbruch im HTTP-Header)
+  for (char c : v) {
+    if (c < 0x21 || c > 0x7E) {
+      if (err)
+        *err = "nur sichtbare Zeichen ohne Leerzeichen erlaubt";
+      return false;
+    }
+  }
+  return true;
+}
+
+const char *const kOtaTokenNote = "gilt beim nächsten Start eines OTA-Updates (#:CO>#)";
 const char *const kWifiNote = "gilt beim nächsten Einschalten von WLAN (cfg set wifi.enable off, dann on)";
 
 }  // namespace
@@ -141,6 +153,10 @@ const std::vector<CfgKey> &config_keys() {
       {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, false, "Broker, z. B. mqtt://192.168.1.10:1883. Leer = MQTT aus", check_mqtt_uri, kWifiNote},
       {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Benutzer (leer = anonym)", nullptr, kWifiNote},
       {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Passwort", nullptr, kWifiNote},
+      {"ota.token", CfgType::STR, CFG_BOTH, "", 20, 255, nullptr, false,
+       "GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Token aus menuconfig (LBA_GITHUB_OTA_TOKEN), falls dort gesetzt. "
+       "Wird nie angezeigt",
+       check_token, kOtaTokenNote, true},
       {"tz", CfgType::STR, CFG_BOTH, def_tz(), 1, 63, nullptr, true, "Zeitzone (POSIX-Format, z. B. CET-1CEST,M3.5.0,M10.5.0/3)", nullptr},
       {"truma.checksum", CfgType::ENUM, CFG_SLAVE, def_slave_checksum(), 0, 0, "classic|enhanced", true, "Prüfsumme des Truma-LIN-Slaves", nullptr},
       {"truma.observer", CfgType::BOOL, CFG_SLAVE, def_observer(), 0, 1, nullptr, true, "Slave: nur mithören, nichts senden", nullptr},

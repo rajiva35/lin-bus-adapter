@@ -188,6 +188,18 @@ std::string github_public_download_url(const std::string &repo, const std::strin
   return "https://github.com/" + repo + "/releases/latest/download/" + asset;
 }
 
+OtaToken pick_ota_token(const std::string &cfg_token, const std::string &menuconfig_token) {
+  OtaToken t;
+  if (!cfg_token.empty()) {
+    t.value = cfg_token;
+    t.origin = "cfg";
+  } else if (!menuconfig_token.empty()) {
+    t.value = menuconfig_token;
+    t.origin = "menuconfig";
+  }
+  return t;
+}
+
 GithubOtaSource choose_ota_source(const std::string &token, const std::string &ota_url, const std::string &repo, const std::string &asset) {
   GithubOtaSource s;
   if (!token.empty()) {  // Token gesetzt: GitHub-API-Weg

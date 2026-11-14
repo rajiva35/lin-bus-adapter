@@ -390,7 +390,9 @@ extern "C" void app_main(void) {
     };
     env.ota_start = []() {
       // Quelle: Token gesetzt -> GitHub-API (privates Repository), sonst direkter Link (siehe github_asset.h)
-      const GithubOtaSource src = choose_ota_source(CONFIG_LBA_GITHUB_OTA_TOKEN, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME);
+      // Token: cfg ota.token (optional im NVS, überlebt OTA) vor dem Standard aus menuconfig (nur im Image)
+      const OtaToken tok = pick_ota_token(s_cfg->get("ota.token"), CONFIG_LBA_GITHUB_OTA_TOKEN);
+      const GithubOtaSource src = choose_ota_source(tok.value, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME);
       if (!src.error.empty()) {
         ESP_LOGE("lba_main", "OTA nicht möglich: %s", src.error.c_str());
         return false;
@@ -399,9 +401,9 @@ extern "C" void app_main(void) {
         ESP_LOGI("lba_main", "OTA-Quelle: direkter Link");
         return ota_start_url(src.url);
       }
-      ESP_LOGI("lba_main", "OTA-Quelle: GitHub-API (%s, Token gesetzt)", CONFIG_LBA_GITHUB_REPO);
-      return ota_start_resolver([](std::string *url, std::string *err) {
-        return github_resolve_asset_url(CONFIG_LBA_GITHUB_OTA_TOKEN, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME, url, err);
+      ESP_LOGI("lba_main", "OTA-Quelle: GitHub-API (%s, Token aus %s)", CONFIG_LBA_GITHUB_REPO, tok.origin);
+      return ota_start_resolver([token = tok.value](std::string *url, std::string *err) {  // Kopie: unabhängig von späteren cfg-Änderungen
+        return github_resolve_asset_url(token, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME, url, err);
       });
     };
     env.ota_cancel = []() { return ota_cancel(); };

@@ -14,6 +14,8 @@ std::string lower(std::string s) {
 }
 
 std::string show(const CfgKey &k, const std::string &v) {
+  if (k.secret)  // Geheimnisse (z. B. Zugriffstoken) nie ausgeben: sie landen sonst in Terminal-Mitschnitten
+    return v.empty() ? "\"\"" : "<gesetzt, " + std::to_string(v.size()) + " Zeichen>";
   return k.type == CfgType::STR ? "\"" + v + "\"" : v;
 }
 
