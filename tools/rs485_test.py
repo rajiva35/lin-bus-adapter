@@ -5,7 +5,9 @@ Aufruf (pip install pyserial):
   python3 tools/rs485_test.py <port> send "#:CW#"     einzelner Befehl, Antwort in Hex mit Dauer
   python3 tools/rs485_test.py <port> cycles 50        WLAN 50x ein/aus (10 s an, 5 s Pause)
   python3 tools/rs485_test.py <port> stress 200       WLAN 200x ein/aus mit zufälligen Zeiten (0,05..3 s)
-  python3 tools/rs485_test.py <port> ota [Sekunden]   OTA starten (#:CO>#) und Status pollen, bis ein Endzustand erreicht ist
+  python3 tools/rs485_test.py <port> ota [Sekunden] [cancel=<Prozent>]
+                                                       OTA starten (#:CO>#) und Status pollen, bis ein Endzustand erreicht ist;
+                                                       mit cancel=30 wird bei >= 30 % einmal #:CO<# gesendet (Abbruch-Test)
 Das Ende einer Antwort wird an 150 ms Stille erkannt (unabhängig von den Abschlussbytes 0x13/0x27).
 """
 import random
@@ -77,13 +79,14 @@ def decode_co(r):
     return f"{STATUS.get(r[0], '?')} {pc}"
 
 
-def ota(ser, max_s):
+def ota(ser, max_s, cancel_pct=None):
     r, d = send(ser, "#:CO>#")
     print(f"CO> -> {hexs(r)}  {decode_co(r)}  ({d*1000:.0f} ms)")
     if len(r) != 3 or r[2] != 0x13:
         return
     t0 = time.time()
     last = None
+    cancelled = False
     while time.time() - t0 < max_s:
         time.sleep(0.5)
         r, d = send(ser, "#:CO#")
@@ -94,6 +97,10 @@ def ota(ser, max_s):
         if txt != last:
             print(f"{time.time()-t0:6.1f} s  {txt}")
             last = txt
+        if cancel_pct is not None and not cancelled and len(r) == 3 and r[0] == 1 and r[1] != 0xFF and r[1] >= cancel_pct and r[2] == 0x13:
+            rc, _ = send(ser, "#:CO<#")
+            print(f"{time.time()-t0:6.1f} s  CO< gesendet -> {hexs(rc)}  {decode_co(rc)}")
+            cancelled = True
         if len(r) == 3 and r[0] in (0, 4) and r[2] == 0x13 and time.time() - t0 > 1:
             break
 
@@ -122,7 +129,13 @@ def main():
         r, _ = send(ser, "#:CW#")
         print(f"Fertig: {n} Zyklen, {bad} mit Fehler, Endstatus {hexs(r)}")
     elif mode == "ota":
-        ota(ser, int(sys.argv[3]) if len(sys.argv) > 3 else 120)
+        secs, cancel = 120, None
+        for a in sys.argv[3:]:
+            if a.startswith("cancel="):
+                cancel = int(a[7:])
+            else:
+                secs = int(a)
+        ota(ser, secs, cancel)
 
 
 main()

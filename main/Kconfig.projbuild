@@ -97,13 +97,36 @@ menu "LIN-Bus-Adapter (lba)"
 
     menu "OTA-Update"
         config LBA_OTA_URL
-            string "URL des Firmware-Images (Pull-Update)"
-            default "https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter.bin"
+            string "Direkter Download-Link des Firmware-Images (ohne Token)"
+            default ""
             help
-                Fest in der Firmware: wird vom RS485-Befehl #:CO># verwendet und ist zur Laufzeit nicht änderbar (nur
-                durch ein Firmwareupdate, das wieder eine feste URL trägt). Der Platzhalter ist absichtlich ungültig: das
-                Update scheitert dann mit Zustand FAILED. Für den Echtbetrieb eine https://-URL eintragen (Zertifikatsprüfung
-                über das CA-Bündel); http:// lehnt ESP-IDF ohne CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP ab.
+                Wird vom RS485-Befehl #:CO># verwendet, wenn kein GitHub-Token gesetzt ist (LBA_GITHUB_OTA_TOKEN leer). Muss eine
+                https://-URL sein (Zertifikatsprüfung über das CA-Bündel); GitHub-Download-Links (Redirect) und beliebige andere
+                Server gehen. Leer = https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_NAME>
+                (nur für öffentliche Repositories). Fest in der Firmware, zur Laufzeit nicht änderbar.
+        config LBA_GITHUB_OTA_TOKEN
+            string "GitHub-Token (PAT) für ein privates Repository"
+            default ""
+            help
+                Leer (Standard) = direkter Download-Link ohne Authentifizierung (LBA_OTA_URL), ohne GitHub-API.
+                Gesetzt = Download aus den Releases eines PRIVATEN Repositories über die GitHub-API: neuestes Release, Asset
+                LBA_GITHUB_ASSET_NAME. Empfohlen: Fine-grained Personal Access Token, nur dieses Repository, nur "Contents: Read-only".
+
+                SICHERHEIT: Das Token steht im Klartext im Firmware-Image (Flash, auslesbar) und in der lokalen Datei sdkconfig.
+                * Nie in sdkconfig.defaults oder eine andere eingecheckte Datei schreiben (sdkconfig steht in .gitignore).
+                * Ein Image mit eingebautem Token niemals als Release-Asset hochladen oder weitergeben: wer es herunterlädt, hat das Token
+                  (bei öffentlichem Repository jeder). Release-Images (z. B. aus GitHub Actions) mit LEEREM Token bauen.
+                * Ein per OTA eingespieltes Image ohne Token kann sich danach nicht mehr aus einem privaten Repository aktualisieren.
+        config LBA_GITHUB_REPO
+            string "GitHub-Repository (owner/name)"
+            default "rajiva35/lin-bus-adapter"
+            help
+                Quelle für die GitHub-API (mit Token) bzw. für den abgeleiteten öffentlichen Link, wenn LBA_OTA_URL leer ist.
+        config LBA_GITHUB_ASSET_NAME
+            string "Dateiname des Firmware-Assets im Release"
+            default "lin_bus_adapter.bin"
+            help
+                Name des Assets im neuesten Release (genau, Groß-/Kleinschreibung beachten).
         config LBA_OTA_VALIDATE_AFTER_S
             int "Neues Image nach X Sekunden Laufzeit bestätigen"
             range 5 600

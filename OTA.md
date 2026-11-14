@@ -170,29 +170,50 @@ zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern
 
 ## 8. Noch offen
 
-* **Test mit eigenem Server:** `tools/ota_slow_server.py` (gedrosselt, für Abbruchtests) und `tools/rs485_test.py <port> ota`; Ablauf in der Hardwaretest-Checkliste (Abschnitt 5a). `http://` braucht in ESP-IDF `CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP` (nur Test).
+* **Quellen:** direkter https-Link oder GitHub-API mit Token (siehe Abschnitt „Quelle“). Test: `tools/rs485_test.py <port> ota`.
 * **Erledigt (RS485):** `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in `LIN_MASTER.md`,
-  Abschnitt 5). Die URL steht fest in der Firmware (`CONFIG_LBA_OTA_URL`, Standard ist der ungültige Platzhalter `http://OTA-URL.de`),
+  Abschnitt 5). Die Quelle steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`),
   es gibt keinen Weg, sie zur Laufzeit zu ändern. Noch offen: Auslöser per MQTT und Statusmeldungen (`ota/…`-Topics o. ä.).
 * **Erledigt:** WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist
   persistent (siehe `CONFIG.md`). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
 * Versionsanzeige über MQTT (aktuell nur im Log).
 * Versions-/Downgrade-Schutz, Signierung der Images.
 
+## Quelle: GitHub-Release (privates Repository) oder direkter Link
+
+Welche Quelle `#:CO>#` benutzt, entscheidet **nur** `LBA_GITHUB_OTA_TOKEN` (menuconfig, *LIN-Bus-Adapter (lba) → OTA-Update*; Code: `main/github_asset.*`, `main/github_resolve.*`):
+
+| Token | Quelle | Ablauf |
+|---|---|---|
+| leer (Standard) | direkter Link | `LBA_OTA_URL` (https), leer = `https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_NAME>` (nur öffentliche Repositories). Kein Auth-Header, keine API-Abfrage. Geht mit jedem https-Server. |
+| gesetzt | GitHub-API | siehe unten |
+
+**GitHub-API-Weg** (Repository `LBA_GITHUB_REPO`, Standard `rajiva35/lin-bus-adapter`, Asset `LBA_GITHUB_ASSET_NAME`, Standard `lin_bus_adapter.bin`), alles im Update-Task:
+
+1. `GET https://api.github.com/repos/<repo>/releases/latest` mit `Authorization: Bearer <Token>`, `Accept: application/vnd.github+json`, `User-Agent: ESP32-OTA`.
+   Die Antwort wird **als Strom** gelesen (kein Puffern der ganzen JSON-Antwort, kein Heap-Spitzenwert); gesucht wird in `assets[*]` das Objekt mit genau diesem `name`, dessen `id` gilt (nicht `uploader.id`, nicht die `id` des Release).
+2. `GET https://api.github.com/repos/<repo>/releases/assets/<id>` mit `Accept: application/octet-stream` und denselben Auth-Headern. GitHub antwortet mit einem Redirect (302) auf eine vorsignierte URL.
+3. **Dem Redirect wird nicht automatisch gefolgt.** Die `Location` wird ausgelesen (nur `https://`, keine Steuerzeichen, höchstens 4096 Zeichen), und der eigentliche Download (`esp_https_ota`, CA-Bündel) läuft mit dieser URL **ohne** Authorization-Header. So kann der Header gar nicht an den Speicherdienst gelangen (der würde ihn mit `400 InvalidArgument: Only one auth mechanism allowed` ablehnen). Das ersetzt das Löschen des Headers im `HTTP_EVENT_REDIRECT`-Handler und hängt nicht davon ab, wie ESP-IDF diesen Event behandelt.
+4. Die vorsignierte URL ist nur kurz gültig und wird sofort benutzt. Sie ist lang (> 512 Zeichen möglich), deshalb sind die HTTP-Puffer des Updaters auf 2048 Byte gesetzt.
+
+Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), nie mit dem Token: `401` Token ungültig/abgelaufen · `403` Zugriff verweigert oder Rate-Limit · `404` Release/Asset nicht gefunden (bei privatem Repository oft: Token ohne Zugriff) · `Release enthält kein Asset 'lin_bus_adapter.bin' (n Assets)` · `GitHub nicht erreichbar: …`. Ist die Konfiguration unbrauchbar (Token mit Leerzeichen, Repository nicht `owner/name`), beantwortet RS485 `#:CO>#` mit `07 00 27` und das Log nennt den Grund.
+
+**Token:** Fine-grained Personal Access Token, nur dieses Repository, nur *Contents: Read-only*. `releases/latest` liefert das neueste veröffentlichte Release (kein Entwurf, kein Pre-Release).
+
+**Sicherheit (wichtig):**
+
+* Das Token steht im **Klartext im Firmware-Image** (Flash, ohne Flash-Verschlüsselung auslesbar) und in der lokalen Datei `sdkconfig`. `sdkconfig` steht in `.gitignore`; das Token nie in `sdkconfig.defaults` oder eine andere eingecheckte Datei schreiben.
+* **Ein Image mit eingebautem Token nie als Release-Asset hochladen.** Wer es herunterlädt, hat das Token, bei einem öffentlichen Repository jeder. Release-Images (z. B. aus GitHub Actions) mit **leerem** Token bauen.
+* **Folge für die Update-Kette:** Ein per OTA eingespieltes Release-Image (Token leer) enthält kein Token. Das Gerät kann sich danach nicht mehr aus einem privaten Repository aktualisieren, bis wieder ein Image mit Token per USB eingespielt wird. Dauerhaft löst das nur ein Token außerhalb des Images (z. B. im NVS, `cfg set …`); das ist noch nicht gebaut.
+* Das Token wird nie geloggt und nicht in Fehlertexte übernommen; die Kopie im Header wird nach der Anfrage überschrieben.
+
 ## Test mit eigenem Server
 
-Die URL steht fest in der Firmware (`LBA_OTA_URL`, menuconfig unter *LIN-Bus-Adapter → OTA*). Für Tests baust du zwei Images mit derselben Test-URL
-(`http://<pc-ip>:8000/lin_bus_adapter.bin`): **A** wird per USB geflasht und führt das Update aus, **B** liegt auf dem Server. Für B ändere zum
-Wiedererkennen `LBA_ADAPTER_VERSION` in `main/lba_version.h` (sichtbar als MQTT `info/version`).
+Mit leerem Token und `LBA_OTA_URL = https://…` (immer https). Für Tests baust du zwei Images mit derselben Test-URL: **A** wird per USB geflasht und führt das Update aus, **B** liegt auf dem Server. Für B ändere zum Wiedererkennen `LBA_ADAPTER_VERSION` in `main/lba_version.h` (sichtbar als MQTT `info/version`).
 
 * **Erster Flash komplett per USB** (`idf.py flash`): Die Rollback-Option steckt im Bootloader und wirkt erst danach.
-* **http:// statt https://:** ESP-IDF lehnt `http://` ab, solange `CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP` nicht gesetzt ist (menuconfig, *Component config →
-  ESP HTTPS OTA*; Name aus der Erinnerung, nicht gegen die IDF geprüft). Nur für das Testimage A setzen, nie für die Auslieferung. Mit https://
-  funktioniert ein Server, dessen Zertifikat von einer öffentlichen CA stammt (CA-Bündel); ein selbstsigniertes Zertifikat wird abgelehnt.
-* **Server:** `python3 -m http.server 8000` im Ordner `build/`, oder gedrosselt für Abbruch-Tests `python3 host_test/tools/ota_slow_server.py build/lin_bus_adapter.bin 150 8000`.
+* **https:** funktioniert mit einem Server, dessen Zertifikat von einer öffentlichen CA stammt (CA-Bündel); ein selbstsigniertes Zertifikat wird abgelehnt.
 * **Größe:** das Image muss in einen Slot passen (0x1F0000 = 2.031.616 Byte).
 * **Geprüft wird nur der Projektname** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), nicht die Version: dasselbe Image lässt sich also erneut einspielen.
 * **Rollback ohne Codeänderung:** Direkt nach dem OTA-Neustart (vor `Neues Image bestätigt`, 30 s) `reboot` eingeben, der Bootloader startet wieder den alten Slot.
-* Der RS485-Befehlsablauf steht in `LIN_MASTER.md`, die Schritt-für-Schritt-Prüfung in der Hardwaretest-Checkliste. `host_test/tools/rs485_test.py poll` zeigt den
-  OTA-Status zyklisch.
-
+* Der RS485-Befehlsablauf steht in `LIN_MASTER.md`, die Schritt-für-Schritt-Prüfung in der Hardwaretest-Checkliste. `tools/rs485_test.py <port> ota [cancel=<Prozent>]` zeigt den OTA-Status zyklisch und bricht auf Wunsch bei einem Prozentwert ab.

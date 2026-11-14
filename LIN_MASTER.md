@@ -209,7 +209,7 @@ falsches Flag (`#:CO-1#`) weist jeder dieser Befehle ab: `CW` mit `0x01 0x27`, `
 · `0x06` OTA-Abbruch zu spät · `0x07` interner Fehler (z. B. Task nicht startbar, Speichern fehlgeschlagen). Erweiterbar.
 
 Ist nur `CW>` gesendet und die Verbindung schlägt fehl, bleibt WLAN „an, nicht verbunden“ (`0x01`) und versucht es weiter (Zweitnetz nach 5
-Fehlversuchen). Mit dem Platzhalter `http://OTA-URL.de` scheitert `CO>` absichtlich: ESP-IDF lehnt `http://` ab, der Zustand wird `0x04`.
+Fehlversuchen). Ist die OTA-Quelle falsch konfiguriert oder nicht erreichbar, endet das Update mit dem Zustand `0x04` (FAILED); der Grund steht im Konsolen-Log. Eine unbrauchbare Konfiguration (z. B. Token mit Leerzeichen) beantwortet `CO>` sofort mit `07 00 27`. Quellen: siehe `OTA.md`.
 
 ## 6. MQTT im Master-Betrieb
 

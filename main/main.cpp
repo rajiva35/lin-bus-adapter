@@ -44,6 +44,8 @@
 #include "lin_scheduled.h"
 #include "master_mqtt.h"
 #include "mqtt_esp.h"
+#include "github_asset.h"
+#include "github_resolve.h"
 #include "net_control.h"
 #include "ota_update.h"
 #include "role.h"
@@ -386,7 +388,22 @@ extern "C" void app_main(void) {
       i.status = ota_status();
       return i;
     };
-    env.ota_start = []() { return ota_start_url(CONFIG_LBA_OTA_URL); };
+    env.ota_start = []() {
+      // Quelle: Token gesetzt -> GitHub-API (privates Repository), sonst direkter Link (siehe github_asset.h)
+      const GithubOtaSource src = choose_ota_source(CONFIG_LBA_GITHUB_OTA_TOKEN, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME);
+      if (!src.error.empty()) {
+        ESP_LOGE("lba_main", "OTA nicht möglich: %s", src.error.c_str());
+        return false;
+      }
+      if (!src.github) {
+        ESP_LOGI("lba_main", "OTA-Quelle: direkter Link");
+        return ota_start_url(src.url);
+      }
+      ESP_LOGI("lba_main", "OTA-Quelle: GitHub-API (%s, Token gesetzt)", CONFIG_LBA_GITHUB_REPO);
+      return ota_start_resolver([](std::string *url, std::string *err) {
+        return github_resolve_asset_url(CONFIG_LBA_GITHUB_OTA_TOKEN, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME, url, err);
+      });
+    };
     env.ota_cancel = []() { return ota_cancel(); };
     register_rs485_commands(s_rs485_dispatcher, env);
   }

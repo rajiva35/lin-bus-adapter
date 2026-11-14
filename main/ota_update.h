@@ -45,6 +45,12 @@ bool ota_busy();
 // false = es läuft schon ein Update oder die URL ist ungültig. Das Ergebnis kommt über Status/Callback.
 bool ota_start_url(const std::string &url);
 
+// Wie ota_start_url(), aber die URL wird erst im Update-Task bestimmt (z. B. über die GitHub-API, siehe github_resolve.h). Der Resolver darf
+// blockieren (Netzwerk), läuft im Update-Task und setzt bei Erfolg *url (https) oder bei Fehler *error. Schlägt er fehl, endet das Update
+// mit FAILED und diesem Text. Ein Abbruch (ota_cancel) wirkt nach der Rückkehr des Resolvers.
+using OtaUrlResolver = std::function<bool(std::string *url, std::string *error)>;
+bool ota_start_resolver(OtaUrlResolver resolver);
+
 // Fordert den Abbruch eines laufenden Updates an. Aus jedem Task aufrufbar, kehrt sofort zurück.
 // true  = Abbruch ist angefordert (oder war es schon). Das Update endet dann mit state IDLE und message
 //         "abgebrochen"; der aktive Slot und der Boot-Slot bleiben unberührt.

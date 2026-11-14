@@ -162,18 +162,41 @@ OtaStatus ota_status() {
 bool ota_busy() { return s_active; }
 
 // ------------------------------------------------------------------ Pull (HTTPS)
+namespace {
+struct PullArg {
+  std::string url;           // feste URL (ota_start_url) ...
+  OtaUrlResolver resolver;   // ... oder Resolver, der sie im Task bestimmt (ota_start_resolver)
+};
+}  // namespace
+
 static void pull_task(void *arg) {
-  std::string *url_ptr = static_cast<std::string *>(arg);
-  const std::string url = *url_ptr;
-  delete url_ptr;
+  PullArg *pa = static_cast<PullArg *>(arg);
+  std::string url = pa->url;
+  OtaUrlResolver resolver = pa->resolver;
+  delete pa;
 
   s_done = 0;
   s_total = 0;
-  publish(OtaState::RECEIVING, "Verbinde");
+  publish(OtaState::RECEIVING, resolver ? "Hole Release-Daten" : "Verbinde");
   if (cancel_requested()) {  // Abbruch kam schon vor dem Start des Tasks
     finish_cancelled(nullptr);
     vTaskDelete(nullptr);
     return;
+  }
+
+  if (resolver) {  // URL erst jetzt bestimmen (z. B. GitHub-API); blockiert, aber nur dieser Task
+    std::string why;
+    if (!resolver(&url, &why) || url.empty()) {
+      fail(why.empty() ? std::string("Download-URL konnte nicht bestimmt werden") : why);
+      vTaskDelete(nullptr);
+      return;
+    }
+    if (cancel_requested()) {
+      finish_cancelled(nullptr);
+      vTaskDelete(nullptr);
+      return;
+    }
+    publish(OtaState::RECEIVING, "Verbinde");
   }
 
   esp_http_client_config_t http = {};
@@ -181,6 +204,8 @@ static void pull_task(void *arg) {
   http.timeout_ms = CONFIG_LBA_OTA_HTTP_TIMEOUT_MS;
   http.keep_alive_enable = true;
   http.crt_bundle_attach = esp_crt_bundle_attach;
+  http.buffer_size = 2048;     // vorsignierte Download-URLs (GitHub) sind lang: Antwort-Header ...
+  http.buffer_size_tx = 2048;  // ... und Anfragezeile passen sonst nicht in den Standardpuffer (512 Byte)
   esp_https_ota_config_t cfg = {};
   cfg.http_config = &http;
 
@@ -254,23 +279,39 @@ static void pull_task(void *arg) {
   vTaskDelete(nullptr);
 }
 
-bool ota_start_url(const std::string &url) {
-  if (url.empty() || url.size() > 512) {
-    ESP_LOGW(TAG, "Ungültige URL");
-    return false;
-  }
+static bool start_pull(PullArg *arg) {
   if (!claim()) {
     ESP_LOGW(TAG, "Update läuft bereits");
+    delete arg;
     return false;
   }
   s_cancel = 0;  // Abbruch-Flag eines früheren Updates zurücksetzen
-  auto *arg = new std::string(url);
-  if (xTaskCreatePinnedToCore(pull_task, "ota_pull", 8192, arg, 3, nullptr, 1) != pdPASS) {
+  if (xTaskCreatePinnedToCore(pull_task, "ota_pull", 10240, arg, 3, nullptr, 1) != pdPASS) {
     delete arg;
     fail("Task konnte nicht gestartet werden");
     return false;
   }
   return true;
+}
+
+bool ota_start_url(const std::string &url) {
+  if (url.empty() || url.size() > 512) {
+    ESP_LOGW(TAG, "Ungültige URL");
+    return false;
+  }
+  auto *arg = new PullArg();
+  arg->url = url;
+  return start_pull(arg);
+}
+
+bool ota_start_resolver(OtaUrlResolver resolver) {
+  if (!resolver) {
+    ESP_LOGW(TAG, "Kein Resolver");
+    return false;
+  }
+  auto *arg = new PullArg();
+  arg->resolver = std::move(resolver);
+  return start_pull(arg);
 }
 
 bool ota_cancel() {

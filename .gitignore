@@ -16,6 +16,7 @@ partition_table/
 *.pb
 sdkconfig
 sdkconfig.old
+sdkconfig.local
 
 # IDE / editor
 .vscode/
