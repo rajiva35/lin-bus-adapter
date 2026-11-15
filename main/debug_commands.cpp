@@ -432,6 +432,15 @@ int parse_level(const std::string &s) {
   return -1;
 }
 
+// Kurznamen für Tags: lin = LIN-Kern, truma = Truma-Anwendungsschicht, all/* = alle
+std::string resolve_log_tag(const std::string &t) {
+  const std::string l = lower(t);
+  if (l == "lin") return "truma_inetbox.LinBusListener";
+  if (l == "truma") return "truma_inetbox.TrumaiNetBoxApp";
+  if (l == "all" || l == "*") return "";
+  return t;
+}
+
 }  // namespace
 
 void register_debug_commands(DebugContext &ctx) {
@@ -486,18 +495,23 @@ void register_debug_commands(DebugContext &ctx) {
       c->ops.reboot();
   });
 
-  con.add("log", "log on|off | log level none|error|warn|info|debug|verbose", [c](const std::vector<std::string> &a) {
+  con.add("log", "log on|off | log level none|error|warn|info|debug|verbose [lin|truma|all|<tag>]", [c](const std::vector<std::string> &a) {
     if (a.size() == 1 && (lower(a[0]) == "on" || lower(a[0]) == "off")) {
       const bool on = lower(a[0]) == "on";
       if (c->ops.set_log_level)
-        c->ops.set_log_level(on ? c->default_log_level : 0);
+        c->ops.set_log_level(on ? c->default_log_level : 0, "");
       c->console->print(on ? "Logmeldungen an" : "Logmeldungen aus (Debugger-Ausgabe bleibt)");
-    } else if (a.size() == 2 && lower(a[0]) == "level" && parse_level(a[1]) >= 0) {
+    } else if ((a.size() == 2 || a.size() == 3) && lower(a[0]) == "level" && parse_level(a[1]) >= 0) {
+      const int lvl = parse_level(a[1]);
+      const std::string tag = a.size() == 3 ? resolve_log_tag(a[2]) : "";
       if (c->ops.set_log_level)
-        c->ops.set_log_level(parse_level(a[1]));
-      c->console->print("Log-Level " + lower(a[1]));
+        c->ops.set_log_level(lvl, tag);
+      c->console->print("Log-Level " + lower(a[1]) + (tag.empty() ? std::string(" (alle)") : " (" + tag + ")"));
+      // VERBOSE-Meldungen des LIN-Kerns gibt es nur, wenn sie einkompiliert sind (Observer-Frames sind davon unabhängig)
+      if (lvl >= 5 && c->core_compile_level < 6 && (tag.empty() || tag == "truma_inetbox.LinBusListener"))
+        c->console->print("Hinweis: Der LIN-Kern enthält VERBOSE-Meldungen nur bei LBA_LIN_CORE_LOG_LEVEL >= 6 (menuconfig). Observer-Frames erscheinen immer als INFO.");
     } else {
-      c->console->print("Aufruf: log on|off | log level none|error|warn|info|debug|verbose");
+      c->console->print("Aufruf: log on|off | log level none|error|warn|info|debug|verbose [lin|truma|all|<tag>]");
     }
   });
 

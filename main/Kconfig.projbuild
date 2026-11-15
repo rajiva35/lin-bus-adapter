@@ -226,12 +226,22 @@ menu "LIN-Bus-Adapter (lba)"
             default 1000
     endmenu
 
+    config LBA_LOG_DEFAULT_LEVEL
+        int "Log-Level beim Start (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE)"
+        range 0 5
+        default 4
+        help
+            Laufzeit-Log-Level nach dem Start, in der Skala von ESP-IDF. Zur Laufzeit änderbar: log level <stufe> [lin|truma|all|<tag>]
+            (USB-Konsole). Der Netzwerk-Stack bleibt bei INFO, solange er nicht mit seinem Tag angesprochen wird.
+
     config LBA_LIN_CORE_LOG_LEVEL
-        int "Log-Level des LIN-Kerns (3=INFO, 5=DEBUG, 6=VERBOSE, 7=VERY_VERBOSE)"
+        int "Meldungen des LIN-Kerns einkompilieren bis (3=INFO, 5=DEBUG, 6=VERBOSE, 7=VERY_VERBOSE)"
         range 1 7
         default 5
         help
-            VERBOSE ist sehr gesprächig, nur zum Messen einschalten. Der Observer-Modus (Sniffer) ist davon unabhängig: er gibt die
-            mitgehörten LIN-Frames immer als INFO aus (ein kleinerer Laufzeit-Log-Level unterdrückt sie).
+            Übersetzungszeit (ESPHome-Skala): welche Meldungen der unveränderte LIN-Kern enthält. Was davon gedruckt wird, entscheidet der
+            Laufzeit-Log-Level (LBA_LOG_DEFAULT_LEVEL bzw. log level). Stufe 6 und 7 enthalten sehr viele Meldungen; Stufe 7 zusätzlich
+            die Heizungs-Statusframes (zur Laufzeit erscheinen sie bei VERBOSE). Der Observer-Modus (Sniffer) ist davon unabhängig:
+            er gibt die mitgehörten LIN-Frames immer als INFO aus (ein kleinerer Laufzeit-Log-Level unterdrückt sie).
 
 endmenu

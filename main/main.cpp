@@ -101,23 +101,16 @@ static Rs485Dispatcher s_rs485_dispatcher;
 static Rs485Port *s_rs485 = nullptr;
 #endif
 
-// Kconfig-Level (3 INFO, 5 DEBUG, 6/7 VERBOSE) -> ESP-Log-Level
-static esp_log_level_t to_esp_level(int l) {
-  switch (l) {
-    case 0: return ESP_LOG_NONE;
-    case 1: return ESP_LOG_ERROR;
-    case 2: return ESP_LOG_WARN;
-    case 3:
-    case 4: return ESP_LOG_INFO;
-    case 5: return ESP_LOG_DEBUG;
-    default: return ESP_LOG_VERBOSE;
+// Laufzeit-Log-Level: eine Skala, die von ESP-IDF (esp_log_level_t): 0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose.
+// Die Konsole (log level …) und der Standard (LBA_LOG_DEFAULT_LEVEL) verwenden dieselben Zahlen.
+// Davon getrennt ist LBA_LIN_CORE_LOG_LEVEL (ESPHome-Skala, Übersetzungszeit): welche Meldungen der LIN-Kern überhaupt enthält.
+// tag leer = alle Komponenten, der Netzwerk-Stack bleibt bei INFO. Sonst nur dieser Tag.
+static void apply_log_level(int l, const std::string &tag) {
+  const esp_log_level_t lvl = (esp_log_level_t) (l < 0 ? 0 : (l > 5 ? 5 : l));
+  if (!tag.empty()) {
+    esp_log_level_set(tag.c_str(), lvl);
+    return;
   }
-}
-
-// Konsolen-Level (0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose) setzen. Der Netzwerk-Stack bleibt bei INFO.
-static void apply_console_log_level(int l) {
-  static const esp_log_level_t map[6] = {ESP_LOG_NONE, ESP_LOG_ERROR, ESP_LOG_WARN, ESP_LOG_INFO, ESP_LOG_DEBUG, ESP_LOG_VERBOSE};
-  const esp_log_level_t lvl = map[l < 0 ? 0 : (l > 5 ? 5 : l)];
   esp_log_level_set("*", lvl);
   if (lvl > ESP_LOG_INFO) {
     for (const char *t : {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls", "mbedtls",
@@ -125,8 +118,6 @@ static void apply_console_log_level(int l) {
       esp_log_level_set(t, ESP_LOG_INFO);
   }
 }
-
-static int console_level_from_kconfig(int l) { return l <= 3 ? l : (l == 5 ? 4 : (l >= 6 ? 5 : 3)); }
 
 // ---------------------------------------------------------------- Master
 #if CONFIG_LBA_LIN_CS_PIN >= 0
@@ -312,7 +303,7 @@ static void main_loop_task(void *) {
 }
 
 extern "C" void app_main(void) {
-  esp_log_level_set("*", to_esp_level(CONFIG_LBA_LIN_CORE_LOG_LEVEL));
+  apply_log_level(CONFIG_LBA_LOG_DEFAULT_LEVEL, "");
   if (CONFIG_LBA_LIN_CORE_LOG_LEVEL > 3) {  // Netzwerk-Stack nicht mit VERBOSE fluten
     for (const char *t : {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls",
                           "mbedtls", "phy_init", "esp_netif_lwip"})
@@ -414,7 +405,8 @@ extern "C" void app_main(void) {
 #endif
   s_debug.requested = s_requested;
   s_debug.active = s_active;
-  s_debug.default_log_level = console_level_from_kconfig(CONFIG_LBA_LIN_CORE_LOG_LEVEL);
+  s_debug.default_log_level = CONFIG_LBA_LOG_DEFAULT_LEVEL;
+  s_debug.core_compile_level = CONFIG_LBA_LIN_CORE_LOG_LEVEL;
   s_debug.ops.reboot = []() { esp_restart(); };
   s_debug.ops.store_role = [](LinRole r) { return role_store(r); };
   s_debug.ops.factory_reset = []() {
@@ -428,7 +420,7 @@ extern "C" void app_main(void) {
     }
     return true;
   };
-  s_debug.ops.set_log_level = [](int l) { apply_console_log_level(l); };
+  s_debug.ops.set_log_level = [](int l, const std::string &tag) { apply_log_level(l, tag); };
   s_debug.ops.free_heap = []() { return (uint32_t) esp_get_free_heap_size(); };
   s_debug.ops.uptime_s = []() { return (uint32_t) (esp_timer_get_time() / 1000000); };
   s_debug.master_changed = []() {
