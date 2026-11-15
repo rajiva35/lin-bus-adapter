@@ -124,6 +124,36 @@ static void apply_console_log_level(int l) {
 static int console_level_from_kconfig(int l) { return l <= 3 ? l : (l == 5 ? 4 : (l >= 6 ? 5 : 3)); }
 
 // ---------------------------------------------------------------- Master
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+// CS-/SLP-Pin des LIN-Treibers (z. B. SLP_N des TJA1021), gilt für Master und Slave (gleiche Kconfig-Werte).
+static EspGpioPin s_cs_pin(CONFIG_LBA_LIN_CS_PIN, EspGpioPin::OUTPUT,
+#ifdef CONFIG_LBA_LIN_CS_PIN_INVERTED
+                           true
+#else
+                           false
+#endif
+);
+#endif
+
+// Transceiver aktivieren (Master). Muss vor der Bus-Prüfung passieren: ein schlafender Treiber hört keinen Verkehr.
+static void master_cs_enable() {
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+  s_cs_pin.setup();
+  s_cs_pin.digital_write(true);
+  ESP_LOGI(TAG, "Master: CS-Pin IO%d aktiv, warte %d ms auf den Transceiver", CONFIG_LBA_LIN_CS_PIN,
+           CONFIG_LBA_LIN_CS_WAKE_MS);
+  if (CONFIG_LBA_LIN_CS_WAKE_MS > 0)
+    vTaskDelay(pdMS_TO_TICKS(CONFIG_LBA_LIN_CS_WAKE_MS));
+#endif
+}
+
+// Master abgelehnt: Treiber wieder schlafen legen, der Slave setzt den Pin beim Start selbst.
+static void master_cs_release() {
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+  s_cs_pin.digital_write(false);
+#endif
+}
+
 static bool start_master() {
   lin::MasterConfig mc = lin::MasterConfig::from_kconfig();
   mc.uart_num = CONFIG_LBA_LIN_UART_NUM;
@@ -139,6 +169,7 @@ static bool start_master() {
   }
   // Schutz vor einem zweiten Master: IO27 ist noch hochohmig (Hardware im Slave-Modus). Hört der Adapter jetzt Verkehr auf
   // dem Bus, ist bereits ein Master (z. B. der CP Plus) aktiv.
+  master_cs_enable();
   const uint32_t seen = s_master->probe_bus(CONFIG_LBA_MASTER_PROBE_MS);
 #ifndef CONFIG_LBA_MASTER_FORCE
   if (seen > 0) {
@@ -147,6 +178,7 @@ static bool start_master() {
     s_master->teardown();
     delete s_master;
     s_master = nullptr;
+    master_cs_release();
     return false;
   }
 #else
@@ -187,14 +219,7 @@ static void start_slave() {
   s_app->set_time(&s_rtc);
 
 #if CONFIG_LBA_LIN_CS_PIN >= 0
-  static EspGpioPin cs_pin(CONFIG_LBA_LIN_CS_PIN, EspGpioPin::OUTPUT,
-#ifdef CONFIG_LBA_LIN_CS_PIN_INVERTED
-                           true
-#else
-                           false
-#endif
-  );
-  s_app->set_cs_pin(&cs_pin);
+  s_app->set_cs_pin(&s_cs_pin);
 #endif
 #if CONFIG_LBA_LIN_FAULT_PIN >= 0
   static EspGpioPin fault_pin(CONFIG_LBA_LIN_FAULT_PIN, EspGpioPin::INPUT_PULLUP,

@@ -65,6 +65,16 @@ menu "LIN-Bus-Adapter (lba)"
             int "CS-/SLP-Pin des LIN-Treibers (GPIO, -1 = nicht verbunden)"
             range -1 39
             default 4
+            help
+                Wird in beiden Rollen genutzt (Master und Slave), z. B. SLP_N des TJA1021.
+        config LBA_LIN_CS_WAKE_MS
+            int "Wartezeit nach Aktivieren des CS-Pins im Master (ms)"
+            depends on LBA_LIN_CS_PIN >= 0
+            range 0 1000
+            default 10
+            help
+                Zeit, die der Transceiver nach dem Aufwecken (SLP_N) braucht, bevor die Bus-Prüfung startet.
+                Der Wert ist eine vorsichtige Annahme, bitte mit dem Datenblatt/Messung abgleichen.
         config LBA_LIN_CS_PIN_INVERTED
             bool "CS-Pin invertiert"
             default n
