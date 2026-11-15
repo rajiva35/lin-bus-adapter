@@ -25,6 +25,8 @@
 #include "esp_netif.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include <sys/time.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
@@ -34,6 +36,7 @@
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/components/uart/uart_component_esp_idf.h"
 #include "esphome/core/hal.h"
+#include "clock_ctl.h"
 #include "config.h"
 #include "config_apply.h"
 #include "config_commands.h"
@@ -70,6 +73,7 @@ static EspGpioPin s_rx_pin(CONFIG_LBA_LIN_RX_PIN, EspGpioPin::INPUT_PULLUP);
 static time::RealTimeClock s_rtc;
 static TrumaiNetBoxApp *s_app = nullptr;
 static TrumaBridge *s_bridge = nullptr;
+static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ctl.h)
 // --- Master
 static lin::LinMaster *s_master = nullptr;
 static MasterMqtt *s_master_mqtt = nullptr;
@@ -204,8 +208,19 @@ static void start_slave() {
   s_uart->set_uart_num((uart_port_t) CONFIG_LBA_LIN_UART_NUM);
   s_uart->set_tx_pin(&s_tx_pin);
   s_uart->set_rx_pin(&s_rx_pin);
-  s_uart->set_baud_rate(9600);
-  s_uart->set_stop_bits(2);
+  // Truma-Standard 9600 8N2. Nur im Observer-Modus (Sniffer) gelten slave.baud/slave.stop, z. B. 19200 8N1 für den Verkehr eines
+  // anderen LIN-Masters. Ohne Observer werden sie ignoriert, auch wenn sie gespeichert sind.
+  int slave_baud = 9600, slave_stop = 2;
+  if (s_cfg->get_bool("slave.observer")) {
+    slave_baud = (int) s_cfg->get_int("slave.baud");
+    slave_stop = (int) s_cfg->get_int("slave.stop");
+    ESP_LOGW(TAG, "Slave im Observer-Modus: nur mithören, %d Baud, %d Stoppbit(s)", slave_baud, slave_stop);
+#if CONFIG_LBA_LIN_CORE_LOG_LEVEL < 6
+    ESP_LOGW(TAG, "Observer: LIN-Frames werden nur mit LBA_LIN_CORE_LOG_LEVEL >= 6 (VERBOSE, menuconfig) ausgegeben");
+#endif
+  }
+  s_uart->set_baud_rate(slave_baud);
+  s_uart->set_stop_bits(slave_stop);
   s_uart->set_data_bits(8);
   s_uart->set_parity(uart::UART_CONFIG_PARITY_NONE);
   s_uart->set_rx_buffer_size(256);
@@ -213,9 +228,9 @@ static void start_slave() {
 
   s_app->set_uart_parent(s_uart);
   s_app->set_update_interval(500);
-  s_app->set_lin_checksum(s_cfg->get("truma.checksum") == "classic" ? LIN_CHECKSUM::LIN_CHECKSUM_VERSION_1
+  s_app->set_lin_checksum(s_cfg->get("slave.checksum") == "classic" ? LIN_CHECKSUM::LIN_CHECKSUM_VERSION_1
                                                                     : LIN_CHECKSUM::LIN_CHECKSUM_VERSION_2);
-  s_app->set_observer_mode(s_cfg->get_bool("truma.observer"));
+  s_app->set_observer_mode(s_cfg->get_bool("slave.observer"));
   s_app->set_time(&s_rtc);
 
 #if CONFIG_LBA_LIN_CS_PIN >= 0
@@ -231,6 +246,34 @@ static void start_slave() {
   );
   s_app->set_fault_pin(&fault_pin);
 #endif
+
+  // ---- Uhr: Zeit setzen (MQTT/RS485) und Richtung CP Plus -> ESP (clock.from_cp), nur ohne Observer ----
+  {
+    ClockControl::Hooks h;
+    h.set_system = [](time_t t) {
+      struct timeval tv = {t, 0};
+      settimeofday(&tv, nullptr);
+      ESP_LOGI(TAG, "System-Uhr gestellt");
+    };
+    h.write_cp = []() { return s_app->get_clock()->action_write_time(); };
+    h.sntp_enable = [](bool allowed) { wifi_sntp_enable(allowed); };
+    h.persist_from_cp = [](bool on) {
+      std::string err;
+      if (!s_cfg->set("clock.from_cp", on ? "on" : "off", &err) || !s_cfg->save_key("clock.from_cp", &err)) {
+        ESP_LOGE(TAG, "clock.from_cp nicht gespeichert: %s", err.c_str());
+        return false;
+      }
+      return true;
+    };
+    s_clock = new ClockControl(h, clock_build_time());
+    s_clock->set_available(!s_cfg->get_bool("slave.observer"));
+    s_clock->apply_from_cp(s_cfg->get_bool("clock.from_cp"));
+    s_app->get_clock()->add_on_message_callback([](const StatusFrameClock *f) {
+      s_clock->on_cp_time(f->clock_hour, f->clock_minute, f->clock_second);
+    });
+    if (s_clock->effective())
+      ESP_LOGI(TAG, "Uhr: der CP Plus stellt die ESP-Uhr (clock.from_cp), SNTP wird nicht benutzt");
+  }
 
   s_app->setup();  // startet die beiden LIN-Tasks (Core 0)
   ESP_LOGI(TAG, "Rolle SLAVE aktiv: LIN auf UART%d (TX %d / RX %d)", CONFIG_LBA_LIN_UART_NUM, CONFIG_LBA_LIN_TX_PIN,
@@ -319,6 +362,7 @@ extern "C" void app_main(void) {
   if (s_active == LinRole::SLAVE) {
     static TrumaBridge bridge(s_app, &s_transport, cfg);
     s_bridge = &bridge;
+    bridge.set_clock_control(s_clock);
     bridge.setup();
     s_set_info = [](const std::string &k, const std::string &v) { s_bridge->set_info(k, v); };
     listener = &bridge;
@@ -371,6 +415,17 @@ extern "C" void app_main(void) {
   s_debug.default_log_level = console_level_from_kconfig(CONFIG_LBA_LIN_CORE_LOG_LEVEL);
   s_debug.ops.reboot = []() { esp_restart(); };
   s_debug.ops.store_role = [](LinRole r) { return role_store(r); };
+  s_debug.ops.factory_reset = []() {
+    // Der Neustart folgt sofort; NVS vorher sauber schließen, dann komplett löschen (alle Namespaces: lba_cfg, Rolle, WLAN-Daten).
+    nvs_flash_deinit();
+    const esp_err_t e = nvs_flash_erase();
+    if (e != ESP_OK) {
+      ESP_LOGE(TAG, "nvs_flash_erase: %s", esp_err_to_name(e));
+      nvs_flash_init();  // Konfiguration bleibt benutzbar
+      return false;
+    }
+    return true;
+  };
   s_debug.ops.set_log_level = [](int l) { apply_console_log_level(l); };
   s_debug.ops.free_heap = []() { return (uint32_t) esp_get_free_heap_size(); };
   s_debug.ops.uptime_s = []() { return (uint32_t) (esp_timer_get_time() / 1000000); };
@@ -384,6 +439,12 @@ extern "C" void app_main(void) {
     // nächsten Einschalten von WLAN und brauchen hier nichts.
     if (key == "wifi.enable")
       return s_net->apply();
+    if (key == "clock.from_cp") {
+      if (s_clock == nullptr)
+        return "gilt nur im Slave-Betrieb (Master aktiv)";
+      s_clock->apply_from_cp(s_cfg->get_bool("clock.from_cp"));
+      return s_clock->available() ? "" : "gilt nur ohne Observer-Modus";
+    }
     if (key.compare(0, 7, "master.") != 0)
       return "";
     if (s_master == nullptr)
@@ -432,6 +493,27 @@ extern "C" void app_main(void) {
       });
     };
     env.ota_cancel = []() { return ota_cancel(); };
+    // Uhr (Ct): nur im Slave-Betrieb ohne Observer, sonst Fehler 0x09
+    auto clock_reason = [](ClockResult r) -> uint8_t {
+      switch (r) {
+        case ClockResult::OK: return 0;
+        case ClockResult::NOT_AVAILABLE: return RS485_R_NOT_AVAILABLE;
+        case ClockResult::CP_NOT_READY: return RS485_R_CP_NOT_READY;
+        case ClockResult::BAD_TIME: return RS485_R_BAD_PARAM;
+        default: return RS485_R_INTERNAL;
+      }
+    };
+    env.clock_mode = []() -> uint8_t { return (s_clock != nullptr && s_clock->available()) ? (s_clock->from_cp() ? 1 : 0) : 0xFF; };
+    env.clock_mode_set = [clock_reason](bool from_cp) -> uint8_t {
+      return s_clock == nullptr ? (uint8_t) RS485_R_NOT_AVAILABLE : clock_reason(s_clock->set_from_cp(from_cp));
+    };
+    env.clock_write = [clock_reason](int32_t hms) -> uint8_t {
+      ClockHms t;
+      if (s_clock == nullptr) return RS485_R_NOT_AVAILABLE;
+      if (hms == 0) return clock_reason(s_clock->sync_to_cp());
+      if (!clock_hms_from_int(hms, &t)) return RS485_R_BAD_PARAM;
+      return clock_reason(s_clock->set_time(t));
+    };
     register_rs485_commands(s_rs485_dispatcher, env);
   }
   Rs485Config rc;

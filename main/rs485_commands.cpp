@@ -69,6 +69,33 @@ void register_rs485_commands(Rs485Dispatcher &d, Rs485Env env) {
     return fail(r, RS485_R_BAD_PARAM);
   });
 
+  // ---- Ct: Uhr ----
+  d.add("Ct", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
+    if (!env.clock_mode || !env.clock_mode_set || !env.clock_write)
+      return fail(r, RS485_R_NOT_AVAILABLE);
+    switch (c.flag) {
+      case Rs485Flag::NONE: {
+        if (c.value != 0)
+          return fail(r, RS485_R_BAD_PARAM);
+        const uint8_t m = env.clock_mode();
+        return m > 1 ? fail(r, RS485_R_NOT_AVAILABLE) : (r = {m, RS485_OK}, true);
+      }
+      case Rs485Flag::LESS: {
+        if (c.value != 0 && c.value != 1)
+          return fail(r, RS485_R_BAD_PARAM);
+        const uint8_t reason = env.clock_mode_set(c.value == 1);
+        return reason == 0 ? ok(r) : fail(r, reason);
+      }
+      case Rs485Flag::GREATER: {
+        if (c.value < 0 || c.value > 235959 || c.value / 100 % 100 > 59 || c.value % 100 > 59 || c.value / 10000 > 23)
+          return fail(r, RS485_R_BAD_PARAM);
+        const uint8_t reason = env.clock_write(c.value);
+        return reason == 0 ? ok(r) : fail(r, reason);
+      }
+    }
+    return fail(r, RS485_R_BAD_PARAM);
+  });
+
   // ---- CO: OTA-Update ----
   d.add("CO", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
     if (!no_value(c))

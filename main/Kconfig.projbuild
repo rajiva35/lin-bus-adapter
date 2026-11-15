@@ -96,7 +96,7 @@ menu "LIN-Bus-Adapter (lba)"
             config LBA_TRUMA_LIN_CHECKSUM_V1
                 bool "VERSION_1 (classic)"
                 help
-                    Nur der Standardwert. Zur Laufzeit: cfg set truma.checksum classic|enhanced, cfg save.
+                    Nur der Standardwert. Zur Laufzeit: cfg set slave.checksum classic|enhanced, cfg save.
         endchoice
         config LBA_TRUMA_LIN_OBSERVER_MODE
             bool "Observer-Modus (nur mithören, nichts senden)"
@@ -231,6 +231,8 @@ menu "LIN-Bus-Adapter (lba)"
         range 1 7
         default 5
         help
-            VERBOSE ist sehr gesprächig, nur zum Messen einschalten.
+            VERBOSE ist sehr gesprächig, nur zum Messen einschalten. Der Observer-Modus (Sniffer) gibt die mitgehörten LIN-Frames
+            nur ab VERBOSE (6) aus: diese Ausgaben sind zur Übersetzungszeit festgelegt und lassen sich zur Laufzeit nicht nachrüsten
+            (log level verbose wirkt nur, wenn hier VERBOSE eingestellt ist).
 
 endmenu

@@ -470,6 +470,22 @@ void register_debug_commands(DebugContext &ctx) {
       c->ops.reboot();
   });
 
+  con.add("factory-reset", "factory-reset confirm: alle gespeicherten Einstellungen löschen (Werkseinstellungen), danach Neustart",
+          [c](const std::vector<std::string> &a) {
+    if (a.size() != 1 || lower(a[0]) != "confirm") {
+      c->console->print("ACHTUNG: löscht Rolle, WLAN/MQTT-Zugangsdaten, Token und alle cfg-Werte dauerhaft.");
+      c->console->print("Zum Ausführen: factory-reset confirm");
+      return;
+    }
+    if (!c->ops.factory_reset || !c->ops.factory_reset()) {
+      c->console->print("Werkseinstellungen konnten nicht hergestellt werden (NVS-Löschen fehlgeschlagen), kein Neustart");
+      return;
+    }
+    c->console->print("Alle gespeicherten Einstellungen gelöscht. Neustart ...");
+    if (c->ops.reboot)
+      c->ops.reboot();
+  });
+
   con.add("log", "log on|off | log level none|error|warn|info|debug|verbose", [c](const std::vector<std::string> &a) {
     if (a.size() == 1 && (lower(a[0]) == "on" || lower(a[0]) == "off")) {
       const bool on = lower(a[0]) == "on";

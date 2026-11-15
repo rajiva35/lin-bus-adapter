@@ -211,6 +211,13 @@ void TrumaBridge::loop(uint32_t now_ms) {
   for (auto &m : rx)
     this->process_command_(m.first, m.second);
 
+  if (this->clock_) {  // Zustand von clock/from_cp bei Änderung veröffentlichen (auch durch RS485/cfg), nur im Slave-Betrieb
+    const int cur = this->clock_->available() ? (this->clock_->from_cp() ? 1 : 0) : -1;
+    if (cur != this->clock_from_cp_pub_) {
+      this->clock_from_cp_pub_ = cur;
+      if (cur >= 0) this->pub_bool_("clock/from_cp", cur == 1);
+    }
+  }
   if ((now_ms - this->last_status_ms_) >= 500) {
     this->last_status_ms_ = now_ms;
     this->publish_lin_status_();
@@ -290,6 +297,15 @@ int TrumaBridge::mix_index_(EnergyMix mix, ElectricPowerLevel el) {
 
 static std::string ok(bool accepted) { return accepted ? std::string() : std::string(NOT_ACCEPTED); }
 static std::string bad(const char *what, const std::string &v) { return std::string("invalid ") + what + " '" + v + "'"; }
+static std::string clock_result(ClockResult r) {
+  switch (r) {
+    case ClockResult::OK: return std::string();
+    case ClockResult::NOT_AVAILABLE: return "clock function only available as LIN slave (not in master or observer mode)";
+    case ClockResult::CP_NOT_READY: return NOT_ACCEPTED;
+    case ClockResult::BAD_TIME: return "invalid time";
+    default: return "internal error (could not save setting)";
+  }
+}
 
 static int parse_mix(const std::string &v) {
   if (v == "gas" || v == "diesel") return 0;
@@ -453,7 +469,28 @@ void TrumaBridge::register_commands_() {
 
   // ---- Uhr
   this->cmd_("clock/sync/set", [this](const std::string &) -> std::string {
+    if (this->clock_)
+      return clock_result(this->clock_->sync_to_cp());
     return ok(this->app_->get_clock()->action_write_time());
+  });
+  // Uhrzeit setzen: HH:MM:SS (Home-Assistant-Textfeld), auch HH:MM oder HHMMSS. Stellt die ESP-Uhr und schreibt sie in den CP Plus.
+  this->cmd_("clock/set_time/set", [this](const std::string &p) -> std::string {
+    ClockHms t;
+    if (!clock_parse_time(p, &t)) return bad("time (HH:MM:SS)", p);
+    if (!this->clock_) return "clock control not available";
+    const std::string r = clock_result(this->clock_->set_time(t));
+    if (r.empty()) this->pub_("clock/set_time", clock_format(t));
+    return r;
+  });
+  // Richtung: ON = der CP Plus stellt die ESP-Uhr (SNTP aus), OFF = die ESP-Uhr stellt den CP Plus (Standard). Dauerhaft gespeichert.
+  this->cmd_("clock/from_cp/set", [this](const std::string &p) -> std::string {
+    auto v = lower(p);
+    bool on;
+    if (v == "on" || v == "1") on = true;
+    else if (v == "off" || v == "0") on = false;
+    else return bad("state (ON|OFF)", p);
+    if (!this->clock_) return "clock control not available";
+    return clock_result(this->clock_->set_from_cp(on));
   });
 
   // ---- Klimaanlage manuell (Aventa)

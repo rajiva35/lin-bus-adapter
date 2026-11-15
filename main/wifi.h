@@ -13,6 +13,8 @@ struct WifiCredentials {
 void wifi_start(const WifiCredentials &creds);
 // Stoppt WLAN (kein Reconnect mehr, SNTP wird beendet). Läuft es nicht, passiert nichts.
 void wifi_stop();
+// SNTP erlauben (Standard) oder sperren (CP Plus stellt die Uhr). Wirkt auch bei laufendem WLAN sofort.
+void wifi_sntp_enable(bool allowed);
 bool wifi_running();
 bool wifi_connected();
 std::string wifi_ip();

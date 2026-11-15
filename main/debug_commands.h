@@ -16,6 +16,7 @@ namespace lin_bus_adapter {
 struct SystemOps {
   std::function<void()> reboot;
   std::function<bool(LinRole)> store_role;
+  std::function<bool()> factory_reset;  // löscht die komplette NVS-Konfiguration (Rolle, cfg, WLAN, Token); false = misslungen
   std::function<void(int)> set_log_level;  // 0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose
   std::function<uint32_t()> free_heap;
   std::function<uint32_t()> uptime_s;
@@ -34,7 +35,7 @@ struct DebugContext {
   std::function<void()> master_changed;  // nach lin brk/cs/echo/baud: Stand des Masters in die Konfiguration übernehmen (ungespeichert)
 };
 
-// Registriert help-ergänzende Befehle: status, role, reboot, log, lin.
+// Registriert help-ergänzende Befehle: status, role, reboot, factory-reset, log, lin.
 void register_debug_commands(DebugContext &ctx);
 
 // Eine Zeile pro Transaktion, z. B.:  LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] crc=0xAB -> OK 12.3 ms

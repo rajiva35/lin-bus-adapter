@@ -10,6 +10,8 @@
 #include <map>
 #include <mutex>
 #include <string>
+
+#include "clock_ctl.h"
 #include <vector>
 
 #include "TrumaiNetBoxApp.h"
@@ -48,6 +50,9 @@ class TrumaBridge : public MqttListener {
 
   // Diagnosewerte des Adapters von außen (WLAN/System/Version), Main-Loop. Topic: <base>/info/<key>.
   void set_info(const std::string &key, const std::string &value) { this->pub_adapter_("info/" + key, value); }
+
+  // Uhr-Steuerung (clock/set_time/set, clock/from_cp/set). Optional, vor setup() setzen.
+  void set_clock_control(ClockControl *c) { this->clock_ = c; }
 
   const std::string &base() const { return this->cfg_.base_topic; }
 
@@ -126,7 +131,7 @@ class TrumaBridge : public MqttListener {
                     const char *unit, bool disabled = false);
   void disc_select_(const std::string &key, const std::string &name, const std::vector<std::string> &options,
                     bool disabled = false);
-  void disc_text_(const std::string &key, const std::string &name, const char *pattern);
+  void disc_text_(const std::string &key, const std::string &name, const char *pattern, int min_len = 5, int max_len = 5);
   void disc_switch_(const std::string &key, const std::string &name);
   void disc_button_(const std::string &key, const std::string &name);
   struct ClimateDef {
@@ -163,6 +168,8 @@ class TrumaBridge : public MqttListener {
   std::mutex rx_mutex_;
   std::deque<std::pair<std::string, std::string>> rx_;
 
+  ClockControl *clock_{nullptr};
+  int clock_from_cp_pub_{-1};  // zuletzt veröffentlichter Zustand von clock/from_cp (-1 = noch nicht)
   bool heater_disc_done_{false};
   bool aircon_disc_done_{false};
   uint32_t last_status_ms_{0};

@@ -5,21 +5,27 @@
 //                                      [Grund]    0x27   Fehler (mit Grund, oder 0x27 allein = Fehler ohne Details)
 // So wertet der Master eine Antwort aus (festgelegt, vom Test abgesichert): (1) das erste Byte ist 0x13 oder 0x27 -> Antwort ohne Daten;
 // oder (2) die Länge der Antwort ist je Befehl fest und das letzte Byte ist 0x13 (Erfolg) oder 0x27 (Fehler). Trifft keins von beiden zu,
-// gilt die Antwort als fehlerhaft. Deshalb: ein Daten- oder Grundbyte an erster Stelle ist nie 0x13/0x27 (Status 0..4, WLAN-Status 0..2,
-// Gründe 1..7), das Prozentbyte darf jeden Wert haben (19 = 0x13 und 39 = 0x27 bleiben unverändert), und bei CO hat der Fehler dieselbe
+// gilt die Antwort als fehlerhaft. Deshalb: ein Daten- oder Grundbyte an erster Stelle ist nie 0x13/0x27 (Status 0..4, WLAN-Status 0..2, Ct-Richtung 0..1,
+// Gründe 1..9), das Prozentbyte darf jeden Wert haben (19 = 0x13 und 39 = 0x27 bleiben unverändert), und bei CO hat der Fehler dieselbe
 // Länge wie der Erfolg: <Status> <Prozent> 0x13 gegen <Grund> 0x00 0x27 (Füllbyte). Sonst sähe "01 27" (Prozent 39) nach 2 Byte wie ein
 // Fehler aus. CW: Status <Wert> 0x13 und Fehler <Grund> 0x27 haben beide 2 Byte; CW> / CW< melden Erfolg mit 0x13 allein (Regel 1).
 // Liegt eine Information sofort vor, steht sie in der Antwort. Kann ein Ergebnis erst später abgefragt werden, kommt nur 0x13/0x27 und
 // der Status wird mit einem eigenen Befehl abgefragt. Ein bekannter Befehl mit unpassendem Flag oder Wert wird mit 0x01 0x27
 // abgewiesen; unbekannte Befehle bleiben ohne Antwort (der Master läuft in seinen Timeout).
 //
-// Befehle (Flag > = ein/starten, < = aus/abbrechen, kein Flag = Status; ein Wert ist nie erlaubt, außer 0):
+// Befehle (Flag > = ein/starten, < = aus/abbrechen, kein Flag = Status; ein Wert ist nie erlaubt, außer 0, bei Ct zusätzlich Uhrzeit/Richtung):
 //   #:CW>#  WLAN ein (sofort 0x13, Verbindung kommt später; dauerhaft gespeichert, wie "cfg set wifi.enable on" + "cfg save")
 //   #:CW<#  WLAN aus (dauerhaft gespeichert); bei laufendem OTA Fehler 0x05
 //   #:CW#   WLAN-Status: 0x00 aus | 0x01 an, nicht verbunden | 0x02 an und verbunden, jeweils gefolgt von 0x13
 //   #:CO>#  OTA-Update starten (URL fest in der Firmware): <Status> <Prozent> 0x13 | <Grund> 0x00 0x27
 //   #:CO<#  OTA-Update abbrechen: <Status> <Prozent> 0x13 (auch wenn nichts läuft) | 0x06 0x00 0x27 (zu spät)
 //   #:CO#   OTA-Status (Polling): <Status> <Prozent> 0x13
+//   #:Ct>#  ESP-Uhr in den CP Plus schreiben (wie MQTT clock/sync/set); #:Ct>HHMMSS# stellt zuerst die ESP-Uhr auf diese Uhrzeit und schreibt
+//           sie dann in den CP Plus (Sekunden-genau, z. B. #:Ct>134500# = 13:45:00). Die Uhrzeit 00:00:00 ist wie #:Ct># ohne Wert: 000001 nehmen.
+//           Antwort 0x13 / Fehler 0x08 (CP Plus nicht bereit), 0x09 (nur im Slave-Betrieb ohne Observer), 0x01 (ungültige Uhrzeit)
+//   #:Ct<1# CP Plus stellt die ESP-Uhr (SNTP wird dann nicht benutzt); #:Ct<0# oder #:Ct<# die ESP-Uhr stellt den CP Plus (Standard).
+//           Dauerhaft gespeichert. Antwort 0x13 | Fehler 0x09 / 0x07 (Speichern fehlgeschlagen)
+//   #:Ct#   Richtung: 0x00 ESP stellt CP Plus | 0x01 CP Plus stellt ESP, gefolgt von 0x13 | 0x09 0x27
 //   OTA-Status: 0x00 IDLE | 0x01 RECEIVING | 0x02 FINISHING | 0x03 REBOOTING | 0x04 FAILED (wie OtaState)
 //   Prozent:    0..100, 0xFF = unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau)
 // Fehlergründe (Byte vor 0x27), siehe Rs485Reason.
@@ -43,6 +49,8 @@ enum Rs485Reason : uint8_t {
   RS485_R_OTA_BUSY = 0x05,          // OTA läuft bereits / läuft (blockiert WLAN aus)
   RS485_R_OTA_TOO_LATE = 0x06,      // OTA-Abbruch nicht mehr möglich (Image wird geprüft/umgeschaltet)
   RS485_R_INTERNAL = 0x07,          // interner Fehler (z. B. Task nicht startbar, Speichern fehlgeschlagen)
+  RS485_R_CP_NOT_READY = 0x08,      // CP Plus nicht bereit (unbekannt, C3-Version, Gerät nicht bereit)
+  RS485_R_NOT_AVAILABLE = 0x09,     // Funktion nur im Slave-Betrieb ohne Observer verfügbar
 };
 
 struct Rs485OtaInfo {
@@ -56,6 +64,10 @@ struct Rs485Env {
   std::function<Rs485OtaInfo()> ota_info;
   std::function<bool()> ota_start;          // false = konnte nicht gestartet werden
   std::function<bool()> ota_cancel;         // false = zu spät
+  // Uhr (Ct). Nicht gesetzt = nicht verfügbar (Fehler 0x09).
+  std::function<uint8_t()> clock_mode;               // 0 = ESP stellt CP Plus, 1 = CP Plus stellt ESP, 0xFF = nicht verfügbar
+  std::function<uint8_t(bool from_cp)> clock_mode_set;  // 0 = ok, sonst Rs485Reason; speichert dauerhaft
+  std::function<uint8_t(int32_t hms)> clock_write;      // hms 0 = aktuelle ESP-Zeit, sonst HHMMSS; 0 = ok, sonst Rs485Reason
 };
 
 // Prozentwert für die Antwort (0xFF = Gesamtgröße unbekannt).

@@ -99,10 +99,10 @@ void TrumaBridge::disc_select_(const std::string &key, const std::string &name,
   this->disc_push_("select", key, j.str());
 }
 
-void TrumaBridge::disc_text_(const std::string &key, const std::string &name, const char *pattern) {
+void TrumaBridge::disc_text_(const std::string &key, const std::string &name, const char *pattern, int min_len, int max_len) {
   Json j;
   this->disc_base_(j, key, name, true, true, false, false);
-  j.n("min", 5).n("max", 5).s("pattern", pattern);
+  j.n("min", min_len).n("max", max_len).s("pattern", pattern);
   this->disc_push_("text", key, j.str());
 }
 
@@ -224,6 +224,9 @@ void TrumaBridge::build_heater_discovery_() {
   // Uhr
   this->disc_sensor_("clock/time", "CP Plus Clock", "", "", true);
   this->disc_button_("clock/sync", "Sync Clock");
+  // Uhrzeit setzen (auch ohne WLAN/NTP): Textfeld HH:MM:SS, wirkt auf ESP-Uhr und CP Plus. Richtung: CP Plus -> ESP (statt SNTP).
+  this->disc_text_("clock/set_time", "Set Clock", "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$", 5, 8);
+  this->disc_switch_("clock/from_cp", "Clock From CP Plus");
 }
 
 void TrumaBridge::build_aircon_discovery_() {

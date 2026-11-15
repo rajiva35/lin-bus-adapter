@@ -22,6 +22,7 @@ static int s_fail_count = 0;
 static bool s_use_second = false;
 static WifiCredentials s_cred;
 static bool s_sntp_started = false;
+static bool s_sntp_allowed = true;  // false: der CP Plus stellt die Uhr (clock.from_cp), SNTP wird nicht benutzt
 static bool s_inited = false;               // esp_wifi_init & Co. nur einmal
 static std::atomic<bool> s_running{false};  // zwischen wifi_start() und wifi_stop(); steuert, ob auf Verbindungsabbrüche reagiert wird
 static char s_ip[16] = "";
@@ -69,7 +70,7 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
     ESP_LOGI(TAG, "Verbunden, IP %s", s_ip);
     s_fail_count = 0;
     s_connected = true;
-    if (!s_sntp_started) {
+    if (!s_sntp_started && s_sntp_allowed) {
       s_sntp_started = true;
       esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_LBA_NTP_SERVER);
       esp_netif_sntp_init(&sntp);
@@ -124,6 +125,18 @@ void wifi_stop() {
   s_connected = false;
   s_ip[0] = '\0';
   ESP_LOGI(TAG, "WLAN gestoppt");
+}
+
+void wifi_sntp_enable(bool allowed) {
+  s_sntp_allowed = allowed;
+  if (!allowed && s_sntp_started) {
+    esp_netif_sntp_deinit();
+    s_sntp_started = false;
+  } else if (allowed && !s_sntp_started && s_connected) {
+    s_sntp_started = true;
+    esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_LBA_NTP_SERVER);
+    esp_netif_sntp_init(&sntp);
+  }
 }
 
 bool wifi_running() { return s_running; }
