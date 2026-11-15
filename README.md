@@ -1,4 +1,4 @@
-# lin_bus_adapter – LIN-Bus-Adapter für MQTT und RS485 (ESP32-WROOM, ESP-IDF)
+# LIN-Bus-Adapter für MQTT und RS485 (ESP32-WROOM, ESP-IDF)
 
 Portierung des Projekts **esphome-truma** (Truma iNet-Box-Emulation über LIN-Bus) von **ESPHome auf
 ESP32-S3** nach **reinem ESP-IDF auf ESP32-WROOM** mit **generischer MQTT-Schnittstelle** und
