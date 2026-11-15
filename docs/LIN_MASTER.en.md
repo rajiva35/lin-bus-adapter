@@ -1,0 +1,104 @@
+# LIN Master
+
+[🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
+
+> **Test status:** Everything here is tested on the host with a simulated bus (master: 120 checks). **Not tested:** build with a real ESP-IDF, operation on
+> hardware, behaviour of Truma/Dometic devices, all timing values on an oscilloscope. Timing values below are **calculated values**.
+
+This page describes the master role. Hardware, pins and role switching: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). Operation through the console
+(`lin …`): [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md). Settings: runtime `master.*` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)), defaults
+[CONFIG.en.md](CONFIG.en.md).
+
+## 1. Overview
+
+Component `components/lin_master/` (self-contained, no dependency on other parts of the project, own Kconfig).
+
+### Frame sequence (`LinMaster::execute`)
+
+1. Wait until the minimum gap to the previous frame has passed (default: maximum frame time).
+2. **Break** ("lower the baud rate" method): lower the baud rate to `9600 × 9 / break bits`, send byte `0x00` (9 dominant bits), restore the baud
+   rate. The stop bit of the carrier byte forms the delimiter.
+3. Discard the echo of the break byte, then **sync `0x55` + PID in one write call**.
+4. Check the echo (TX is read back on RX): deviation = `ECHO_ERROR` (collision/short circuit/no echo hardware).
+5. Depending on the type: header only (`HEADER_ONLY`), master sends data + checksum (`PUBLISH`) or read the slave's response (`SUBSCRIBE`).
+
+Result: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. On errors the received raw bytes are kept.
+
+### Timing (calculated values at 9600 baud, 8N2 = 11 bits/character, break 13.5 bits)
+
+| Quantity | Value |
+|---|---|
+| Break (low) | 1406 µs at baud rate 6400 (specification: at least 13 bits = 1354 µs; slave detects from 11 bits) |
+| Delimiter | 312 µs (2 stop bits at 6400 baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` |
+| Maximum frame (8 data bytes, factor 1.4) | approx. 20.05 ms |
+| Response timeout (8 data bytes) | 18 ms (factor × response time + 3 ms reserve) |
+
+Source of the specification values: LIN specification as per manufacturer documents (NXP/Microchip): header nominal 34 bits, response 10 × (N+1) bits,
+maximum times 1.4 times each; checking the maximum time is a matter for tools/tests, not for the nodes. These numbers are given for 10-bit characters; with
+8N2 (11 bits) they are my conversions. A manufacturer erratum describes slaves that do not reliably detect a delimiter of only 1 bit, which is why the default
+delimiter is well above that.
+
+**Automatic response length** (`lin rx <id>` without length): the master reads until 5 ms of silence after the last byte and then evaluates n−1 data bytes
++ 1 checksum byte.
+
+### Checksum
+
+| Variant | Calculation |
+|---|---|
+| `classic` | data bytes only. Always for diagnostic IDs 60..63 (`AUTO`) |
+| `enhanced` | PID **with** parity bits (specification) |
+| `enhanced-np` | PID **without** parity bits (experiments only) |
+
+The master has **nothing to do with the Truma slave code**: it does not control CP Plus devices but devices on the CI bus (first the Dometic refrigerator
+RC 10.4). The exact protocol has to be determined by reverse engineering. The default for sent data is the specification variant `enhanced` (PID **with**
+parity bits; Kconfig `LIN_MASTER_DEFAULT_CHECKSUM`, at runtime `lin cs …`). It matches the community information on the Dometic CI bus (see
+[CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md), **not verified**). `enhanced-np` is kept as an experimental variant. When reading, both variants are accepted for
+"enhanced"; the result names the matching one.
+
+### Baud rate and stop bits
+
+Kconfig `LIN_MASTER_BAUD` (default **19200**) and `LIN_MASTER_STOP_BITS` (default **1**, i.e. 8N1) only apply in the master role. The Truma slave stays at
+9600 8N2. The values come from community sources on the Dometic CI bus, not from Dometic.
+
+### Diagnostic transport (`lin diag`)
+
+Frames `0x3C` (request) and `0x3D` (response), classic. Single frame (≤ 6 bytes), first/consecutive frames up to 4095 bytes, sequence numbers 1..15 then
+0..15. After the request `0x3D` is polled until a frame with a matching NAD arrives (`0x7F` = any NAD); slaves that are not ready do not answer (the
+timeout is skipped). Time budget per frame: default 1 s.
+
+### Devices
+
+`MasterDevice` (in `lin_master.h`): `type()`, `name()`, `poll()`. Called repeatedly in the master task; a device queues jobs or runs `execute()` itself. The
+enumeration `MASTER_DEVICE` (analogous to `TRUMA_DEVICE`) contains `NONE` and `DEBUG` so far. The **debugger** is not special code in the master but the console
+with the `lin …` commands. Real devices are not implemented yet.
+
+### CS/SLP pin of the transceiver
+
+The master activates `LBA_LIN_CS_PIN` (SLP_N of the TJA1021) **before** the bus check and waits `LBA_LIN_CS_WAKE_MS` so the transceiver has woken up (see
+[LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). If the master is rejected the pin goes inactive again.
+
+### ScheduledFrame (generic periodic device)
+
+`lin::ScheduledFrame` is a `MasterDevice` that periodically executes a job (header, publish or subscribe) in the master task (grid approx. 1 ms, no
+catching up when late, `start()/stop()` allowed from other tasks). The break test uses it; the same mechanism will later carry heartbeat and status polling of
+CI-bus devices. Devices must be registered **before** `start_task()`.
+
+### Measuring the break (oscilloscope)
+
+The default break value of 13.5 bits is a **starting value without measurement**. Procedure:
+
+1. Master role, trigger on the falling edge at the ESP's LIN TX (ideally additionally on the bus after the driver), 1 ms/div.
+2. `lin hdr 0x3D 0 50` sends a header (break, sync, PID `0x7D`) every 50 ms until `lin stop`.
+3. Measure: low time of the break (should be ≥ 13 bit times of the chosen baud rate: 1.354 ms at 9600, 0.677 ms at 19200), delimiter (clearly > 104 µs), bit
+   width of the sync byte (104 µs), gap between break end and sync, total header duration (≤ 5.25 ms), jitter over many frames, also with Wi-Fi/MQTT running.
+4. Adjust with `lin brk bits …` and `lin brk delim …`, permanently via the Kconfig values `LIN_MASTER_BREAK_BITS_X10` and `LIN_MASTER_DELIMITER_EXTRA_US`.
+
+Open (can only be clarified by measurement): whether the break is long and stable enough on real hardware, whether the end of the carrier byte (baud rate
+change) shortens the delimiter, and whether the value is identical across different ESP32-WROOM (the calculation implies: the break itself yes, the gap
+break→sync depends on load).
+
+The tool (`lin_break_tester.*`) can be disabled completely (`LIN_MASTER_BREAK_TESTER`) and used on another ESP32 with `raw_header_fn()` without `LinMaster`.
+
+## 2. MQTT in master operation
+
+Only `<base>/status` and `<base>/info/…`, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md) and [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md).

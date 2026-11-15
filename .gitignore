@@ -19,6 +19,7 @@ sdkconfig.old
 sdkconfig.local
 
 # IDE / editor
+.upstream-new/
 .vscode/
 .idea/
 *.swp

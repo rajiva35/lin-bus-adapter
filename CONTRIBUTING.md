@@ -10,4 +10,4 @@ Direktes Feedback und Ideen sind in Issues sehr willkommen.
 
 ## Zweisprachige Dokumentation
 
-README, CHANGELOG, CONTRIBUTING, TROUBLESHOOTING, SNIFFING und hardware/README liegen immer in DE + EN vor. Änderungen **immer in beiden Sprachversionen gleichzeitig** einreichen.
+Die gesamte Dokumentation (README, CONTRIBUTING und alles in `docs/`) liegt immer in DE + EN vor (`NAME.md` Deutsch, `NAME.en.md` Englisch). Änderungen **immer in beiden Sprachversionen gleichzeitig** einreichen.

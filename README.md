@@ -1,39 +1,81 @@
+<div align="center">
+
 # LIN-Bus-Adapter für MQTT und RS485 (ESP32-WROOM, ESP-IDF)
 
-Portierung des Projekts **esphome-truma** (Truma iNet-Box-Emulation über LIN-Bus) von **ESPHome auf
-ESP32-S3** nach **reinem ESP-IDF auf ESP32-WROOM** mit **generischer MQTT-Schnittstelle** und
-**Home-Assistant-Discovery**.
+![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=release&color=blue)
+![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=stars&color=yellow)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
+![License](https://img.shields.io/badge/License-GPLv3-brightgreen)
 
-* LIN-Bus-Kern und Truma-Anwendungsschicht sind **unverändert** übernommen (28 Dateien, byteidentisch).
-* ESPHome ist komplett entfernt; WLAN, SNTP und MQTT (`esp-mqtt`) laufen direkt auf ESP-IDF.
-* Die vollständige Bedienung steht in **[MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)**.
-* OTA-Updates (zwei App-Slots, Rollback, Pull-Updater ohne festen Auslöser): **[OTA.md](OTA.md)**.
-* Rollen (Slave/Master), LIN-Master, USB-Debugger, RS485: **[LIN_MASTER.md](LIN_MASTER.md)**.
-* Stand der Arbeit und offene Punkte: **[HANDOVER.md](HANDOVER.md)**.
-* Was sich gegenüber dem Original geändert hat, steht in **[PORTIERUNG.md](PORTIERUNG.md)**.
+[Funktionen](#funktionen) • [Hardware](#hardware) • [Erstinstallation](#erstinstallation-usb-flash) • [Bauen](#aus-den-sourcen-bauen) • [Konfiguration](docs/CONFIG.md) • [USB-Debugger](docs/USB_DEBUGGER.md) • [RS485](docs/RS485.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.md) • [OTA](docs/OTA.md) • [Contributing](CONTRIBUTING.md)
 
-> **Teststand:** Der LIN-Kern und die MQTT-Bridge wurden auf dem Host gegen echte Truma-Statusframes und simulierte
-> LIN-Bytefolgen getestet (siehe unten). Ein **Build mit echtem ESP-IDF und ein Test an Hardware/CP Plus haben noch
-> nicht stattgefunden.** Bitte zuerst mit Beobachtermodus bzw. ohne laufende Heizung prüfen.
+🇩🇪 Deutsch | [🇬🇧 English](README.en.md)
+
+*Beiträge willkommen — bitte zuerst ein [Issue öffnen](../../issues), bevor du einen PR erstellst. Siehe [CONTRIBUTING.md](CONTRIBUTING.md).*
+
+</div>
+
+---
+
+## Schnellstart
+
+1. **Hardware** → [LIN-Bus-Adapter-Modul](docs/LIN_BUS_ADAPTER.md) (ESP32-WROOM + TJA1021) und Verkabelung
+2. **Firmware flashen** → [Erstinstallation (USB-Flash)](#erstinstallation-usb-flash)
+3. **WLAN und MQTT einrichten** → in der USB-Konsole `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.md](docs/USB_DEBUGGER.md))
+4. **Rolle wählen** → Slave (Truma iNet-Box, Standard) oder Master (`role set master`)
+
+> **Teststand:** LIN-Kern, MQTT-Bridge, Master, RS485 und Konsole sind auf dem Host gegen echte Truma-Statusframes und simulierte LIN-Bytefolgen
+> getestet. Ein **Build mit echtem ESP-IDF und ein Test an Hardware/CP Plus haben noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
+> ohne laufende Heizung prüfen.
+
+---
+
+## Danksagungen
+
+Ein herzliches Dankeschön gilt **Fabian Schmidt**, dessen herausragende Arbeit am originalen [esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox)-Repository
+überhaupt erst alles möglich gemacht hat. Dieses Projekt portiert seine Arbeit von ESPHome auf reines ESP-IDF, und ohne sein Engagement und seine
+Fachkenntnis wäre nichts davon entstanden. Danke, Fabian!
+
+Ein besonderes Dankeschön gilt auch **Roland Zänger**, von dessen [esphome-truma](https://github.com/havanti/esphome-truma) Fork der /components/truma_inetbox Teil in diesem Projekt hier direkt abgeleitet ist. Der Truma Core aus seinem Repository kann über das Shellscript update-external.sh aktuell gehalten werden.
+
+Dieses Projekt baut außerdem, wie auch der [Fork](https://github.com/havanti/esphome-truma) von dem der Truma Teil abstammt, auf der Vorarbeit des **WomoLIN-Projekts**, von **Daniel Fett (inetbox.py)** sowie **mc0110s inetbox2mqtt** auf.
+
+Für den Dometic-CI-Bus danken wir dem Projekt **Morett85/esphome-dometic-cibus** (siehe [CIBUS_DOMETIC.md](docs/CIBUS_DOMETIC.md)).
+
+---
+
+## Funktionen
+
+**LIN-Bus-Adapter mit MQTT, RS485 und USB-Debugger auf einem ESP32-WROOM** (ESP-IDF, kein ESPHome).
+
+* **Truma iNet-Box-Emulation** (Slave): Steuerung und Überwachung von Truma Combi (Gas/Diesel), Vario Heat, Boiler, Timer, Uhr und Aventa-Klimaanlage
+  über den CP Plus. Der LIN-Kern und die Truma-Anwendungsschicht stammen **unverändert** aus
+  [esphome-truma](https://github.com/havanti/esphome-truma).
+* **MQTT mit Home-Assistant-Discovery:** ein Topic je Wert, Befehle auf `…/set`, Quittung auf `command_result` →
+  [MQTT_SCHNITTSTELLE.md](docs/MQTT_SCHNITTSTELLE.md).
+* **LIN-Master:** der Adapter kann alternativ als Master Geräte am CI-Bus ansprechen (zuerst Dometic-Kühlschrank) →
+  [LIN_MASTER.md](docs/LIN_MASTER.md). Die Rolle wird per USB-Konsole gewählt und über eine Hardware-Umschaltung (IO27) angezeigt.
+* **Sniffer:** Der Slave kann im Observer-Modus mit frei einstellbarer Baudrate nur mithören, auch den Verkehr eines anderen Masters.
+* **USB-Debugger:** Konsole für `lin …`-Befehle (Frames senden/lesen, Diagnose, Break-Test), Laufzeit-Konfiguration (`cfg`), Log-Level,
+  Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
+* **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).
+* **Uhr auch ohne WLAN:** CP-Plus-Uhr per MQTT oder RS485 stellen, oder umgekehrt die ESP-Uhr vom CP Plus übernehmen.
+* **OTA-Updates:** zwei App-Slots, Rollback, Pull-Update von GitHub (auch privates Repository) → [OTA.md](docs/OTA.md).
+
+Alle Dokumente: [docs/](docs/) — Hardware [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md) · Einstellungen [CONFIG.md](docs/CONFIG.md) ·
+Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
+
+---
 
 ## Hardware
 
-* **ESP32-WROOM-32** (klassischer ESP32, `esp32dev`). Mit PSRAM-Modulen (WROVER) funktioniert die Standardbelegung
-  **nicht**, weil GPIO 16/17 dort für das PSRAM belegt sind.
-* LIN-Transceiver (z. B. TJA1020-Modul / WomoLIN-Board) und Verkabelung wie im Original beschrieben
-  (Ordner `hardware/` des ursprünglichen Projekts; der LIN-Transceiver braucht 12 V direkt vom Bordnetz).
+* **ESP32-WROOM-32** (klassischer ESP32). Mit PSRAM-Modulen (WROVER) funktioniert die Standardbelegung **nicht**.
+* **LIN-Bus-Adapter-Modul** mit **TJA1021**-Transceiver, Rollenumschaltung, RS485-Schnittstelle und USB-Debugger. Der LIN-Transceiver braucht 12 V
+  direkt vom Bordnetz.
 
-| Signal | Standard-GPIO | Kconfig |
-|---|---|---|
-| Rollenumschaltung (High = Master) | 27 | `LBA_ROLE_PIN` |
-| RS485 TX / RX (UART1) | 25 / 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` |
-| LIN TX (UART2) | 17 | `LBA_LIN_TX_PIN` |
-| LIN RX (UART2) | 16 | `LBA_LIN_RX_PIN` |
-| CS/SLP des Treibers (optional) | aus (`-1`) | `LBA_LIN_CS_PIN` |
-| Fault des Treibers (optional) | aus (`-1`) | `LBA_LIN_FAULT_PIN` |
+Pins, Schnittstellen und Rollen: [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md). Stückliste und Schaltplan folgen dort.
 
-UART-Parameter wie im Original: 9600 Baud, 8N2, LIN-Prüfsumme `VERSION_2`. UART0 bleibt die Konsole (USB).
-Für CS/Fault-Pins keine Strapping-Pins des ESP32 verwenden (0, 2, 5, 12, 15).
+---
 
 ## Erstinstallation (USB-Flash)
 
@@ -59,96 +101,28 @@ esptool.py --chip esp32 -p COM3 -b 460800 --before default_reset --after hard_re
 esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 lin_bus_adapter.bin
 ```
 
-## Aus den Sourcen Bauen und Flashen
+### 3. Erste Einrichtung
+Mit einem Terminalprogramm die USB-Konsole öffnen (Baudrate laut Board) und prüfen: `status`, `help`. Danach WLAN/MQTT einrichten und mit `cfg save` speichern
+([USB_DEBUGGER.md](docs/USB_DEBUGGER.md)). Späterere Updates gehen per OTA ([OTA.md](docs/OTA.md)). Zurück auf Werkseinstellungen: `factory-reset confirm`.
 
-Benötigt **ESP-IDF ≥ 5.2** (verwendet `esp_netif_sntp` und die Config-Struktur von `esp-mqtt` 5.x).
+---
+
+## Aus den Sourcen bauen
+
+Benötigt **ESP-IDF ≥ 5.2**.
 
 ```bash
 . $IDF_PATH/export.sh
 rm -f sdkconfig            # nach Änderungen an sdkconfig.defaults/partitions.csv nötig (siehe OTA.md)
 idf.py set-target esp32
-idf.py menuconfig          # Menü "LIN-Bus-Adapter (lba)": Pins, Basis-Topic, Standardwerte (WLAN/MQTT-Zugang: siehe CONFIG.md)
+idf.py menuconfig          # Menü "LIN-Bus-Adapter (lba)": Pins, Basis-Topic, Standardwerte (siehe CONFIG.md)
 idf.py build flash monitor
 ```
 
-Alternativ die Werte vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.defaults.local` ablegen.
+Tests ohne ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.md](docs/ENTWICKLUNG.md)).
 
-### Wichtige Einstellungen (`menuconfig` → *LIN-Bus-Adapter (lba)*)
-
-| Einstellung | Standard | Bedeutung |
-|---|---|---|
-| WLAN, MQTT-Broker, Zugangsdaten | – | **Nicht in menuconfig**, sondern zur Laufzeit per `cfg set …` (USB-Konsole), siehe `CONFIG.md`. WLAN ist standardmäßig aus (`wifi.enable`, zur Laufzeit schaltbar, auch per RS485 `#:CW>#`/`#:CW<#`) |
-| OTA-Quelle | Token leer, URL leer | Fest in der Firmware, nicht zur Laufzeit änderbar. `LBA_GITHUB_OTA_TOKEN` leer = direkter https-Link (`LBA_OTA_URL`, leer = GitHub-„latest“-Link von `LBA_GITHUB_REPO`); gesetzt = GitHub-API für ein privates Repository (Details und **Sicherheitshinweise** in `OTA.md`). Zur Laufzeit hat `cfg set ota.token` Vorrang. Token nie einchecken, nie in ein veröffentlichtes Image bauen |
-| Basis-Topic | `lin_bus_adapter` | Wurzel aller Topics; Truma-Werte unter `<Basis>/truma/…`, Adapter-Werte unter `<Basis>/status` und `<Basis>/info/…` |
-| HA-Discovery / Prefix | an / `homeassistant` | |
-| Node-ID | `lin_bus_adapter` | Gerätekennung des Adapters und `unique_id`-Präfix in HA (die Truma erscheint als Gerät `<Node-ID>_truma`). Bei mehreren Adaptern **eindeutig** wählen |
-| Zeitzone | `CET-1CEST,M3.5.0,M10.5.0/3` | Standardwert, zur Laufzeit `cfg set tz …`. Die CP-Plus-Uhr wird mit **lokaler** Zeit gestellt |
-| LIN-Observer-Modus | aus | Standardwert, zur Laufzeit `cfg set truma.observer on` |
-| Log-Level des LIN-Kerns | 5 (DEBUG) | 6/7 sind sehr gesprächig, nur zum Messen |
-
-Bei mehreren Adaptern im selben Netz außerdem **Client-ID** und **Basis-Topic** unterscheiden.
-
-## Namen und Präfixe
-
-| Bereich | Schema | Beispiel |
-|---|---|---|
-| Projekt, CMake, OTA-Projektname | `lin_bus_adapter` | `build/lin_bus_adapter.bin` |
-| C++-Namespace (`main/`) | `lin_bus_adapter` | `lin_bus_adapter::TrumaBridge` |
-| Kconfig und Makros | `LBA_` | `CONFIG_LBA_RS485_BAUD` |
-| Truma-spezifische Kconfig | `LBA_TRUMA_` | `CONFIG_LBA_TRUMA_LIN_CHECKSUM_V2` |
-| Log-Tags, Task-Namen, NVS-Namespaces | `lba_<modul>` | `lba_main`, `lba_wifi`, `lba_cfg` |
-| Config-Schlüssel der Truma-Anwendung | `truma.*` | `truma.checksum`, `truma.observer` |
-| MQTT-Basis, Hostname | `lin_bus_adapter`, `lin-bus-adapter` | `lin_bus_adapter/info/version` |
-
-`lba` ist die Kurzform von `lin_bus_adapter`. Unverändert aus dem ESPHome-Projekt bleiben `namespace esphome::truma_inetbox`,
-`TRUMA_INETBOX_VERSION`, `TRUMA_DEVICE` und alle `Truma*`-Klassen. Der Name `lin_bus_adapter` ist ein **Arbeitstitel** und bewusst vom späteren
-Produktnamen getrennt. Markenrechtlich geprüft ist nichts.
-
-**Versionen:** Adapter `LBA_ADAPTER_VERSION` in `main/lba_version.h` (MQTT: `<Basis>/info/version`), Truma-Anwendungsschicht
-`TRUMA_INETBOX_VERSION` (MQTT: `<Basis>/truma/info/version`). Versionen weiterer Geräte kommen bei den jeweiligen Gerätekomponenten dazu.
-
-## Projektaufbau
-
-Projektname (CMake): `lin_bus_adapter`, das Build-Ergebnis ist `build/lin_bus_adapter.bin`.
-
-```
-main/                         Neu: WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-Discovery
-  main.cpp                    app_main: LIN zuerst, dann WLAN/MQTT, Main-Loop-Task (Core 1)
-  truma_bridge.*              Zustände ↔ Topics, Befehle ↔ Truma-Actions (kein ESP-IDF nötig, host-testbar)
-  truma_bridge_discovery.cpp  HA-Discovery (Adapter-Gerät und Truma-Gerät getrennt)
-  lba_version.h               LBA_ADAPTER_VERSION (Version des Adapters)
-  mqtt_esp.*, wifi.*          Anbindung an esp-mqtt / WLAN+SNTP (wiederholt start-/stoppbar)
-  net_control.*               WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), host-testbar
-  rs485_commands.*            RS485-Befehle CW (WLAN) und CO (OTA)
-  ota_update.*                OTA-Updater (nur Pull per HTTPS, Rollback-Bestätigung)
-  role.*, console*.cpp,       Rollenwahl (NVS, IO27), USB-Konsole, Debug-Befehle, RS485-Parser und -Port,
-  debug_commands.*, rs485*,   MQTT im Master-Betrieb
-  master_mqtt.*
-partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 2 MB)
-components/truma_inetbox/     UNVERÄNDERT: LIN-Kern + Truma-Anwendungsschicht
-components/lin_master/        LIN-Master (Break, Frames, Diagnose-Transport, Break-Testwerkzeug), eigenständig
-components/esphome_compat/    Dünne Shims für die wenigen ESPHome-Schnittstellen, die der Kern nutzt
-                              (Logging, millis/micros, Component-Scheduler, CallbackManager, GPIO, UART-Wrapper)
-host_test/                    Host-Tests und Syntaxchecks (ohne ESP-IDF lauffähig)
-```
-
-Thread-Modell (wie unter ESPHome): die zwei LIN-Tasks laufen auf **Core 0** (UART-Event-Task Priorität 24,
-LIN-Event-Task Priorität 2), Main-Loop und MQTT-Bridge auf **Core 1**. Befehle aus dem MQTT-Task werden an die Main-Loop übergeben, die Truma-Actions laufen also wie bisher
-ausschließlich dort.
-
-## Tests (ohne ESP32)
-
-```bash
-host_test/run_tests.sh            # Bridge 197, LIN-Slave 9, LIN-Master 120, RS485 103, Netz/RS485-Befehle 90, Konsole 113, Konfiguration 177, MasterMqtt 10, GitHub-OTA 102, OTA 95 Prüfungen
-host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 3, 5, 6)
-host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs (kein echter Build!)
-```
-
-Der Host-Test der Bridge verwendet die **echte** `TrumaiNetBoxApp` und speist Heater-/Timer-/Aircon-Statusframes ein
-(Mapping der Topics, Discovery-Inhalte, Befehle → Truma-Actions inkl. Timer-Staging, Fehlerpfade, Reconnect-Abgleich,
-HA-Neustart). Der LIN-Test schiebt Break/Sync/PID-Bytefolgen durch den unveränderten Kern und prüft die Antwort auf dem
-TX-Pfad inkl. Prüfsumme sowie das Verwerfen defekter Frames.
+---
 
 ## Lizenz
 
-GPL-3.0, wie das Originalprojekt (siehe `LICENSE`).
+GPL-3.0, wie das Originalprojekt (siehe [LICENSE](LICENSE)).

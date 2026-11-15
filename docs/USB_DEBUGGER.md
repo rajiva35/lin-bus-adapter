@@ -1,0 +1,145 @@
+# USB-Debugger und Laufzeit-Konfiguration
+
+[🇩🇪 Deutsch](USB_DEBUGGER.md) | [🇬🇧 English](USB_DEBUGGER.en.md)
+
+Alles, was sich über die USB-Konsole (UART0) bedienen und einstellen lässt, steht auf dieser Seite. Einstellungen, die **nur** über `menuconfig` möglich
+sind, stehen in [CONFIG.md](CONFIG.md).
+
+## 1. Verbindung und Bedienung
+
+* USB-Seriell des Boards, Baudrate laut `CONFIG_ESP_CONSOLE_UART_BAUDRATE`. Eine Zeile je Befehl.
+* Jede Ausgabezeile beginnt mit `[DBG] `. Eingetippte Zeichen werden zurückgegeben (Kconfig `LBA_CONSOLE_ECHO`), Backspace und Pfeiltasten werden
+  behandelt. Befehlsnamen sind nicht case-sensitiv.
+* Die Konsole ist nur per USB erreichbar. Sie lässt sich mit `LBA_ENABLE_CONSOLE` ganz abschalten.
+
+## 2. Befehle
+
+| Befehl | Wirkung |
+|---|---|
+| `help` | alle Befehle |
+| `status` | gewählte/aktive Rolle, Laufzeit, freier Heap |
+| `role` / `role set master\|slave` | Rolle anzeigen/speichern (wirksam nach `reboot`) |
+| `reboot` | Neustart |
+| `factory-reset` / `factory-reset confirm` | **Werkseinstellungen:** löscht den gesamten NVS-Speicher (Rolle, alle `cfg`-Werte, WLAN-/MQTT-Zugangsdaten, `ota.token`) und startet neu. Ohne `confirm` erscheint nur eine Warnung. Danach verhält sich der Adapter wie frisch geflasht (Rolle laut Kconfig, WLAN aus). Firmware und OTA-Slots bleiben erhalten. Nur über USB, nicht über RS485 |
+| `log on\|off` | Logmeldungen ein/aus (Debugger-Ausgabe bleibt). `on` kehrt zum Kconfig-Level zurück |
+| `log level none\|error\|warn\|info\|debug\|verbose` | Log-Level setzen (Netzwerk-Stack bleibt bei INFO). Zeilen oberhalb des Kconfig-Levels `LBA_LIN_CORE_LOG_LEVEL` gibt es nicht (zur Übersetzungszeit entfernt) |
+| `cfg …` | Laufzeit-Konfiguration, siehe Abschnitt 4 |
+| `lin …` | LIN-Master, siehe Abschnitt 3 (nur im Master-Betrieb) |
+
+## 3. LIN-Master-Befehle (`lin …`)
+
+Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
+
+| Befehl | Wirkung |
+|---|---|
+| `lin status` | Konfiguration, Zeiten, Zähler (nur Master) |
+| `lin trace on\|off` | jede Transaktion des Masters ausgeben (Befehle der Konsole nicht doppelt) |
+| `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | Frame senden, 1..8 Datenbytes |
+| `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | Antwort lesen, `0` = Länge automatisch |
+| `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | Senden und unmittelbar danach einen Antwort-Frame lesen, ein Bus-Auftrag ohne Tippverzögerung. Der Lesevorgang läuft auch, wenn das Senden fehlschlägt. Die Prüfsumme gilt für beide Frames |
+| `lin baud [<rate 1200..20000> [1\|2]]` | Baudrate/Stoppbits des Masters anzeigen oder zur Laufzeit ändern (Break-Berechnung folgt; nur RAM) |
+| `lin diag <nad> <sid> [hex…]` | Diagnose-Anfrage, Antwort ausgeben |
+| `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | Break-Parameter anzeigen/ändern (nur RAM) |
+| `lin echo on\|off` | Echo-Prüfung ein/aus |
+| `lin cs classic\|enhanced\|enhanced-np` | Standard-Prüfsumme |
+| `lin hdr <id> [anzahl, 0=bis stop] [abstand_ms]` | nur Header wiederholt senden (Break-Test). Läuft als `ScheduledFrame` im Master-Task, ohne eigenen Task |
+| `lin stop` | Header-Test beenden |
+
+`<id>`/`<nad>`: Dezimal oder `0x`-Hex. **Datenbytes sind immer hexadezimal** (`lin tx 0x20 01 FF`). Ausgabe z. B.:
+`LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] -> OK 12.3 ms`.
+
+`lin tx` und `lin diag` senden **echte Frames auf den Bus**. An einem Bus mit echten Geräten können sie Einstellungen verändern. Ein `lin scan`
+(alle IDs abfragen) gibt es bewusst nicht. **`lin tx` holt keine Antwort ab** (ein Publish-Frame hat in LIN keine Slave-Antwort); wer „senden, dann
+lesen“ braucht, nimmt `lin txrx`, z. B. für den Dometic-Steuerframe: `lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40`.
+
+`lin brk/cs/echo/baud` ändern den laufenden Master und übernehmen den Stand als *ungespeicherte* Änderung in `cfg`; ein gefundener guter Wert braucht
+dann nur noch `cfg save`.
+
+## 4. Laufzeit-Konfiguration (`cfg`)
+
+Alles, was vom Fahrzeug oder der Umgebung abhängt, wird hier eingestellt und im NVS gespeichert. Die **Standardwerte** kommen aus `menuconfig`
+([CONFIG.md](CONFIG.md)); Pins, UART-Nummern, MQTT-Topic-Aufbau, Discovery-Namen und die OTA-Quelle bleiben fest im Code.
+
+```
+cfg                      alle Werte (* = nicht gespeichert, (Standard) = Standardwert)
+cfg get <key>            Wert, Hilfetext, Bereich, ob Neustart nötig ist
+cfg set <key> <wert>     setzt NUR im RAM; Leerzeichen im Wert sind erlaubt, leer = ""
+cfg save                 schreibt die geänderten Werte in den Speicher
+cfg reset <key>|all      zurück auf Standard (RAM; dauerhaft erst mit cfg save)
+```
+
+Nach einem Neustart gilt wieder der **gespeicherte** Stand: ein Fehlversuch am Bus bleibt also nicht hängen. Werte gleich dem Standard werden nicht
+gespeichert, sondern gelöscht, damit geänderte Firmware-Standards nach einem Update wirken. Geheime Werte (Passwörter) werden bewusst im Klartext
+angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeigt.
+
+### Schlüssel
+
+| Schlüssel | Wirkt | Standard | Bedeutung |
+|---|---|---|---|
+| `wifi.enable` | sofort | `off` | WLAN (und damit MQTT/OTA) ein/aus; Einschalten nur mit SSID. Auch per RS485 `#:CW>#`/`#:CW<#` (dort sofort gespeichert) |
+| `wifi.ssid`, `wifi.pass` | beim nächsten Einschalten | leer | Primäres Netz (Passwort leer = offen, sonst 8..63 Zeichen) |
+| `wifi.ssid2`, `wifi.pass2` | beim nächsten Einschalten | leer | Rückfallnetz |
+| `mqtt.uri`, `mqtt.user`, `mqtt.pass` | beim nächsten Einschalten | leer | Broker (`mqtt://`, `mqtts://`, `ws://`, `wss://`), leer = MQTT aus |
+| `ota.token` | beim nächsten OTA-Start | leer | GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Standard aus menuconfig. Wird nie angezeigt; `cfg save` legt es im NVS ab (überlebt OTA). Details: [OTA.md](OTA.md) |
+| `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone, z. B. `CET-1CEST,M3.5.0,M10.5.0/3` |
+| `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nicht im Observer-Betrieb und nicht im Master. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
+| `slave.checksum` | Neustart | `enhanced` | Slave: Prüfsumme `classic` oder `enhanced` |
+| `slave.observer` | Neustart | aus | Slave: nur mithören (Sniffer), nichts senden |
+| `slave.baud` | Neustart | 9600 | Slave-Baudrate (1200..20000), **nur mit `slave.observer` an**, sonst gilt der Truma-Standard 9600 |
+| `slave.stop` | Neustart | 2 | Slave-Stoppbits (1..2), **nur mit `slave.observer` an**, sonst gilt der Truma-Standard 2 |
+| `master.baud` | sofort | 19200 | Baudrate des Masters (1200..20000) |
+| `master.stop` | sofort | 1 | Stoppbits des Masters |
+| `master.checksum` | sofort | `enhanced` | Standard-Prüfsumme (`classic`, `enhanced`, `enhanced-np`) |
+| `master.brk_bits` | sofort | 13,5 | Break-Länge in Bitzeiten (10..30) |
+| `master.delim` | sofort | 0 | Zusätzliche High-Zeit nach dem Break in µs |
+| `master.echo` | sofort | an | Echo der eigenen Sendedaten prüfen |
+| `master.resp` | sofort | 1,4 | Faktor für Antwort-/Frame-Timeout |
+| `master.gap_ms` | sofort | 0 | Mindestabstand zwischen Frames (0 = automatisch) |
+
+`master.*` lässt sich auch in der Slave-Rolle einstellen, greift aber erst, wenn der Master läuft; ebenso `slave.*` im Master. Die Rolle selbst liegt im
+NVS-Namespace `lba_role` (`role set …`). Die RS485-Baudrate ist fest.
+
+**Umbenennung:** Die Schlüssel `truma.checksum` und `truma.observer` heißen jetzt `slave.checksum` und `slave.observer` (konsistent zu `master.*`).
+Gespeicherte Werte unter den alten Namen werden nicht übernommen und müssen neu gesetzt werden.
+
+### Observer / Sniffer einrichten
+
+1. `cfg set slave.observer on`, bei Bedarf `cfg set slave.baud 19200` und `cfg set slave.stop 1`
+2. `cfg save`, `reboot`
+3. Die Frames erscheinen im Log, wenn die Firmware mit `LBA_LIN_CORE_LOG_LEVEL` = 6 (VERBOSE) übersetzt ist (siehe [CONFIG.md](CONFIG.md)). Beim Start
+   warnt die Firmware, wenn das nicht der Fall ist.
+
+Observer aus: immer Truma-Standard (9600 8N2). Observer an und nichts gespeichert: ebenfalls Truma-Standard.
+
+### WLAN, MQTT, OTA ein- und ausschalten
+
+* **WLAN ist standardmäßig aus.** Der Schalter ist `wifi.enable`. Er wirkt **sofort und ohne Neustart** und schaltet WLAN, MQTT und OTA gemeinsam. Eine
+  gesetzte SSID allein schaltet nichts ein.
+* **Einschalten braucht `wifi.ssid`.** `cfg set wifi.enable on` ohne SSID wird abgelehnt; die Zugangsdaten müssen also zuerst über die USB-Konsole
+  gesetzt werden (über RS485 lassen sie sich nicht einstellen).
+* MQTT läuft, wenn WLAN läuft **und** `mqtt.uri` gesetzt ist. Beim Ausschalten meldet der Adapter vorher `offline` auf `<base>/status`.
+* **Ausschalten bei laufendem OTA ist nicht möglich** (Konsole: abgelehnt, RS485: Fehler `0x05`). Erst das Update abbrechen.
+* `wifi.*` und `mqtt.*` werden bei jedem Einschalten aus dem **aktuellen RAM-Stand** gelesen, auch ungespeichert. Änderungen im laufenden Betrieb gelten ab
+  dem nächsten Aus/Ein, nicht erst nach einem Neustart.
+* **Dauerhaft oder nur zum Testen:** `cfg set wifi.enable on` gilt nur im RAM, erst `cfg save` macht es dauerhaft. RS485 `#:CW>#`/`#:CW<#` setzen
+  **und speichern** sofort, aber nur `wifi.enable`; andere ungespeicherte Änderungen bleiben ungespeichert.
+* Beim Start läuft WLAN, wenn der **gespeicherte** Wert `on` ist und eine SSID gesetzt ist (sonst Log-Warnung, WLAN bleibt aus).
+* `wifi.ssid2`/`wifi.pass2` = Rückfallnetz (nach 5 Fehlversuchen abwechselnd). Eine nur gesetzte `ssid2` aktiviert nichts.
+* **Erstinbetriebnahme:** `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri mqtt://host:1883`, `cfg set wifi.enable on` (testen), wenn alles
+  passt `cfg save`. Kein Neustart nötig.
+
+### Uhr ohne WLAN
+
+Ohne WLAN/NTP kann die Uhr per RS485 (`#:Ct>HHMMSS#`, siehe [RS485.md](RS485.md)) oder MQTT (`clock/set_time/set`) gestellt werden. Mit
+`clock.from_cp on` übernimmt die ESP-Uhr die Zeit des CP Plus (bevorzugter Weg ohne WLAN).
+
+### Verhalten bei Updates und Rollback
+
+* Die NVS-Partition liegt außerhalb der OTA-Slots; ein Update ändert sie nicht. Verloren geht die Konfiguration nur bei `factory-reset` oder einem
+  Komplett-Erase des Flashs.
+* **Schema additiv:** Neue Schlüssel bekommen Standardwerte; unbekannte Schlüssel einer anderen Firmware werden ignoriert. Schlüsselnamen sind höchstens
+  15 Zeichen lang (NVS-Grenze, vom Test geprüft). Die Umbenennung `truma.*` → `slave.*` ist die einzige Ausnahme; eine ältere Firmware nach einem
+  Rollback liest die neuen Namen nicht.
+* Beim Laden wird jeder Wert geprüft; ein ungültiger fällt einzeln auf seinen Standard zurück und wird im Log gemeldet. Der Start bricht nie wegen der
+  Konfiguration ab. Wurde die Konfiguration von einer neueren Firmware geschrieben, steht eine Warnung im Log.
+* Noch nicht gebaut: ein Boot-Zähler, der nach wiederholten Fehlstarts die gespeicherte Konfiguration ignoriert.

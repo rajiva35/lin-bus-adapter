@@ -10,4 +10,4 @@ Feedback and ideas in issues are very welcome.
 
 ## Bilingual documentation
 
-README, CHANGELOG, CONTRIBUTING, TROUBLESHOOTING, SNIFFING and hardware/README always exist in DE + EN. Changes must be submitted in **both language versions simultaneously**.
+All documentation (README, CONTRIBUTING and everything in `docs/`) always exists in DE + EN (`NAME.md` German, `NAME.en.md` English). Changes must be submitted in **both language versions simultaneously**.

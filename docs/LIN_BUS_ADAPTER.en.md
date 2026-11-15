@@ -1,0 +1,85 @@
+# LIN Bus Adapter: Hardware, Interfaces and Roles
+
+[🇩🇪 Deutsch](LIN_BUS_ADAPTER.md) | [🇬🇧 English](LIN_BUS_ADAPTER.en.md)
+
+> **Test status:** The firmware has been tested on the host against a simulated bus. **Not tested:** build with a real ESP-IDF and operation on
+> hardware. Timing values in this project are **calculated values** unless they were measured with an oscilloscope.
+
+This page describes the adapter hardware, its interfaces and the two roles on the LIN bus. Individual topics have their own documents:
+
+| Topic | Document |
+|---|---|
+| LIN master (frames, timing, checksum, break) | [LIN_MASTER.en.md](LIN_MASTER.en.md) |
+| RS485 interface (command protocol) | [RS485.en.md](RS485.en.md) |
+| USB debugger and runtime configuration (`cfg`) | [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md) |
+| Settings only available via `menuconfig` | [CONFIG.en.md](CONFIG.en.md) |
+| MQTT interface (Truma, Home Assistant) | [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md) |
+| OTA update | [OTA.en.md](OTA.en.md) |
+
+## 1. Hardware
+
+* **ESP32-WROOM-32** (classic ESP32, `esp32dev`). The default pin assignment does **not** work with PSRAM modules (WROVER), because GPIO 16/17 are used
+  for PSRAM there.
+* **TJA1021 LIN transceiver** on a dedicated module. The circuit is tailored to this firmware: LIN (UART2), role switching (slave/master), RS485
+  interface (UART1) and USB debugger (UART0) are combined on the module. The LIN transceiver needs **12 V directly from the vehicle supply**.
+* **CS/SLP pin:** The ESP's CS pin (`LBA_LIN_CS_PIN`, default GPIO 4) drives pin **SLP_N** (pin 2) of the TJA1021. Active (high) wakes the transceiver,
+  otherwise it sleeps. The pin applies in **both roles**: the master activates it before the bus check and then waits `LBA_LIN_CS_WAKE_MS` (default
+  10 ms) for the transceiver. Look up the chip's wake-up time in the datasheet (the default is a conservative assumption). If the master is rejected (bus
+  not free), the pin goes inactive again and the slave sets it itself.
+* Bill of materials, schematic and assembly notes will follow in a later version of this page.
+
+## 2. Interfaces and pins
+
+| Interface | UART | Default GPIO | Kconfig | Parameters |
+|---|---|---|---|---|
+| USB (console, debugger, logs) | UART0 | USB serial of the board | – | `CONFIG_ESP_CONSOLE_UART_BAUDRATE` |
+| LIN (slave or master) | UART2 | TX 17, RX 16 | `LBA_LIN_TX_PIN` / `LBA_LIN_RX_PIN` | slave: 9600 baud, 8N2 (master: see [LIN_MASTER.en.md](LIN_MASTER.en.md)) |
+| RS485 | UART1 | TX 25, RX 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` | 9600 baud, 8N1, half duplex, no DE/RE pin |
+| Role switching | – | 27 | `LBA_ROLE_PIN` | high = master, high impedance = slave |
+| CS/SLP of the LIN driver | – | 4 (`-1` = off) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | both roles |
+| Fault of the LIN driver (optional) | – | off (`-1`) | `LBA_LIN_FAULT_PIN` | slave only |
+
+Do not use ESP32 strapping pins (0, 2, 5, 12, 15) for the CS/fault pins.
+
+## 3. Roles
+
+The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **master**. The role applies from startup; changing it requires a reboot.
+
+| Topic | Behaviour |
+|---|---|
+| Selection | NVS (namespace `lba_role`, key `role`), otherwise Kconfig `LBA_DEFAULT_ROLE_MASTER` (default: slave) |
+| Changing | USB console: `role set master` or `role set slave`, then `reboot` |
+| IO27 (`LBA_ROLE_PIN`) | ESP output. High = master, high impedance = slave (external pull-down). High impedance right at startup; high only after a successful bus check |
+| Bus check | Before starting as master the adapter listens for `LBA_MASTER_PROBE_MS` (default 2 s) with IO27 high impedance. If it hears traffic, a master (e.g. the CP Plus) is already running or there is interference: the master is **rejected** and the adapter runs as slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` forces the master anyway |
+| Role independent | Wi-Fi, MQTT, OTA, USB console, RS485, CS pin |
+| Slave only | Truma bridge and its topics (`heater/…`, `timer/…`, `clock/…`), HA discovery, clock functions (`Ct`), observer/sniffer operation |
+| Master only | `lin …` commands, MQTT only `status` and `info/…` (device topics will follow with the devices) |
+
+### Slave
+
+Truma iNet-Box emulation, 9600 baud 8N2, LIN checksum either `enhanced` (default) or `classic` (`slave.checksum`). The LIN core and the Truma
+application layer are taken over unchanged from the original project (see [PORTIERUNG.en.md](PORTIERUNG.en.md)).
+
+**Observer mode / sniffer** (`slave.observer on`, reboot): the slave only listens and sends nothing. `slave.baud` and `slave.stop` adapt the line, e.g.
+19200 8N1, to read the traffic of **another LIN master** (so an adapter in master mode can be monitored by a second adapter in slave mode with
+observer). With observer **off** the Truma default (9600 8N2) always applies; stored values are ignored. The sniffed frames appear **in the log**, but
+only if the LIN core was compiled with log level **VERBOSE** (`menuconfig`: `LBA_LIN_CORE_LOG_LEVEL` = 6). These outputs are fixed at compile time and
+cannot be added at runtime; `log level verbose` only has an effect if compiled accordingly. The clock functions (`Ct`, `clock.from_cp`) are not
+available in observer operation.
+
+### Master
+
+See [LIN_MASTER.en.md](LIN_MASTER.en.md). The master has nothing to do with the Truma slave code: it controls devices on the CI bus (first the Dometic
+refrigerator, see [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). In master operation MQTT only provides `<base>/status` (`online`, last will `offline`) and
+`<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`). Commands are still ignored.
+
+## 4. Kconfig (hardware and role)
+
+| Menu | Options |
+|---|---|
+| LIN-Bus-Adapter (lba) → LIN-Bus | `LBA_LIN_UART_NUM`, `LBA_LIN_TX_PIN`, `LBA_LIN_RX_PIN`, `LBA_LIN_CS_PIN`, `LBA_LIN_CS_PIN_INVERTED`, `LBA_LIN_CS_WAKE_MS`, `LBA_LIN_FAULT_PIN`, `LBA_LIN_FAULT_PIN_INVERTED` |
+| … → Rolle (role) | `LBA_ROLE_PIN` (27), `LBA_DEFAULT_ROLE_MASTER`, `LBA_MASTER_PROBE_MS` (2000), `LBA_MASTER_FORCE` |
+| … → USB-Konsole (console) | `LBA_ENABLE_CONSOLE`, `LBA_CONSOLE_ECHO` |
+| … → RS485 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` |
+
+All options at a glance: [CONFIG.en.md](CONFIG.en.md). (The menu titles in `menuconfig` are in German.)

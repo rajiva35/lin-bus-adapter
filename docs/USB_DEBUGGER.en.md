@@ -1,0 +1,143 @@
+# USB Debugger and Runtime Configuration
+
+[🇩🇪 Deutsch](USB_DEBUGGER.md) | [🇬🇧 English](USB_DEBUGGER.en.md)
+
+Everything that can be operated and configured through the USB console (UART0) is described on this page. Settings that are **only** available through
+`menuconfig` are described in [CONFIG.en.md](CONFIG.en.md).
+
+## 1. Connection and operation
+
+* USB serial of the board, baud rate according to `CONFIG_ESP_CONSOLE_UART_BAUDRATE`. One command per line.
+* Every output line starts with `[DBG] `. Typed characters are echoed (Kconfig `LBA_CONSOLE_ECHO`); backspace and arrow keys are handled. Command names
+  are not case sensitive.
+* The console is only reachable via USB. It can be disabled completely with `LBA_ENABLE_CONSOLE`.
+
+## 2. Commands
+
+| Command | Effect |
+|---|---|
+| `help` | all commands |
+| `status` | selected/active role, uptime, free heap |
+| `role` / `role set master\|slave` | show/store the role (effective after `reboot`) |
+| `reboot` | restart |
+| `factory-reset` / `factory-reset confirm` | **Factory settings:** erases the entire NVS storage (role, all `cfg` values, Wi-Fi/MQTT credentials, `ota.token`) and restarts. Without `confirm` only a warning is shown. Afterwards the adapter behaves like freshly flashed (role per Kconfig, Wi-Fi off). Firmware and OTA slots are kept. USB only, not available via RS485 |
+| `log on\|off` | log messages on/off (debugger output stays). `on` returns to the Kconfig level |
+| `log level none\|error\|warn\|info\|debug\|verbose` | set log level (the network stack stays at INFO). Lines above the Kconfig level `LBA_LIN_CORE_LOG_LEVEL` do not exist (removed at compile time) |
+| `cfg …` | runtime configuration, see section 4 |
+| `lin …` | LIN master, see section 3 (master operation only) |
+
+## 3. LIN master commands (`lin …`)
+
+Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
+
+| Command | Effect |
+|---|---|
+| `lin status` | configuration, timing, counters (master only) |
+| `lin trace on\|off` | print every master transaction (console commands are not shown twice) |
+| `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | send a frame, 1..8 data bytes |
+| `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | read a response, `0` = automatic length |
+| `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | send and immediately afterwards read a response frame, one bus job without typing delay. The read also runs if the send fails. The checksum applies to both frames |
+| `lin baud [<rate 1200..20000> [1\|2]]` | show or change the master's baud rate/stop bits at runtime (break calculation follows; RAM only) |
+| `lin diag <nad> <sid> [hex…]` | diagnostic request, print the response |
+| `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | show/change break parameters (RAM only) |
+| `lin echo on\|off` | echo check on/off |
+| `lin cs classic\|enhanced\|enhanced-np` | default checksum |
+| `lin hdr <id> [count, 0=until stop] [interval_ms]` | repeatedly send only the header (break test). Runs as a `ScheduledFrame` in the master task, without its own task |
+| `lin stop` | end the header test |
+
+`<id>`/`<nad>`: decimal or `0x` hex. **Data bytes are always hexadecimal** (`lin tx 0x20 01 FF`). Example output:
+`LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] -> OK 12.3 ms`.
+
+`lin tx` and `lin diag` send **real frames onto the bus**. On a bus with real devices they can change settings. There is deliberately no `lin scan`
+(query all IDs). **`lin tx` does not fetch a response** (a publish frame has no slave response in LIN); for "send, then read" use `lin txrx`, e.g. for the
+Dometic control frame: `lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40`.
+
+`lin brk/cs/echo/baud` change the running master and take over the state as an *unsaved* change in `cfg`; once a good value is found only `cfg save` is
+needed.
+
+## 4. Runtime configuration (`cfg`)
+
+Everything that depends on the vehicle or environment is set here and stored in NVS. The **default values** come from `menuconfig`
+([CONFIG.en.md](CONFIG.en.md)); pins, UART numbers, MQTT topic layout, discovery names and the OTA source stay fixed in the code.
+
+```
+cfg                      all values (* = not saved, (default) = default value)
+cfg get <key>            value, help text, range, whether a reboot is needed
+cfg set <key> <value>    sets in RAM ONLY; spaces in the value are allowed, empty = ""
+cfg save                 writes the changed values to storage
+cfg reset <key>|all      back to default (RAM; permanent only with cfg save)
+```
+
+After a reboot the **saved** state applies again, so a failed experiment on the bus does not stick. Values equal to the default are not stored but deleted,
+so changed firmware defaults take effect after an update. Secret values (passwords) are deliberately shown in clear text since the console is only reachable
+via USB; `ota.token` is never shown.
+
+### Keys
+
+| Key | Takes effect | Default | Meaning |
+|---|---|---|---|
+| `wifi.enable` | immediately | `off` | Wi-Fi (and with it MQTT/OTA) on/off; switching on requires an SSID. Also via RS485 `#:CW>#`/`#:CW<#` (stored immediately there) |
+| `wifi.ssid`, `wifi.pass` | next time it is switched on | empty | primary network (empty password = open, otherwise 8..63 characters) |
+| `wifi.ssid2`, `wifi.pass2` | next time it is switched on | empty | fallback network |
+| `mqtt.uri`, `mqtt.user`, `mqtt.pass` | next time it is switched on | empty | broker (`mqtt://`, `mqtts://`, `ws://`, `wss://`), empty = MQTT off |
+| `ota.token` | next OTA start | empty | GitHub token (PAT) for OTA from a private repository. Empty = default from menuconfig. Never shown; `cfg save` stores it in NVS (survives OTA). Details: [OTA.en.md](OTA.en.md) |
+| `tz` | reboot | Kconfig (CET/CEST) | POSIX time zone, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` |
+| `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Not in observer operation and not in master. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
+| `slave.checksum` | reboot | `enhanced` | Slave: checksum `classic` or `enhanced` |
+| `slave.observer` | reboot | off | Slave: listen only (sniffer), send nothing |
+| `slave.baud` | reboot | 9600 | Slave baud rate (1200..20000), **only with `slave.observer` on**, otherwise the Truma default 9600 applies |
+| `slave.stop` | reboot | 2 | Slave stop bits (1..2), **only with `slave.observer` on**, otherwise the Truma default 2 applies |
+| `master.baud` | immediately | 19200 | master baud rate (1200..20000) |
+| `master.stop` | immediately | 1 | master stop bits |
+| `master.checksum` | immediately | `enhanced` | default checksum (`classic`, `enhanced`, `enhanced-np`) |
+| `master.brk_bits` | immediately | 13.5 | break length in bit times (10..30) |
+| `master.delim` | immediately | 0 | additional high time after the break in µs |
+| `master.echo` | immediately | on | check the echo of the own transmit data |
+| `master.resp` | immediately | 1.4 | factor for response/frame timeout |
+| `master.gap_ms` | immediately | 0 | minimum gap between frames (0 = automatic) |
+
+`master.*` can also be set in the slave role but only takes effect once the master runs; likewise `slave.*` in the master. The role itself is stored in the
+NVS namespace `lba_role` (`role set …`). The RS485 baud rate is fixed.
+
+**Renaming:** The keys `truma.checksum` and `truma.observer` are now called `slave.checksum` and `slave.observer` (consistent with `master.*`). Values
+stored under the old names are not carried over and have to be set again.
+
+### Setting up observer / sniffer
+
+1. `cfg set slave.observer on`, if needed `cfg set slave.baud 19200` and `cfg set slave.stop 1`
+2. `cfg save`, `reboot`
+3. The frames appear in the log if the firmware was compiled with `LBA_LIN_CORE_LOG_LEVEL` = 6 (VERBOSE) (see [CONFIG.en.md](CONFIG.en.md)). At startup the
+   firmware warns if this is not the case.
+
+Observer off: always the Truma default (9600 8N2). Observer on and nothing stored: also the Truma default.
+
+### Switching Wi-Fi, MQTT, OTA on and off
+
+* **Wi-Fi is off by default.** The switch is `wifi.enable`. It takes effect **immediately without a reboot** and switches Wi-Fi, MQTT and OTA together. A
+  configured SSID alone switches nothing on.
+* **Switching on requires `wifi.ssid`.** `cfg set wifi.enable on` without an SSID is rejected; credentials must therefore be set through the USB console
+  first (they cannot be set via RS485).
+* MQTT runs when Wi-Fi runs **and** `mqtt.uri` is set. When switching off, the adapter first reports `offline` on `<base>/status`.
+* **Switching off during a running OTA is not possible** (console: rejected, RS485: error `0x05`). Cancel the update first.
+* `wifi.*` and `mqtt.*` are read from the **current RAM state** on every switch-on, even unsaved. Changes during operation apply from the next off/on, not only
+  after a reboot.
+* **Permanent or test only:** `cfg set wifi.enable on` only applies in RAM, `cfg save` makes it permanent. RS485 `#:CW>#`/`#:CW<#` set **and save**
+  immediately, but only `wifi.enable`; other unsaved changes stay unsaved.
+* At startup Wi-Fi runs if the **saved** value is `on` and an SSID is set (otherwise a log warning, Wi-Fi stays off).
+* `wifi.ssid2`/`wifi.pass2` = fallback network (alternating after 5 failed attempts). A configured `ssid2` alone activates nothing.
+* **First start:** `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri mqtt://host:1883`, `cfg set wifi.enable on` (test), and when everything works
+  `cfg save`. No reboot needed.
+
+### Clock without Wi-Fi
+
+Without Wi-Fi/NTP the clock can be set via RS485 (`#:Ct>HHMMSS#`, see [RS485.en.md](RS485.en.md)) or MQTT (`clock/set_time/set`). With `clock.from_cp on` the
+ESP clock takes over the CP Plus time (preferred way without Wi-Fi).
+
+### Behaviour on updates and rollback
+
+* The NVS partition lies outside the OTA slots; an update does not change it. The configuration is only lost on `factory-reset` or a complete flash erase.
+* **Additive schema:** new keys get default values; unknown keys from another firmware are ignored. Key names are at most 15 characters long (NVS limit,
+  checked by the test). The rename `truma.*` → `slave.*` is the only exception; an older firmware after a rollback does not read the new names.
+* On loading every value is checked; an invalid one falls back to its default individually and is reported in the log. Startup never aborts because of the
+  configuration. If the configuration was written by a newer firmware a warning appears in the log.
+* Not built yet: a boot counter that ignores the stored configuration after repeated failed starts.

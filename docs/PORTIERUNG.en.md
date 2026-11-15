@@ -1,0 +1,114 @@
+# Porting Notes
+
+[🇩🇪 Deutsch](PORTIERUNG.md) | [🇬🇧 English](PORTIERUNG.en.md)
+
+## 1. What was changed?
+
+| Area | Original | Here |
+|---|---|---|
+| Flash layout | – | 4 MB, two OTA slots of 2 MB, rollback (`partitions.csv`, see [OTA.en.md](OTA.en.md)) |
+| Target hardware | ESP32-S3 (examples also for `esp32dev`) | ESP32-WROOM-32 (`CONFIG_IDF_TARGET="esp32"`) |
+| Framework | ESPHome (ESP-IDF underneath) | plain ESP-IDF ≥ 5.2, CMake project |
+| Interface | ESPHome entities (sensor, climate, number, select, …), API, YAML | MQTT: one topic per value, commands on `…/set`, HA discovery |
+| Wi-Fi/time | ESPHome `wifi`, `time` | `esp_wifi` with reconnect (+ optional second network), SNTP, POSIX time zone |
+| LIN core, Truma app layer | – | **unchanged** |
+
+## 2. Unchanged (verified)
+
+All 28 files in `components/truma_inetbox/` are **byte-identical** to the original (`cmp` comparison), including `LinBusListener*`, `LinBusProtocol*`,
+`TrumaiNetBoxApp*`, `TrumaStructs.h`, `TrumaEnums.h`, `helpers.*`. LIN state machine, timeouts, checksums, response logic, UART configuration (9600 8N2), task
+priorities/cores and stack sizes are therefore identical.
+
+The ESPHome interfaces the core needs are provided by `components/esphome_compat/` with the same behaviour: `micros()`/`millis()` (32 bit, wrapping),
+`ESP_LOGVV/ESP_LOGV` (compiled away entirely below the log level as in ESPHome — the core relies on this), `CallbackManager`, `format_hex_pretty`, interval
+scheduler (`set_interval`, `update()` every 500 ms), `RealTimeClock::now()`.
+
+## 3. The only changes to taken-over code
+
+Only the UART component (`components/esphome_compat`, copied from `components/uart` of the original):
+
+| File | Change | Reason |
+|---|---|---|
+| `uart_component_esp_idf.h` | `set_uart_num(uart_port_t)` added | the UART number is chosen explicitly |
+| `uart_component_esp_idf.cpp` | logger reconciliation and auto numbering (`next_uart_num`, starting at UART0) removed, the number comes from `set_uart_num` | UART0 is the console here; no ESPHome logger exists |
+
+Driver installation, pins, parameters and event queue are untouched.
+
+## 4. LIN core: errors found
+
+**I found no error that would justify a change**, so the time-critical communication was not touched. While reading, two points stood out that I deliberately
+did **not** change:
+
+1. `uartEventTask_` only handles `UART_DATA` and `UART_BREAK`. Events such as FIFO overflow or a full driver buffer are not handled (no flush). At 9600 baud, a
+   256-byte buffer and priority 24 this is unlikely but not impossible if core 0 is blocked for a long time.
+2. In `read_lin_frame_()` `uint8_t buf;` is uninitialized and, if `read_byte` fails, only read in log messages. No effect on the logic.
+
+## 5. Observations on the switch S3 → classic ESP32
+
+* The original already contained ESP32 (`esp32dev`) examples with the same pins (TX 17, RX 16) and the same UART configuration; the UART driver path is not
+  chip specific.
+* **Cannot be verified without hardware:** the break behaviour of the classic ESP32's UART block (the core expects the break as a 0x00 byte in the FIFO plus a
+  `UART_BREAK` event, see comment in the core). This applies equally to the former ESPHome version on `esp32dev`; it is just not re-verified here.
+* `CONFIG_FREERTOS_HZ=1000` is set in `sdkconfig.defaults`. The core waits with `pdMS_TO_TICKS(1)`; at the IDF default of 100 Hz that would be 0 ticks. ESPHome
+  also switches to 1000 Hz.
+* Not set (deliberately, to not change the timing): `CONFIG_UART_ISR_IN_IRAM`. If LIN errors occur during flash access (e.g. NVS writes — these do not occur at
+  runtime here), it would be an option.
+
+## 6. Behaviour compared to the ESPHome version
+
+| Topic | Difference |
+|---|---|
+| Timer parameters | ESPHome: template entities with `restore_value` (flash). Here: staged in RAM, loaded from the CP Plus on the first status; while the timer is active the display follows the CP Plus. Energy mix in the timer is selectable (example: fixed diesel). |
+| Entities | Instead of YAML configuration the bridge creates entities **automatically** via HA discovery; heater/timer/clock only after the device list, air conditioner only if reported. |
+| Select values | Lower case and without spaces: `eco`, `boost`, … instead of `Eco`/`Boost`; `mix_1`, `electric_2`, … instead of `Mix 1`, `Electric 2`. |
+| Energy mix select | `gas`/`diesel` depending on heater type (`combi6d` = diesel), `mix_1`, `mix_2`, `electric_1`, `electric_2`. |
+| `unknown` | Unavailable numbers are `unknown` (ESPHome: NaN). |
+| Command acknowledgement | New: `command_result`. |
+| Retained commands | Are ignored (see interface documentation). |
+
+### Mapping ESPHome entity → topic
+
+| ESPHome | Topic |
+|---|---|
+| Sensor `CURRENT_ROOM_TEMPERATURE` / `CURRENT_WATER_TEMPERATURE` | `heater/room/current_temperature` / `heater/water/current_temperature` |
+| Sensor/Number `TARGET_ROOM_TEMPERATURE` / `TARGET_WATER_TEMPERATURE` | `heater/room/target_temperature` / `heater/water/target_temperature` (+`/set`) |
+| Number `ELECTRIC_POWER_LEVEL` | `heater/electric_power_level` (+`/set`) |
+| Select `HEATER_FAN_MODE` / `HEATER_ENERGY_MIX` | `heater/fan_mode` / `heater/energy_mix` (+`/set`) |
+| Climate Room / Water | `heater/room/{mode,fan_mode,target_temperature}`, `heater/water/{mode,target_temperature}` (+`/set`) |
+| Binary sensor `HEATER_ROOM`, `HEATER_WATER`, `HEATER_GAS`, `HEATER_DIESEL`, `HEATER_MIX_1/2`, `HEATER_ELECTRICITY`, `HEATER_HAS_ERROR` | `heater/room_active`, `water_active`, `energy_gas`, `energy_diesel`, `energy_mix_1/2`, `energy_electric`, `has_error` |
+| Binary sensor `TIMER_ACTIVE`, `TIMER_ROOM`, `TIMER_WATER` | `timer/active`, `timer/room_active`, `timer/water_active` |
+| Binary sensor `CP_PLUS_CONNECTED` (same 90 s logic) | `lin/cp_plus_connected` |
+| Sensor `HEATING_MODE`, `ENERGY_MIX`, `OPERATING_STATUS`, `HEATER_ERROR_CODE` | `heater/heating_mode_raw`, `energy_mix_raw`, `operating_status(_text)`, `error_code` |
+| Aircon Number/Select/Climate | `aircon/…` |
+| Aircon auto Number/Climate/Binary sensor | `aircon_auto/…` |
+| Action `timer.activate` + template entities + script | `timer/…/set`, `timer/active/set` |
+| Action `clock.write_time` / button | `clock/sync/set` (new: `clock/set_time/set`, `clock/from_cp/set`) |
+| Text sensor version | `info/version` |
+
+## 7. Not ported
+
+* `components/truma_cooler` (separate component for the refrigerator/cooler).
+* `time` platform `TrumaTime` (sets the ESP clock from the CP Plus clock): not ported as a platform, but the function exists as the setting `clock.from_cp` (the CP
+  Plus sets the ESP clock, SNTP is then not used). The default is the opposite direction: SNTP sets the ESP clock, the bridge sets the CP Plus clock. The clock can
+  additionally be set without Wi-Fi via MQTT/RS485.
+* ESPHome automations/triggers (`on_heater_message`) and everything that only appears in the example YAMLs (scripts, `api`, `ota`, `logger`, web server, status
+  LED, …).
+* **OTA trigger:** the OTA updater exists (see [OTA.en.md](OTA.en.md)) but still without a trigger (MQTT command and/or RS485 command).
+* TLS client certificates (server verification via the CA bundle only).
+
+## 8. Test status
+
+| Check | Result |
+|---|---|
+| LIN core + shims compile (log level 3, 5, 6, 7) | ok (one `unused-but-set` warning, identical in the original) |
+| Bridge host test (real `TrumaiNetBoxApp`) | ok (`host_test/run_tests.sh`) |
+| LIN byte stream test (break/sync/PID, heartbeat, response + CRC, faulty frame, wrong parity) | 9 checks ok |
+| OTA logic (`ota_update.cpp`, pull only) against fakes of the IDF API | 71 checks ok (mutation tests passed) |
+| Syntax check `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` against **own** API stubs | ok — checks typos/types, **not** the actual ESP-IDF API |
+| Build with a real ESP-IDF | **not performed** (not available) |
+| Test on ESP32 / CP Plus / heater, real OTA, real rollback | **not performed** |
+| Test against a real Home Assistant instance | **not performed** (discovery JSON is checked structurally: well-formedness, unique `unique_id`, largest message 990 bytes) |
+
+Most likely to be adapted in a real build: signatures of the `esp-mqtt`/`esp_netif_sntp` calls in `mqtt_esp.cpp` and `wifi.cpp` as well as the
+`esp_https_ota`/`esp_ota_*` calls in `ota_update.cpp`, if an IDF version differs. (Your local build with the state before OTA ran through; it thereby confirms the
+remaining files against a real IDF.)

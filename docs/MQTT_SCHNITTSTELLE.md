@@ -1,9 +1,11 @@
 # MQTT-Schnittstelle
 
+[🇩🇪 Deutsch](MQTT_SCHNITTSTELLE.md) | [🇬🇧 English](MQTT_SCHNITTSTELLE.en.md)
+
 Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters im Slave-Betrieb (Truma-iNet-Box-Emulation).
 
 **Topic-Aufbau.** Der Adapter hat ein **Basis-Topic** (Standard `lin_bus_adapter`, fest im Code, `menuconfig` → *LIN-Bus-Adapter (lba)* → *MQTT*;
-Broker und Zugangsdaten per `cfg`, siehe `CONFIG.md`). Darunter liegen zwei Bereiche:
+Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Darunter liegen zwei Bereiche:
 
 | Bereich | Topic | Inhalt |
 |---|---|---|
@@ -32,7 +34,7 @@ Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angege
 
 ### Nach dem Verbinden (Reihenfolge)
 
-1. Die Bridge abonniert alle `…/set`-Topics (24 Stück) und `<discovery-prefix>/status`.
+1. Die Bridge abonniert alle `…/set`-Topics (26 Stück) und `<discovery-prefix>/status`.
 2. `<basis>/status` = `online` (retained, QoS 1).
 3. Alle bereits ermittelten Home-Assistant-Discovery-Nachrichten.
 4. Alle zwischengespeicherten Zustände (kompletter Abgleich nach jedem Reconnect).
@@ -51,7 +53,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
 
-**Adapter-Topics** (`<basis>/…`, **nicht** unter `truma/`; im Slave- und im Master-Betrieb vorhanden, siehe LIN_MASTER.md):
+**Adapter-Topics** (`<basis>/…`, **nicht** unter `truma/`; im Slave- und im Master-Betrieb vorhanden, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)):
 
 | Topic | Werte | Beschreibung |
 |---|---|---|
@@ -70,6 +72,7 @@ Fehlertexte in `command_result`:
 | `invalid <was> '<wert>'` | Payload nicht erlaubt (Klammer nennt die erlaubten Werte). |
 | `not accepted (no CP Plus data / device not ready)` | Der Kern hat den Befehl abgelehnt, meist weil noch keine Statusdaten vom CP Plus vorliegen oder das Gerät nicht gemeldet ist. |
 | `timer status not received yet` | Timer-Parameter können erst gesetzt werden, wenn der CP Plus einmal einen Timer-Status geliefert hat. |
+| `clock function only available as LIN slave …` | Uhr-Befehle funktionieren nicht im Master- oder Observer-Betrieb. |
 
 ## 3. Heizung (`heater/…`)
 
@@ -150,11 +153,21 @@ Stufe, `gas`/`diesel` setzt sie auf 0.
 | Topic | Richtung | Werte | Beschreibung |
 |---|---|---|---|
 | `clock/time` | lesen | `HH:MM:SS` | Uhrzeit, die der CP Plus anzeigt. |
-| `clock/sync/set` | schreiben | beliebig (Konvention: `PRESS`) | Stellt die CP-Plus-Uhr **sofort** mit der lokalen Zeit der Bridge. |
+| `clock/sync/set` | schreiben | beliebig (Konvention: `PRESS`) | Schreibt die **ESP-Uhr** sofort in die CP-Plus-Uhr (lokale Zeit). |
+| `clock/set_time/set` | schreiben | `HH:MM:SS` (auch `HH:MM` oder `HHMMSS`) | Stellt die ESP-Uhr auf diese Uhrzeit und schreibt sie in den CP Plus. **Funktioniert auch ohne WLAN/NTP.** Das Datum behält die ESP-Uhr (ohne gültige Uhr dient das Build-Datum als Platzhalter). |
+| `clock/set_time` | lesen | `HH:MM:SS` | Zuletzt erfolgreich gesetzte Uhrzeit (Zustand des HA-Textfelds). |
+| `clock/from_cp` | lesen | `ON`/`OFF` | Richtung: `ON` = der CP Plus stellt die ESP-Uhr, `OFF` = die ESP-Uhr (SNTP oder gesetzt) stellt den CP Plus (Standard). |
+| `clock/from_cp/set` | schreiben | `ON`/`OFF` | Richtung umschalten, **dauerhaft gespeichert** (`clock.from_cp`). Bei `ON` wird SNTP nicht benutzt. |
 
-Die Bridge synchronisiert die CP-Plus-Uhr zusätzlich **automatisch** (der LIN-Kern macht das ca. 30 s nach der
-Initialisierung, sobald die Bridge per NTP eine gültige Zeit hat; bei Fehlschlag mit Wiederholungen). Gestellt wird
-die **lokale Zeit** gemäß Zeitzone (`cfg set tz …`, Standard aus `menuconfig`).
+Die Uhr-Funktionen gibt es nur im Slave-Betrieb ohne Observer (sonst `command_result` = `ERROR …: clock function only available as LIN slave …`).
+In Home Assistant erscheinen *Set Clock* (Textfeld, Muster `HH:MM[:SS]`) und der Schalter *Clock From CP Plus*. Das Textfeld ist bewusst ein `text`-
+Entity wie beim Timer; HA kennt inzwischen auch ein MQTT-`time`-Entity, das aber nur in neueren Versionen vorhanden ist. Der Payload `HH:MM:SS`
+entspricht dem ISO-Format, das auch ein `time`-Entity senden würde.
+
+Ist die Richtung **ESP → CP Plus** (Standard), synchronisiert die Bridge die CP-Plus-Uhr zusätzlich **automatisch** (der LIN-Kern macht das ca. 30 s nach
+der Initialisierung, sobald die Bridge per NTP eine gültige Zeit hat; bei Fehlschlag mit Wiederholungen). Gestellt wird die **lokale Zeit** gemäß Zeitzone
+(`cfg set tz …`, Standard aus `menuconfig`). Bei **CP Plus → ESP** übernimmt die ESP-Uhr beim ersten Statusframe und danach bei einer Abweichung ab 2 s die
+Zeit des CP Plus. Per RS485 gehen dieselben Funktionen mit `#:Ct…#` ([RS485.md](RS485.md)).
 
 ## 5. Timer (`timer/…`)
 
@@ -283,8 +296,8 @@ gestartet werden.
 | `binary_sensor` | CP Plus verbunden, LIN-Bus-Fehler, Raum-/Wasserheizung aktiv, Heizungsfehler, Energiemix (Gas **oder** Diesel je nach Typ, Mix 1/2, Elektro), Timer Raum/Wasser, Klimaanlage vorhanden; deaktiviert: Heizanforderung, 230 V, Aircon Auto aktiv |
 | `number` | Raum-Soll (0–30), Wasser-Soll (0–80, Schritt 20), Elektro-Leistung (0–1800, Schritt 900), Timer-Raumtemperatur (0–30), Aircon-Soll (15–31), Aircon-Licht (0–5); deaktiviert: Aircon-Auto-Soll |
 | `select` | Gebläse (Heizungstyp-abhängig), Energiemix, Timer-Gebläse, Timer-Wasser, Timer-Energiemix, Aircon-Modus, Aircon-Gebläse |
-| `switch` | Timer (`timer/active`) |
-| `text` | Timer Start, Timer Stop (Muster `HH:MM`) |
+| `switch` | Timer (`timer/active`), Clock From CP Plus (`clock/from_cp`) |
+| `text` | Timer Start, Timer Stop (Muster `HH:MM`), Set Clock (Muster `HH:MM[:SS]`) |
 | `button` | CP-Plus-Uhr stellen |
 
 Hinweis zur Anzeige: Die Klima-Entities zeigen als Soll „unbekannt“, solange die jeweilige Heizung/Klimaanlage
@@ -309,8 +322,12 @@ mosquitto_pub -t lin_bus_adapter/truma/heater/water/target_temperature/set -m 80
 # Gas + 900 W Zusatz
 mosquitto_pub -t lin_bus_adapter/truma/heater/energy_mix/set -m mix_1
 
-# CP-Plus-Uhr stellen
+# CP-Plus-Uhr stellen (ESP-Uhr übertragen) bzw. auf eine Uhrzeit setzen, auch ohne WLAN/NTP
 mosquitto_pub -t lin_bus_adapter/truma/clock/sync/set -m PRESS
+mosquitto_pub -t lin_bus_adapter/truma/clock/set_time/set -m 13:45:00
+
+# CP Plus stellt die ESP-Uhr (SNTP aus)
+mosquitto_pub -t lin_bus_adapter/truma/clock/from_cp/set -m ON
 
 # Quittungen beobachten
 mosquitto_sub -v -t lin_bus_adapter/truma/command_result

@@ -1,10 +1,12 @@
 # Portierungsnotizen
 
+[🇩🇪 Deutsch](PORTIERUNG.md) | [🇬🇧 English](PORTIERUNG.en.md)
+
 ## 1. Was wurde geändert?
 
 | Bereich | Original | Hier |
 |---|---|---|
-| Flash-Aufteilung | – | 4 MB, zwei OTA-Slots à 2 MB, Rollback (`partitions.csv`, siehe `OTA.md`) |
+| Flash-Aufteilung | – | 4 MB, zwei OTA-Slots à 2 MB, Rollback (`partitions.csv`, siehe [OTA.md](OTA.md)) |
 | Ziel-Hardware | ESP32-S3 (Beispiele auch für `esp32dev`) | ESP32-WROOM-32 (`CONFIG_IDF_TARGET="esp32"`) |
 | Framework | ESPHome (ESP-IDF darunter) | reines ESP-IDF ≥ 5.2, CMake-Projekt |
 | Schnittstelle | ESPHome-Entities (sensor, climate, number, select, …), API, YAML | MQTT: ein Topic je Wert, Befehle auf `…/set`, HA-Discovery |
@@ -86,17 +88,18 @@ nicht angefasst. Beim Durchlesen fielen zwei Punkte auf, die ich bewusst **nicht
 | Aircon Number/Select/Climate | `aircon/…` |
 | Aircon-Auto Number/Climate/Binary Sensor | `aircon_auto/…` |
 | Action `timer.activate` + Template-Entities + Skript | `timer/…/set`, `timer/active/set` |
-| Action `clock.write_time` / Button | `clock/sync/set` |
+| Action `clock.write_time` / Button | `clock/sync/set` (neu: `clock/set_time/set`, `clock/from_cp/set`) |
 | Text Sensor Version | `info/version` |
 
 ## 7. Nicht portiert
 
 * `components/truma_cooler` (separate Komponente für den Kühlschrank/Cooler).
-* `time`-Plattform `TrumaTime` (stellt die ESP-Uhr nach der CP-Plus-Uhr). Hier ist es umgekehrt: SNTP stellt die
-  ESP-Uhr, die Bridge stellt die CP-Plus-Uhr.
+* `time`-Plattform `TrumaTime` (stellt die ESP-Uhr nach der CP-Plus-Uhr): als Plattform nicht portiert, die Funktion gibt es aber als Einstellung
+  `clock.from_cp` (CP Plus stellt die ESP-Uhr, SNTP wird dann nicht benutzt). Standard ist die Gegenrichtung: SNTP stellt die ESP-Uhr, die Bridge
+  stellt die CP-Plus-Uhr. Die Uhr lässt sich außerdem ohne WLAN per MQTT/RS485 setzen.
 * ESPHome-Automationen/Trigger (`on_heater_message`) und alles, was nur in den Beispiel-YAMLs steht
   (Skripte, `api`, `ota`, `logger`, Webserver, Status-LED, …).
-* **OTA-Auslöser:** Der OTA-Updater ist vorhanden (siehe `OTA.md`), aber noch ohne Auslöser (MQTT-Befehl und/oder
+* **OTA-Auslöser:** Der OTA-Updater ist vorhanden (siehe [OTA.md](OTA.md)), aber noch ohne Auslöser (MQTT-Befehl und/oder
   RS485-Kommando).
 * TLS-Client-Zertifikate (nur Server-Prüfung über das CA-Bündel).
 
@@ -105,7 +108,7 @@ nicht angefasst. Beim Durchlesen fielen zwei Punkte auf, die ich bewusst **nicht
 | Prüfung | Ergebnis |
 |---|---|
 | LIN-Kern + Shims übersetzen (Log-Level 3, 5, 6, 7) | ok (eine Warnung `unused-but-set`, im Original identisch) |
-| Bridge-Host-Test (echte `TrumaiNetBoxApp`) | 178 Prüfungen ok |
+| Bridge-Host-Test (echte `TrumaiNetBoxApp`) | ok (`host_test/run_tests.sh`) |
 | LIN-Bytestrom-Test (Break/Sync/PID, Heartbeat, Antwort + CRC, defekter Frame, falsche Parität) | 9 Prüfungen ok |
 | OTA-Logik (`ota_update.cpp`, nur Pull) gegen Fakes der IDF-API | 71 Prüfungen ok (Mutationstests bestanden) |
 | Syntaxcheck `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` gegen **eigene** API-Stubs | ok — prüft Tippfehler/Typen, **nicht** die tatsächliche ESP-IDF-API |

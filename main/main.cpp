@@ -7,7 +7,7 @@
 // (High = Master, hochohmig = Slave). Ein Wechsel erfordert einen Neustart. Rollenunabhängig laufen WLAN, MQTT, OTA,
 // die USB-Konsole (UART0) und die RS485-Schnittstelle (UART1).
 //
-// Aufbau (siehe README.md, LIN_MASTER.md):
+// Aufbau (siehe README.md, docs/LIN_BUS_ADAPTER.md):
 //   LIN-Kern + Truma-Anwendungsschicht  components/truma_inetbox  (unverändert aus dem ESPHome-Projekt)
 //   ESPHome-Shims                       components/esphome_compat
 //   LIN-Master                          components/lin_master

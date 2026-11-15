@@ -1,0 +1,59 @@
+# Einstellungen über `menuconfig`
+
+[🇩🇪 Deutsch](CONFIG.md) | [🇬🇧 English](CONFIG.en.md)
+
+Diese Seite beschreibt alles, was sich **nur** beim Bauen einstellen lässt (`idf.py menuconfig` → *LIN-Bus-Adapter (lba)*). Alles, was zur Laufzeit per
+USB-Konsole (`cfg set …`) geändert werden kann, steht in [USB_DEBUGGER.md](USB_DEBUGGER.md). Für diese Einstellungen legt `menuconfig` nur den
+**Standardwert** fest.
+
+```bash
+. $IDF_PATH/export.sh
+rm -f sdkconfig            # nach Änderungen an sdkconfig.defaults/partitions.csv nötig (siehe OTA.md)
+idf.py set-target esp32
+idf.py menuconfig
+idf.py build flash monitor
+```
+
+Werte lassen sich auch vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.defaults.local` ablegen. Zugangsdaten (WLAN, MQTT) stehen **nicht** in `menuconfig`.
+
+## Nur beim Bauen einstellbar
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `LBA_LIN_UART_NUM`, `_TX_PIN`, `_RX_PIN` | UART2, 17, 16 | LIN-UART und Pins ([LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)) |
+| `LBA_LIN_CS_PIN`, `_INVERTED` | 4, nein | CS-/SLP-Pin des LIN-Treibers (`-1` = nicht verbunden). Gilt in **beiden Rollen** |
+| `LBA_LIN_CS_WAKE_MS` | 10 | Wartezeit nach Aktivieren des CS-Pins im Master, bevor die Bus-Prüfung startet |
+| `LBA_LIN_FAULT_PIN`, `_INVERTED` | -1, nein | Fault-Pin des LIN-Treibers (nur Slave) |
+| `LBA_ROLE_PIN` | 27 | GPIO zur Rollenumschaltung |
+| `LBA_DEFAULT_ROLE_MASTER` | nein | Standardrolle, wenn im NVS keine Rolle gespeichert ist |
+| `LBA_MASTER_PROBE_MS` | 2000 | Bus-Prüfung vor dem Master-Start |
+| `LBA_MASTER_FORCE` | nein | Master auch bei Verkehr auf dem Bus erzwingen (gefährlich) |
+| `LBA_ENABLE_CONSOLE`, `LBA_CONSOLE_ECHO` | ja, ja | USB-Konsole einbauen / Echo |
+| `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` | ja, UART1, 25, 26, 9600, 1000 | RS485 ([RS485.md](RS485.md)) |
+| `LBA_LIN_CORE_LOG_LEVEL` | 5 (DEBUG) | Log-Level des LIN-Kerns (3 INFO … 7 VERY_VERBOSE). **Zur Übersetzungszeit**: Der Observer/Sniffer gibt LIN-Frames nur ab **6 (VERBOSE)** aus. 6/7 sind sehr gesprächig, nur zum Messen |
+| `LBA_WIFI_TX_POWER_DBM`, `LBA_HOSTNAME` | 17, `lin-bus-adapter` | WLAN-Sendeleistung, Hostname |
+| `LBA_MQTT_CLIENT_ID` | `lin-bus-adapter` | Bei mehreren Adaptern im selben Netz **eindeutig** wählen |
+| `LBA_MQTT_BASE_TOPIC` | `lin_bus_adapter` | Wurzel aller Topics; Truma-Werte unter `<Basis>/truma/…`, Adapter-Werte unter `<Basis>/status` und `<Basis>/info/…` |
+| `LBA_HA_DISCOVERY`, `_PREFIX` | an, `homeassistant` | Home-Assistant-Discovery |
+| `LBA_NODE_ID`, `LBA_DEVICE_NAME` | `lin_bus_adapter`, `LIN-Bus-Adapter` | Gerätekennung und `unique_id`-Präfix in HA (die Truma erscheint als Gerät `<Node-ID>_truma`), Anzeigename. Bei mehreren Adaptern eindeutig wählen |
+| `LBA_NTP_SERVER` | `pool.ntp.org` | SNTP-Server |
+| `LBA_TIMEZONE` | `CET-1CEST,M3.5.0,M10.5.0/3` | Standardwert für `tz` (Laufzeit: `cfg set tz …`). Die CP-Plus-Uhr wird mit **lokaler** Zeit gestellt |
+| `LBA_TRUMA_LIN_CHECKSUM_V1/_V2` | V2 (enhanced) | Standardwert für `slave.checksum` |
+| `LBA_TRUMA_LIN_OBSERVER_MODE` | nein | Standardwert für `slave.observer` |
+| `LBA_OTA_URL`, `LBA_GITHUB_OTA_TOKEN`, `LBA_GITHUB_REPO`, `LBA_GITHUB_ASSET_NAME` | leer, leer, `rajiva35/lin-bus-adapter`, `lin_bus_adapter.bin` | OTA-Quelle, **fest in der Firmware**. Token nie einchecken, nie in ein veröffentlichtes Image bauen (Details und Sicherheitshinweise: [OTA.md](OTA.md)). Zur Laufzeit hat `cfg set ota.token` Vorrang |
+| `LBA_OTA_VALIDATE_AFTER_S`, `LBA_OTA_REQUIRE_PROJECT_NAME`, `LBA_OTA_HTTP_TIMEOUT_MS` | 30, ja, 10000 | OTA-Bestätigung, Projektnamen-Prüfung, HTTP-Timeout |
+
+### LIN-Master (`components/lin_master`, eigene Kconfig)
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `LIN_MASTER_BAUD`, `LIN_MASTER_STOP_BITS` | 19200, 1 | Standardwerte für `master.baud`/`master.stop` |
+| `LIN_MASTER_BREAK_BITS_X10` | 135 | Break-Länge in Zehntel-Bitzeiten (`master.brk_bits`) |
+| `LIN_MASTER_DELIMITER_EXTRA_US` | 0 | Zusätzliche High-Zeit nach dem Break (`master.delim`) |
+| `LIN_MASTER_RESPONSE_FACTOR_X10` | 14 | Faktor Antwort-/Frame-Timeout (`master.resp`) |
+| `LIN_MASTER_FRAME_GAP_MS` | 0 | Mindestabstand zwischen Frames, 0 = automatisch (`master.gap_ms`) |
+| `LIN_MASTER_TX_ECHO` | an | Echo-Prüfung (`master.echo`) |
+| `LIN_MASTER_DEFAULT_CHECKSUM` | enhanced | Standard-Prüfsumme (`master.checksum`) |
+| `LIN_MASTER_BREAK_TESTER` | an | Break-Testwerkzeug (`lin hdr`) einbauen |
+
+Die LIN-Pins und die UART-Nummer des Masters sind dieselben wie beim Slave (`LBA_LIN_*`).

@@ -1,64 +1,29 @@
-# This file was generated using idf.py save-defconfig or menuconfig [D] key. It can be edited manually.
-# Espressif IoT Development Framework (ESP-IDF) 5.5.6 Project Minimal Configuration
-#
+# Ziel: klassischer ESP32 (ESP32-WROOM-32), ESP-IDF >= 5.2
+CONFIG_IDF_TARGET="esp32"
 
-#
-# Bootloader config
-#
-
-#
-# Application Rollback
-#
-CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
-# end of Application Rollback
-# end of Bootloader config
-
-#
-# Serial flasher config
-#
+# 4 MB Flash, OTA mit zwei App-Slots (siehe partitions.csv und docs/OTA.md)
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-# end of Serial flasher config
-
-#
-# Partition Table
-#
 CONFIG_PARTITION_TABLE_CUSTOM=y
-# end of Partition Table
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
 
-#
-# LIN-Bus-Adapter (lba)
-#
-# end of LIN-Bus-Adapter (lba)
+# Rollback: Ein per OTA geschriebenes Image gilt erst als gültig, wenn die App es bestätigt
+# (main/ota_update.cpp). Sonst startet der Bootloader beim nächsten Reset wieder den alten Slot.
+# Diese Option steckt im Bootloader und wirkt erst nach einem vollständigen USB-Flash.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
-#
-# Component config
-#
-
-#
-# ESP System Settings
-#
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
-# end of ESP System Settings
-
-#
-# FreeRTOS
-#
-
-#
-# Kernel
-#
+# WICHTIG für den LIN-Kern: 1 ms Tick. Der Kern wartet mit pdMS_TO_TICKS(1) auf seine Queues;
+# bei 100 Hz wäre das 0 Ticks. (ESPHome stellt das ebenfalls auf 1000 Hz.)
 CONFIG_FREERTOS_HZ=1000
-# end of Kernel
-# end of FreeRTOS
 
-#
-# Log
-#
-
-#
-# Log Level
-#
+# Logging: Laufzeit-Level INFO, kompiliert wird bis VERBOSE, damit der LIN-Kern bei Bedarf
+# per Kconfig (LBA_LIN_CORE_LOG_LEVEL) auf DEBUG/VERBOSE gestellt werden kann.
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=n
 CONFIG_LOG_MAXIMUM_LEVEL_VERBOSE=y
-# end of Log Level
-# end of Log
-# end of Component config
+
+# app_main erledigt den kompletten Setup (WLAN, UART, Tasks)
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
+
+# TLS-Zertifikatsbündel für mqtts:// (Standard in IDF, hier explizit)
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y

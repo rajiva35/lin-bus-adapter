@@ -20,7 +20,7 @@
 
 namespace lin_bus_adapter {
 
-// Topic-Aufbau (siehe MQTT_SCHNITTSTELLE.md):
+// Topic-Aufbau (siehe docs/MQTT_SCHNITTSTELLE.md):
 //   <base_topic>/status, <base_topic>/info/...        Adapter (rollenunabhängig, Verfügbarkeit/LWT)
 //   <base_topic>/<truma_topic>/...                    Werte und Befehle der Truma-Anwendung
 // Home Assistant: ein Gerät für den Adapter (node_id) und ein Gerät für die Truma (node_id + "_truma", via_device = Adapter).
@@ -103,7 +103,7 @@ class TrumaBridge : public MqttListener {
   std::string mix_label_(int idx) const;
   bool is_diesel_() const;
 
-  // --- Timer (gestagte Werte, siehe MQTT_SCHNITTSTELLE.md) ---
+  // --- Timer (gestagte Werte, siehe docs/MQTT_SCHNITTSTELLE.md) ---
   struct TimerStage {
     bool loaded = false;
     uint16_t start = 0, stop = 0;  // Minuten seit 00:00

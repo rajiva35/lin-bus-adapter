@@ -1,5 +1,7 @@
 # OTA-Update
 
+[🇩🇪 Deutsch](OTA.md) | [🇬🇧 English](OTA.en.md)
+
 Die Firmware kann sich selbst über WLAN aktualisieren, ausschließlich per **Pull**: Die Firmware lädt das Image von
 einer URL. Einen Push (Upload auf den ESP) gibt es nicht. **Was das Update auslöst, ist noch nicht festgelegt.**
 Geplant sind MQTT und das RS485-Interface; beide rufen dieselbe Funktion `ota_start_url()` auf. **Ohne einen solchen
@@ -171,11 +173,10 @@ zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern
 ## 8. Noch offen
 
 * **Quellen:** direkter https-Link oder GitHub-API mit Token (siehe Abschnitt „Quelle“). Test: `tools/rs485_test.py <port> ota`.
-* **Erledigt (RS485):** `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in `LIN_MASTER.md`,
-  Abschnitt 5). Die Quelle steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`),
+* **Erledigt (RS485):** `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in [RS485.md](RS485.md)). Die Quelle steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`),
   es gibt keinen Weg, sie zur Laufzeit zu ändern. Noch offen: Auslöser per MQTT und Statusmeldungen (`ota/…`-Topics o. ä.).
 * **Erledigt:** WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist
-  persistent (siehe `CONFIG.md`). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
+  persistent (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
 * Versionsanzeige über MQTT (aktuell nur im Log).
 * Versions-/Downgrade-Schutz, Signierung der Images.
 
@@ -224,4 +225,4 @@ Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) füh
 * **Größe:** das Image muss in einen Slot passen (0x1F0000 = 2.031.616 Byte).
 * **Geprüft wird nur der Projektname** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), nicht die Version: dasselbe Image lässt sich also erneut einspielen.
 * **Rollback ohne Codeänderung:** Direkt nach dem OTA-Neustart (vor `Neues Image bestätigt`, 30 s) `reboot` eingeben, der Bootloader startet wieder den alten Slot.
-* Der RS485-Befehlsablauf steht in `LIN_MASTER.md`, die Schritt-für-Schritt-Prüfung in der Hardwaretest-Checkliste. `tools/rs485_test.py <port> ota [cancel=<Prozent>]` zeigt den OTA-Status zyklisch und bricht auf Wunsch bei einem Prozentwert ab.
+* Der RS485-Befehlsablauf steht in [RS485.md](RS485.md), die Schritt-für-Schritt-Prüfung in der Hardwaretest-Checkliste. `tools/rs485_test.py <port> ota [cancel=<Prozent>]` zeigt den OTA-Status zyklisch und bricht auf Wunsch bei einem Prozentwert ab.

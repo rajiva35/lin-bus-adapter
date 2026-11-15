@@ -1,5 +1,7 @@
 # Dometic RC 10.4 am CI-Bus – Vorwissen für das Reverse Engineering
 
+[🇩🇪 Deutsch](CIBUS_DOMETIC.md) | [🇬🇧 English](CIBUS_DOMETIC.en.md)
+
 **Status: Sekundärquellen, nicht verifiziert.** Dometic veröffentlicht die CI-Bus-Spezifikation nicht. Alles Folgende stammt aus
 einem Community-Projekt (Stand der Recherche: 11.11.2026) und gilt dort für einen **RCL 10.4EP**, nicht für den RC 10.4. Die 10er-Serie
 (RC/RCL/RCS/RCD 10) teilt sich laut Projekt die Schnittstelle; ob das für den RC 10.4 identisch gilt, ist am Gerät zu prüfen.

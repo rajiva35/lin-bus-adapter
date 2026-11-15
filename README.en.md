@@ -1,0 +1,129 @@
+<div align="center">
+
+# LIN-BUS-ADAPTER
+
+![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=release&color=blue)
+![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=stars&color=yellow)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
+![License](https://img.shields.io/badge/License-GPLv3-brightgreen)
+
+[Features](#features) • [Hardware](#hardware) • [First installation](#first-installation-usb-flash) • [Build](#build-from-source) • [Configuration](docs/CONFIG.en.md) • [USB debugger](docs/USB_DEBUGGER.en.md) • [RS485](docs/RS485.en.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.en.md) • [OTA](docs/OTA.en.md) • [Contributing](CONTRIBUTING.en.md)
+
+[🇩🇪 Deutsch](README.md) | 🇬🇧 English
+
+*Contributions welcome — please [open an issue](../../issues) first before creating a PR. See [CONTRIBUTING.en.md](CONTRIBUTING.en.md).*
+
+</div>
+
+---
+
+## Quick start
+
+1. **Hardware** → [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md) (ESP32-WROOM + TJA1021) and wiring
+2. **Flash the firmware** → [First installation (USB flash)](#first-installation-usb-flash)
+3. **Set up Wi-Fi and MQTT** → in the USB console `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md))
+4. **Choose the role** → slave (Truma iNet-Box, default) or master (`role set master`)
+
+> **Test status:** LIN core, MQTT bridge, master, RS485 and console are tested on the host against real Truma status frames and simulated LIN byte
+> sequences. A **build with a real ESP-IDF and a test on hardware/CP Plus have not taken place yet.** Please check in observer mode or without a running
+> heater first.
+
+---
+
+## Acknowledgements
+
+> **Template, please adapt.**
+
+Heartfelt thanks to **Fabian Schmidt**, whose outstanding work on the original [esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox) repository
+made all of this possible in the first place. This project ports his work from ESPHome to plain ESP-IDF, and without his commitment and expertise none of it
+would exist. Thank you, Fabian!
+
+This project also builds on the groundwork of the **WomoLIN project**, **Daniel Fett (inetbox.py)** and **mc0110s inetbox2mqtt** — their protocol research, log
+files and documentation were invaluable.
+
+For the Dometic CI bus we thank the project **Morett85/esphome-dometic-cibus** and the Pekaway documentation (see [CIBUS_DOMETIC.en.md](docs/CIBUS_DOMETIC.en.md)).
+
+---
+
+## Features
+
+**LIN bus adapter with MQTT, RS485 and USB debugger on an ESP32-WROOM** (ESP-IDF, no ESPHome).
+
+* **Truma iNet-Box emulation** (slave): control and monitoring of Truma Combi (gas/diesel), Vario Heat, boiler, timer, clock and Aventa air conditioner via
+  the CP Plus. The LIN core and the Truma application layer come **unchanged** from
+  [esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox).
+* **MQTT with Home Assistant discovery:** one topic per value, commands on `…/set`, acknowledgement on `command_result` →
+  [MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md).
+* **LIN master:** the adapter can alternatively act as master to address devices on the CI bus (first the Dometic refrigerator) →
+  [LIN_MASTER.en.md](docs/LIN_MASTER.en.md). The role is selected via the USB console and signalled to the hardware via a switch pin (IO27).
+* **Sniffer:** in observer mode the slave only listens, with freely adjustable baud rate, including the traffic of another master.
+* **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, factory reset →
+  [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
+* **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
+* **Clock without Wi-Fi:** set the CP Plus clock via MQTT or RS485, or the other way round let the ESP clock follow the CP Plus.
+* **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
+
+All documents: [docs/](docs/) — hardware [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md) · settings [CONFIG.en.md](docs/CONFIG.en.md) ·
+development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
+
+---
+
+## Hardware
+
+* **ESP32-WROOM-32** (classic ESP32). The default pin assignment does **not** work with PSRAM modules (WROVER).
+* **LIN bus adapter module** with a **TJA1021** transceiver, role switching, RS485 interface and USB debugger. The LIN transceiver needs 12 V directly from
+  the vehicle supply.
+
+Pins, interfaces and roles: [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md). Bill of materials and schematic will follow there.
+
+---
+
+## First installation (USB flash)
+
+For the first installation on a new ESP32 you do not need an installed ESP-IDF environment. Python with the official `esptool` is enough.
+
+### 1. Preparation
+1. Download **`firmware-usb-full.zip`** from the latest [release](../../releases/latest) and unpack it into a folder.
+2. Install Espressif's flash tool (if not yet available):
+   ```bash
+   pip install esptool
+   ```
+
+### 2. Flash the firmware to the ESP32
+Open a terminal in the unpacked folder and run the command for your operating system (adjust the COM/USB port if necessary):
+
+**On Windows:**
+```bash
+esptool.py --chip esp32 -p COM3 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 lin_bus_adapter.bin
+```
+
+**On Linux / macOS:**
+```bash
+esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 lin_bus_adapter.bin
+```
+
+### 3. Initial setup
+Open the USB console with a terminal program (baud rate according to the board) and check: `status`, `help`. Then set up Wi-Fi/MQTT and store it with `cfg save`
+([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md)). Later updates are possible via OTA ([OTA.en.md](docs/OTA.en.md)). Back to factory settings: `factory-reset confirm`.
+
+---
+
+## Build from source
+
+Requires **ESP-IDF ≥ 5.2**.
+
+```bash
+. $IDF_PATH/export.sh
+rm -f sdkconfig            # required after changes to sdkconfig.defaults/partitions.csv (see OTA.en.md)
+idf.py set-target esp32
+idf.py menuconfig          # menu "LIN-Bus-Adapter (lba)": pins, base topic, defaults (see CONFIG.en.md)
+idf.py build flash monitor
+```
+
+Tests without ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md)).
+
+---
+
+## License
+
+GPL-3.0, like the original project (see [LICENSE](LICENSE)).
