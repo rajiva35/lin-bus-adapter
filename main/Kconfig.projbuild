@@ -231,8 +231,7 @@ menu "LIN-Bus-Adapter (lba)"
         range 1 7
         default 5
         help
-            VERBOSE ist sehr gesprächig, nur zum Messen einschalten. Der Observer-Modus (Sniffer) gibt die mitgehörten LIN-Frames
-            nur ab VERBOSE (6) aus: diese Ausgaben sind zur Übersetzungszeit festgelegt und lassen sich zur Laufzeit nicht nachrüsten
-            (log level verbose wirkt nur, wenn hier VERBOSE eingestellt ist).
+            VERBOSE ist sehr gesprächig, nur zum Messen einschalten. Der Observer-Modus (Sniffer) ist davon unabhängig: er gibt die
+            mitgehörten LIN-Frames immer als INFO aus (ein kleinerer Laufzeit-Log-Level unterdrückt sie).
 
 endmenu

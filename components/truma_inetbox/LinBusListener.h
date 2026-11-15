@@ -13,7 +13,7 @@ namespace esphome {
 namespace truma_inetbox {
 
 static constexpr size_t TRUMA_MSG_QUEUE_LENGTH = 6;
-static constexpr size_t TRUMA_LOG_QUEUE_LENGTH = 6;
+static constexpr size_t TRUMA_LOG_QUEUE_LENGTH = 32;  // LBA: was 6, the observer (sniffer) needs a larger queue
 
 static constexpr uint8_t DIAGNOSTIC_FRAME_MASTER = 0x3c;
 static constexpr uint8_t DIAGNOSTIC_FRAME_SLAVE = 0x3d;

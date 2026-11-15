@@ -161,7 +161,7 @@ const std::vector<CfgKey> &config_keys() {
       {"tz", CfgType::STR, CFG_BOTH, def_tz(), 1, 63, nullptr, true, "Zeitzone (POSIX-Format, z. B. CET-1CEST,M3.5.0,M10.5.0/3)", nullptr},
       {"slave.checksum", CfgType::ENUM, CFG_SLAVE, def_slave_checksum(), 0, 0, "classic|enhanced", true, "Prüfsumme des LIN-Slaves", nullptr},
       {"slave.observer", CfgType::BOOL, CFG_SLAVE, def_observer(), 0, 1, nullptr, true,
-       "Slave: nur mithören (Sniffer), nichts senden. Frames erscheinen im Log ab Kconfig-Level VERBOSE (LBA_LIN_CORE_LOG_LEVEL 6)", nullptr},
+       "Slave: nur mithören (Sniffer), nichts senden. Frames erscheinen als INFO im Log", nullptr},
       {"slave.baud", CfgType::INT, CFG_SLAVE, "9600", 1200, 20000, nullptr, true,
        "Baudrate des Slaves, nur mit slave.observer an (aus = Truma-Standard 9600)", nullptr},
       {"slave.stop", CfgType::INT, CFG_SLAVE, "2", 1, 2, nullptr, true,

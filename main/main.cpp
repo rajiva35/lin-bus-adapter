@@ -73,6 +73,7 @@ static EspGpioPin s_rx_pin(CONFIG_LBA_LIN_RX_PIN, EspGpioPin::INPUT_PULLUP);
 static time::RealTimeClock s_rtc;
 static TrumaiNetBoxApp *s_app = nullptr;
 static TrumaBridge *s_bridge = nullptr;
+static bool s_observer = false;           // Slave im Observer-Modus (Sniffer): Log-Queue häufiger leeren
 static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ctl.h)
 // --- Master
 static lin::LinMaster *s_master = nullptr;
@@ -211,13 +212,12 @@ static void start_slave() {
   // Truma-Standard 9600 8N2. Nur im Observer-Modus (Sniffer) gelten slave.baud/slave.stop, z. B. 19200 8N1 für den Verkehr eines
   // anderen LIN-Masters. Ohne Observer werden sie ignoriert, auch wenn sie gespeichert sind.
   int slave_baud = 9600, slave_stop = 2;
-  if (s_cfg->get_bool("slave.observer")) {
+  s_observer = s_cfg->get_bool("slave.observer");
+  if (s_observer) {
     slave_baud = (int) s_cfg->get_int("slave.baud");
     slave_stop = (int) s_cfg->get_int("slave.stop");
     ESP_LOGW(TAG, "Slave im Observer-Modus: nur mithören, %d Baud, %d Stoppbit(s)", slave_baud, slave_stop);
-#if CONFIG_LBA_LIN_CORE_LOG_LEVEL < 6
-    ESP_LOGW(TAG, "Observer: LIN-Frames werden nur mit LBA_LIN_CORE_LOG_LEVEL >= 6 (VERBOSE, menuconfig) ausgegeben");
-#endif
+    ESP_LOGW(TAG, "Observer: mitgehörte LIN-Frames erscheinen als INFO im Log (Log-Level darunter unterdrückt sie)");
   }
   s_uart->set_baud_rate(slave_baud);
   s_uart->set_stop_bits(slave_stop);
@@ -289,6 +289,8 @@ static void main_loop_task(void *) {
     s_loop_alive_ms = now;
     if (s_active == LinRole::SLAVE) {
       s_app->scheduler_tick(now);  // Intervalle (Log-Queue alle 50 ms) + update() alle 500 ms
+      if (s_observer)
+        s_app->process_log_queue(0);  // Sniffer: Log-Queue (32 Plätze) alle 10 ms leeren, damit bei dichtem Verkehr nichts verloren geht
       s_bridge->loop(now);
     } else {
       s_master_mqtt->loop();
