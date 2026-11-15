@@ -11,23 +11,42 @@
 | Framework | ESPHome (ESP-IDF darunter) | reines ESP-IDF ≥ 5.2, CMake-Projekt |
 | Schnittstelle | ESPHome-Entities (sensor, climate, number, select, …), API, YAML | MQTT: ein Topic je Wert, Befehle auf `…/set`, HA-Discovery |
 | WLAN/Zeit | ESPHome `wifi`, `time` | `esp_wifi` mit Reconnect (+ optionales Zweitnetz), SNTP, POSIX-Zeitzone |
-| LIN-Kern, Truma-App-Schicht | – | **unverändert** |
+| LIN-Kern, Truma-App-Schicht | – | übernommen, nur der Observer-Log ist gepatcht (Abschnitt 3) |
 
-## 2. Unverändert (belegt)
+## 2. Übernommen aus Upstream (belegt)
 
-Alle 28 Dateien in `components/truma_inetbox/` sind **byteidentisch** zum Original (`cmp`-Vergleich), darunter
-`LinBusListener*`, `LinBusProtocol*`, `TrumaiNetBoxApp*`, `TrumaStructs.h`, `TrumaEnums.h`, `helpers.*`. Damit sind
-LIN-Zustandsmaschine, Timeouts, Checksummen, Antwortlogik, UART-Konfiguration (9600 8N2), Task-Prioritäten/-Kerne
-und Stackgrößen identisch.
+„Original“ ist hier das ESPHome-Projekt [havanti/esphome-truma](https://github.com/havanti/esphome-truma) (Roland Zänger), ein Fork von
+[Fabian Schmidts esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox). Die Dateien in `components/truma_inetbox/` stammen von dort und lassen
+sich mit `update-external.sh` aktuell halten (Herkunft und Stand: `components/truma_inetbox/UPSTREAM.md`).
+
+Beim Portieren waren alle 28 Dateien **byteidentisch** zum Original (`cmp`-Vergleich). Seit dem Observer-Patch (Abschnitt 3) sind es **25 identische Dateien und drei
+gepatchte** (`LinBusListener.cpp`, `LinBusListener.h`, `LinBusLog.h`). Damit sind LIN-Zustandsmaschine, Timeouts, Checksummen, Antwortlogik, UART-Konfiguration
+(9600 8N2), Task-Prioritäten/-Kerne und Stackgrößen identisch zum Original.
 
 Die ESPHome-Schnittstellen, die der Kern braucht, stellt `components/esphome_compat/` mit gleichem Verhalten
 nach: `micros()`/`millis()` (32 Bit, überlaufend), `ESP_LOGVV/ESP_LOGV` (werden unterhalb des Log-Levels wie in
 ESPHome komplett wegkompiliert — der Kern verlässt sich darauf), `CallbackManager`, `format_hex_pretty`,
 Intervall-Scheduler (`set_interval`, `update()` alle 500 ms), `RealTimeClock::now()`.
 
-## 3. Die einzigen Änderungen an übernommenem Code
+## 3. Änderungen an übernommenem Code
 
-Nur die UART-Komponente (`components/esphome_compat`, kopiert aus `components/uart` des Originals):
+### 3.1 Observer-Patch (`patches/truma_observer_log.patch`)
+
+Ziel: Der Observer-Modus (Sniffer) soll mitgehörte LIN-Frames zur Laufzeit ausgeben. Im Original gibt es die Frame-Ausgabe nur, wenn der Kern mit Log-Level
+VERBOSE übersetzt ist. Der Patch betrifft drei Dateien, jede Stelle ist mit `// LBA:` markiert:
+
+| Datei | Änderung |
+|---|---|
+| `LinBusLog.h` | Die Felder von `QUEUE_LOG_MSG` (`current_data_valid`, `message_source_know`, `message_from_master`) sind immer vorhanden; Makro `LBA_LOG_FRAMES` |
+| `LinBusListener.cpp` | Die zwei Stellen, die einen Frame in die Log-Queue legen, tun das zusätzlich bei `observer_mode_` zur Laufzeit. `process_log_queue` gibt im Observer Frames, Header ohne Antwort und unvollständige Frames als **INFO** aus |
+| `LinBusListener.h` | Log-Queue von 6 auf 32 Plätze (der Sniffer braucht Reserve bei dichtem Verkehr) |
+
+Ohne Observer ändert sich das Verhalten nicht (eine einzelne `bool`-Abfrage). Aktualisieren und Konflikte: Hinweise am Anfang von `update-external.sh`
+(`--check` prüft nur, `--make-patch` erzeugt den Patch nach einem manuellen Zusammenführen neu). Der Kern übersetzt mit den Log-Level-Stufen 0, 3, 5, 6 und 7.
+
+### 3.2 UART-Komponente
+
+`components/esphome_compat` enthält die UART-Komponente, kopiert aus `components/uart` des Originals:
 
 | Datei | Änderung | Grund |
 |---|---|---|
@@ -39,7 +58,7 @@ Treiberinstallation, Pins, Parameter und Eventqueue sind nicht berührt.
 ## 4. LIN-Kern: gefundene Fehler
 
 **Ich habe keinen Fehler gefunden, der eine Änderung rechtfertigt**, deshalb wurde die zeitkritische Kommunikation
-nicht angefasst. Beim Durchlesen fielen zwei Punkte auf, die ich bewusst **nicht** geändert habe:
+nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchlesen fielen zwei Punkte auf, die ich bewusst **nicht** geändert habe:
 
 1. `uartEventTask_` behandelt nur `UART_DATA` und `UART_BREAK`. Ereignisse wie FIFO-Überlauf oder voller
    Treiberpuffer werden nicht behandelt (kein Flush). Bei 9600 Baud, 256-Byte-Puffer und Priorität 24 ist das
@@ -107,12 +126,12 @@ nicht angefasst. Beim Durchlesen fielen zwei Punkte auf, die ich bewusst **nicht
 
 | Prüfung | Ergebnis |
 |---|---|
-| LIN-Kern + Shims übersetzen (Log-Level 3, 5, 6, 7) | ok (eine Warnung `unused-but-set`, im Original identisch) |
+| LIN-Kern + Shims übersetzen (Log-Level 0, 3, 5, 6, 7) | ok (eine Warnung `unused-but-set`, im Original identisch) |
 | Bridge-Host-Test (echte `TrumaiNetBoxApp`) | ok (`host_test/run_tests.sh`) |
-| LIN-Bytestrom-Test (Break/Sync/PID, Heartbeat, Antwort + CRC, defekter Frame, falsche Parität) | 9 Prüfungen ok |
-| OTA-Logik (`ota_update.cpp`, nur Pull) gegen Fakes der IDF-API | 71 Prüfungen ok (Mutationstests bestanden) |
+| LIN-Bytestrom-Test (Break/Sync/PID, Heartbeat, Antwort + CRC, defekter Frame, falsche Parität) | ok (`host_test/run_tests.sh`), inklusive Observer-Frame-Ausgabe |
+| OTA-Logik (`ota_update.cpp`, nur Pull) gegen Fakes der IDF-API | ok (Mutationstests bestanden) |
 | Syntaxcheck `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` gegen **eigene** API-Stubs | ok — prüft Tippfehler/Typen, **nicht** die tatsächliche ESP-IDF-API |
-| Build mit echtem ESP-IDF | **nicht durchgeführt** (nicht verfügbar) |
+| Build mit echtem ESP-IDF | lokal vom Autor durchgeführt (Image 1.265.001 Byte), hier nicht möglich |
 | Test an ESP32 / CP Plus / Heizung, echtes OTA, echter Rollback | **nicht durchgeführt** |
 | Test gegen echte Home-Assistant-Instanz | **nicht durchgeführt** (Discovery-JSON ist strukturell geprüft: Wohlgeformtheit, eindeutige `unique_id`, größte Nachricht 990 Byte) |
 

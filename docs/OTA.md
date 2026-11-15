@@ -12,7 +12,7 @@ soll später per Konfiguration aktivierbar sein.
 > Erfolgsablauf, falsches Projekt, Fehlerpfade des Downloads, fehlschlagende Image-Prüfung, Busy-Flag, Abbruch,
 > Rollback-Entscheidung). Mutationstests mit absichtlich eingebauten Fehlern (Image-Prüfung, Abbruchlogik) wurden vom
 > Test erkannt.
-> **Nicht getestet:** Build mit echtem ESP-IDF, echtes Flashen/OTA, tatsächlicher Rollback im Bootloader, Verhalten der
+> **Nicht getestet:** echtes Flashen/OTA, tatsächlicher Rollback im Bootloader, Verhalten der
 > LIN-Kommunikation während eines Updates.
 
 ## 1. Flash-Aufteilung (4 MB)

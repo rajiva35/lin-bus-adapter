@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Test status:** Everything here is tested on the host with a simulated bus (master: 120 checks). **Not tested:** build with a real ESP-IDF, operation on
+> **Test status:** Everything here is tested on the host with a simulated bus (master: 120 checks). **Not tested:** operation on
 > hardware, behaviour of Truma/Dometic devices, all timing values on an oscilloscope. Timing values below are **calculated values**.
 
 This page describes the master role. Hardware, pins and role switching: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). Operation through the console

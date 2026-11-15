@@ -21,8 +21,8 @@ Everything that can be operated and configured through the USB console (UART0) i
 | `role` / `role set master\|slave` | show/store the role (effective after `reboot`) |
 | `reboot` | restart |
 | `factory-reset` / `factory-reset confirm` | **Factory settings:** erases the entire NVS storage (role, all `cfg` values, Wi-Fi/MQTT credentials, `ota.token`) and restarts. Without `confirm` only a warning is shown. Afterwards the adapter behaves like freshly flashed (role per Kconfig, Wi-Fi off). Firmware and OTA slots are kept. USB only, not available via RS485 |
-| `log on\|off` | log messages on/off (debugger output stays). `on` returns to the Kconfig level |
-| `log level none\|error\|warn\|info\|debug\|verbose` | set log level (the network stack stays at INFO). Lines above the Kconfig level `LBA_LIN_CORE_LOG_LEVEL` do not exist (removed at compile time) |
+| `log on\|off` | log messages on/off (debugger output stays). `on` returns to the startup level `LBA_LOG_DEFAULT_LEVEL` |
+| `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | set the runtime log level (ESP-IDF scale). Without a tag for all components (the network stack stays at INFO), otherwise only for the tag: `lin` = LIN core, `truma` = Truma application layer, or any tag. What the LIN core reports at all is fixed at compile time by `LBA_LIN_CORE_LOG_LEVEL` ([CONFIG.en.md](CONFIG.en.md)). The observer's frames appear as INFO, a lower level deliberately suppresses them |
 | `cfg …` | runtime configuration, see section 4 |
 | `lin …` | LIN master, see section 3 (master operation only) |
 
@@ -106,8 +106,8 @@ stored under the old names are not carried over and have to be set again.
 
 1. `cfg set slave.observer on`, if needed `cfg set slave.baud 19200` and `cfg set slave.stop 1`
 2. `cfg save`, `reboot`
-3. The frames appear in the log if the firmware was compiled with `LBA_LIN_CORE_LOG_LEVEL` = 6 (VERBOSE) (see [CONFIG.en.md](CONFIG.en.md)). At startup the
-   firmware warns if this is not the case.
+3. The sniffed frames appear **as INFO in the log**. A lower runtime level (e.g. `log level warn`) deliberately suppresses them, `log level info` brings them back. At
+   startup the firmware reports that the observer is active.
 
 Observer off: always the Truma default (9600 8N2). Observer on and nothing stored: also the Truma default.
 

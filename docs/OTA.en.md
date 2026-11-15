@@ -8,7 +8,7 @@ trigger the updater does nothing during normal operation.** An existing Wi-Fi co
 
 > **Test status:** The updater logic is tested on the host with fakes of the ESP-IDF API (success path, wrong project, download error paths, failing image
 > verification, busy flag, cancellation, rollback decision). Mutation tests with deliberately introduced errors (image verification, cancel logic) were detected
-> by the test. **Not tested:** build with a real ESP-IDF, real flashing/OTA, actual rollback in the bootloader, behaviour of the LIN communication during an update.
+> by the test. **Not tested:** real flashing/OTA, actual rollback in the bootloader, behaviour of the LIN communication during an update.
 
 ## 1. Flash layout (4 MB)
 

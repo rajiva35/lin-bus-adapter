@@ -2,10 +2,17 @@
 
 [🇩🇪 Deutsch](LIN_BUS_ADAPTER.md) | [🇬🇧 English](LIN_BUS_ADAPTER.en.md)
 
-> **Test status:** The firmware has been tested on the host against a simulated bus. **Not tested:** build with a real ESP-IDF and operation on
+> ⚠️ **Private hobby project: building, installing and using it is entirely at your own risk and responsibility.** The LIN bus adapter is not a safety device.
+> Please be sure to read the [disclaimer](#disclaimer) at the end of this page.
+
+> **Test status:** The firmware has been tested on the host against a simulated bus. The build with ESP-IDF works for the author. **Not tested:** operation on
 > hardware. Timing values in this project are **calculated values** unless they were measured with an oscilloscope.
 
-This page describes the adapter hardware, its interfaces and the two roles on the LIN bus. Individual topics have their own documents:
+This document describes the assembly of the hardware adapter that connects an ESP32 via the LIN bus to LIN-capable devices and enables control via MQTT or RS485 in a
+motorhome. The LIN bus adapter is part of the DIY smart camper control (<https://camper.biber-mania.eu/?control>), and the RS485 interface is used e.g. by this
+self-built control. If you do not trust yourself to build it, feel free to contact me, we will find a solution.
+
+The page also describes the interfaces and the two roles on the LIN bus. Individual topics have their own documents:
 
 | Topic | Document |
 |---|---|
@@ -16,7 +23,113 @@ This page describes the adapter hardware, its interfaces and the two roles on th
 | MQTT interface (Truma, Home Assistant) | [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md) |
 | OTA update | [OTA.en.md](OTA.en.md) |
 
-## 1. Hardware
+<!-- Placeholder product image -->
+
+## 1. Hardware assembly
+
+### Required parts
+
+| No. | Component | Model / note |
+|---|---|---|
+| 1 | PCB + U3 | TJA1021, link to follow |
+| 2 | ESP32 Mini | <https://link.amazon/B0egIELUL> \* |
+| 3 | Small parts according to the assembly plan | e.g. [Reichelt shopping cart](https://www.reichelt.de/my/2403999) |
+| 4 | Cable | stranded wire ≥ 0.5 mm², different colours recommended |
+| 5 | Fuse | 1 A blade fuse incl. holder, <https://link.amazon/B02iKM3Lj> \* |
+| 6 | Optional: RS485 module | <https://link.amazon/B02buIWNw> \* |
+| 7 | Optional: connection cable | RJ12 plug, 6-pin (Truma port) |
+
+\* Links marked with \* are so-called affiliate links. If you buy a product through the link the author receives a small commission. The price stays the same for you,
+and you can support the project this way.
+
+### Assembly plan
+
+![Assembly plan of the LIN bus adapter](images/LIN-Bus-Adapter.png)
+
+| Part | Designation |
+|---|---|
+| U1 | ESP32 Mini |
+| U2 | RS485 module |
+| U3 | TJA1021 |
+| IC1 | LM 340 MP-5.0 |
+| T1 | BC547C |
+| T2 | ZVP 2106 A |
+| C1, C2, C4 | Z5U-2,5 100N |
+| C3 | Z5U-5 470N |
+| C5 | NPO-2,5 220P |
+| D1 | P6KE 24CA |
+| D2 | 1N 4148 |
+| D3 | 1N 4007 |
+| D4 | 1N 5817 |
+| R1, R2 | METALL 100 |
+| R3, R5, R6, R8 | METALL 10,0K |
+| R4 | METALL 4,70K |
+| R7 | METALL 1,00K |
+| R9 | METALL 120 |
+| LIN, Power, RS485 | CTB0509-6 |
+| Pin header ESP | 2 × MPE 087-2-020 |
+| Pin header RS485 | MPE 087-1-005 |
+| Pin header RS485 | MPE 087-1-004 |
+| Socket header RS485 | BKL 10120947 |
+| Socket header RS485 | BKL 10120946 |
+| Enclosure | GEH KS 28 |
+
+### Connections for the user
+
+The user only has **6 connections** on the box (three screw terminals with two poles each). All ESP32 pins are **hard-wired on the PCB and must not be changed**.
+The pin description in section 3 is meant for internal use only and for the case that the ESP32 is operated on a different hardware board.
+
+| Terminal | Pole | Signal |
+|---|---|---|
+| RS485 | 1 | B− |
+| RS485 | 2 | A+ |
+| POWER | 1 | +12 V (directly from the vehicle supply) |
+| POWER | 2 | GND |
+| LIN | 1 | GND |
+| LIN | 2 | LIN |
+
+The PCB also has (see the assembly plan):
+
+- **"RS485" pin headers:** a 4-pin one (VCC, TXD, RXD, GND, pins 1 to 4) and an opposite 3-pin one. The optional RS485 module (U2) is plugged in here.
+- **2 × 10-pin pin headers:** the ESP32 (U1) is plugged in here.
+- **PAD1 to PAD3:** they provide the internal voltages (PAD1 = +5 V, PAD2 = GND, PAD3 = 3.3 V). They are currently not used.
+
+
+---
+
+### LIN bus adapter → RJ12 (Truma port)
+
+<img src="./images/PIN.png" width="300" alt="RJ12 pin assignment">
+
+| Cable | From | To |
+|---|---|---|
+| Orange | LBA => LIN | RJ12 **pin 3** |
+| Blue | LBA => GND | RJ12 **pin 5** |
+
+---
+
+## Safety notes
+
+> ⚠️ **Never swap plus (+) and minus (−)** — this damages the LIN bus adapter immediately and permanently.
+
+> ⚠️ **The LIN bus adapter needs 12 V directly from the vehicle supply** — no 5 V from the camper control
+
+> ✅ **Make all connections first, then switch on the power.**
+
+> ✅ **A 1 A fuse** in the 12 V positive line is recommended, as close to the battery as possible.
+
+---
+
+## Before the first power-on
+
+- [ ] Plus and minus correctly polarized everywhere?
+- [ ] No cable pinched or damaged?
+- [ ] LIN RJ12 plug firmly inserted?
+- [ ] Fuse inserted?
+
+---
+
+## 2. Hardware overview
 
 * **ESP32-WROOM-32** (classic ESP32, `esp32dev`). The default pin assignment does **not** work with PSRAM modules (WROVER), because GPIO 16/17 are used
   for PSRAM there.
@@ -26,9 +139,8 @@ This page describes the adapter hardware, its interfaces and the two roles on th
   otherwise it sleeps. The pin applies in **both roles**: the master activates it before the bus check and then waits `LBA_LIN_CS_WAKE_MS` (default
   10 ms) for the transceiver. Look up the chip's wake-up time in the datasheet (the default is a conservative assumption). If the master is rejected (bus
   not free), the pin goes inactive again and the slave sets it itself.
-* Bill of materials, schematic and assembly notes will follow in a later version of this page.
 
-## 2. Interfaces and pins
+## 3. Interfaces and pins
 
 | Interface | UART | Default GPIO | Kconfig | Parameters |
 |---|---|---|---|---|
@@ -41,7 +153,7 @@ This page describes the adapter hardware, its interfaces and the two roles on th
 
 Do not use ESP32 strapping pins (0, 2, 5, 12, 15) for the CS/fault pins.
 
-## 3. Roles
+## 4. Roles
 
 The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **master**. The role applies from startup; changing it requires a reboot.
 
@@ -58,13 +170,13 @@ The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **
 ### Slave
 
 Truma iNet-Box emulation, 9600 baud 8N2, LIN checksum either `enhanced` (default) or `classic` (`slave.checksum`). The LIN core and the Truma
-application layer are taken over unchanged from the original project (see [PORTIERUNG.en.md](PORTIERUNG.en.md)).
+application layer come from [havanti/esphome-truma](https://github.com/havanti/esphome-truma), with a small patch for the observer mode
+(see [PORTIERUNG.en.md](PORTIERUNG.en.md)).
 
 **Observer mode / sniffer** (`slave.observer on`, reboot): the slave only listens and sends nothing. `slave.baud` and `slave.stop` adapt the line, e.g.
 19200 8N1, to read the traffic of **another LIN master** (so an adapter in master mode can be monitored by a second adapter in slave mode with
-observer). With observer **off** the Truma default (9600 8N2) always applies; stored values are ignored. The sniffed frames appear **in the log**, but
-only if the LIN core was compiled with log level **VERBOSE** (`menuconfig`: `LBA_LIN_CORE_LOG_LEVEL` = 6). These outputs are fixed at compile time and
-cannot be added at runtime; `log level verbose` only has an effect if compiled accordingly. The clock functions (`Ct`, `clock.from_cp`) are not
+observer). With observer **off** the Truma default (9600 8N2) always applies; stored values are ignored. The sniffed frames appear **as INFO in the log** (a lower runtime log level deliberately suppresses them, see `log level` in
+[USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)). This works through a small patch to the LIN core (`patches/truma_observer_log.patch`); without observer nothing changes. The clock functions (`Ct`, `clock.from_cp`) are not
 available in observer operation.
 
 ### Master
@@ -73,7 +185,7 @@ See [LIN_MASTER.en.md](LIN_MASTER.en.md). The master has nothing to do with the 
 refrigerator, see [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). In master operation MQTT only provides `<base>/status` (`online`, last will `offline`) and
 `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`). Commands are still ignored.
 
-## 4. Kconfig (hardware and role)
+## 5. Kconfig (hardware and role)
 
 | Menu | Options |
 |---|---|
@@ -83,3 +195,20 @@ refrigerator, see [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). In master operati
 | … → RS485 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` |
 
 All options at a glance: [CONFIG.en.md](CONFIG.en.md). (The menu titles in `menuconfig` are in German.)
+
+## Disclaimer
+
+**Use at your own risk.**
+
+The LIN bus adapter in this GitHub repository is a private hobby project, free of charge and without any commercial activity. It monitors and switches real equipment in
+the vehicle (heater, gas and water tank, water pump, roof hood and roof fan, batteries). Errors in software, settings, hardware or installation can damage devices, the
+vehicle or other property and endanger people.
+
+- Building, installing and using it is entirely at your own risk and responsibility.
+- The LIN bus adapter is not a safety device. It replaces neither the manufacturers' controls and protective functions nor gas, CO or smoke detectors, the frost
+  protection valve or regular inspections. Displayed values and warnings can be wrong, late or missing. Do not rely on them.
+- Work on the gas system, 230 V and vehicle electrics only by qualified persons, observing the applicable regulations and the manufacturers' instructions. Connecting to
+  third-party devices can jeopardize their warranty, guarantee or approval.
+- To the extent permitted by law, the author is not liable for damages of any kind arising from the use of the LIN bus adapter, its documentation or devices built with it,
+  or from the inability to use them (see also sections 15 and 16 of the GNU GPL v3). Only liability that cannot be excluded by law remains unaffected, in particular in the
+  case of intent and gross negligence, injury to life, body or health, and under mandatory product liability law where applicable.

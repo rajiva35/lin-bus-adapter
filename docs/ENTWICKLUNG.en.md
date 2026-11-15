@@ -22,7 +22,9 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   debug_commands.*, rs485*,   MQTT in master operation
   master_mqtt.*
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (2 MB each)
-components/truma_inetbox/     UNCHANGED: LIN core + Truma application layer
+components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (update-external.sh), three files patched
+patches/                      truma_observer_log.patch (observer log, see PORTIERUNG.en.md)
+update-external.sh            load upstream, apply patches (--check, --make-patch)
 components/lin_master/        LIN master (break, frames, diagnostic transport, break test tool), self-contained
 components/esphome_compat/    thin shims for the few ESPHome interfaces the core uses
                               (logging, millis/micros, component scheduler, CallbackManager, GPIO, UART wrapper)
@@ -64,7 +66,7 @@ host_test/syntax_check_main.sh    # syntax check of the ESP-IDF files against AP
 
 The bridge host test uses the **real** `TrumaiNetBoxApp` and feeds in heater/timer/aircon status frames (topic mapping, discovery content, commands → Truma
 actions incl. timer staging, clock commands, error paths, reconnect reconciliation, HA restart). The LIN test pushes break/sync/PID byte sequences through
-the unchanged core and checks the response on the TX path including checksum as well as discarding faulty frames.
+the core (with observer patch) and checks the response on the TX path including checksum as well as discarding faulty frames.
 
 ## Contributing
 

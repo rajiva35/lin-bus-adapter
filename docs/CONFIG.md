@@ -30,7 +30,8 @@ Werte lassen sich auch vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.defau
 | `LBA_MASTER_FORCE` | nein | Master auch bei Verkehr auf dem Bus erzwingen (gefährlich) |
 | `LBA_ENABLE_CONSOLE`, `LBA_CONSOLE_ECHO` | ja, ja | USB-Konsole einbauen / Echo |
 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` | ja, UART1, 25, 26, 9600, 1000 | RS485 ([RS485.md](RS485.md)) |
-| `LBA_LIN_CORE_LOG_LEVEL` | 5 (DEBUG) | Log-Level des LIN-Kerns (3 INFO … 7 VERY_VERBOSE). **Zur Übersetzungszeit**: Der Observer/Sniffer gibt LIN-Frames nur ab **6 (VERBOSE)** aus. 6/7 sind sehr gesprächig, nur zum Messen |
+| `LBA_LOG_DEFAULT_LEVEL` | 4 (DEBUG) | Laufzeit-Log-Level beim Start in der Skala von ESP-IDF (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE). Zur Laufzeit änderbar mit `log level` ([USB_DEBUGGER.md](USB_DEBUGGER.md)) |
+| `LBA_LIN_CORE_LOG_LEVEL` | 5 (DEBUG) | Welche Meldungen der LIN-Kern **einkompiliert** (Übersetzungszeit, ESPHome-Skala 3 INFO … 7 VERY_VERBOSE). Gedruckt wird, was der Laufzeit-Level zulässt. 6/7 sind sehr gesprächig, nur zum Messen; 7 enthält zusätzlich die Heizungs-Statusframes. Der Observer (Sniffer) ist davon unabhängig und gibt Frames immer als INFO aus |
 | `LBA_WIFI_TX_POWER_DBM`, `LBA_HOSTNAME` | 17, `lin-bus-adapter` | WLAN-Sendeleistung, Hostname |
 | `LBA_MQTT_CLIENT_ID` | `lin-bus-adapter` | Bei mehreren Adaptern im selben Netz **eindeutig** wählen |
 | `LBA_MQTT_BASE_TOPIC` | `lin_bus_adapter` | Wurzel aller Topics; Truma-Werte unter `<Basis>/truma/…`, Adapter-Werte unter `<Basis>/status` und `<Basis>/info/…` |

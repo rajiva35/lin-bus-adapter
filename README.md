@@ -25,22 +25,8 @@
 4. **Rolle wählen** → Slave (Truma iNet-Box, Standard) oder Master (`role set master`)
 
 > **Teststand:** LIN-Kern, MQTT-Bridge, Master, RS485 und Konsole sind auf dem Host gegen echte Truma-Statusframes und simulierte LIN-Bytefolgen
-> getestet. Ein **Build mit echtem ESP-IDF und ein Test an Hardware/CP Plus haben noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
+> getestet. Der Build mit ESP-IDF läuft beim Autor durch, ein **Test an Hardware/CP Plus hat noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
 > ohne laufende Heizung prüfen.
-
----
-
-## Danksagungen
-
-Ein herzliches Dankeschön gilt **Fabian Schmidt**, dessen herausragende Arbeit am originalen [esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox)-Repository
-überhaupt erst alles möglich gemacht hat. Dieses Projekt portiert seine Arbeit von ESPHome auf reines ESP-IDF, und ohne sein Engagement und seine
-Fachkenntnis wäre nichts davon entstanden. Danke, Fabian!
-
-Ein besonderes Dankeschön gilt auch **Roland Zänger**, von dessen [esphome-truma](https://github.com/havanti/esphome-truma) Fork der /components/truma_inetbox Teil in diesem Projekt hier direkt abgeleitet ist. Der Truma Core aus seinem Repository kann über das Shellscript update-external.sh aktuell gehalten werden.
-
-Dieses Projekt baut außerdem, wie auch der [Fork](https://github.com/havanti/esphome-truma) von dem der Truma Teil abstammt, auf der Vorarbeit des **WomoLIN-Projekts**, von **Daniel Fett (inetbox.py)** sowie **mc0110s inetbox2mqtt** auf.
-
-Für den Dometic-CI-Bus danken wir dem Projekt **Morett85/esphome-dometic-cibus** (siehe [CIBUS_DOMETIC.md](docs/CIBUS_DOMETIC.md)).
 
 ---
 
@@ -49,13 +35,14 @@ Für den Dometic-CI-Bus danken wir dem Projekt **Morett85/esphome-dometic-cibus*
 **LIN-Bus-Adapter mit MQTT, RS485 und USB-Debugger auf einem ESP32-WROOM** (ESP-IDF, kein ESPHome).
 
 * **Truma iNet-Box-Emulation** (Slave): Steuerung und Überwachung von Truma Combi (Gas/Diesel), Vario Heat, Boiler, Timer, Uhr und Aventa-Klimaanlage
-  über den CP Plus. Der LIN-Kern und die Truma-Anwendungsschicht stammen **unverändert** aus
-  [esphome-truma](https://github.com/havanti/esphome-truma).
+  über den CP Plus. Der LIN-Kern und die Truma-Anwendungsschicht stammen aus
+  [esphome-truma](https://github.com/havanti/esphome-truma), mit einem kleinen, dokumentierten Patch für den Observer-Modus
+  ([PORTIERUNG.md](docs/PORTIERUNG.md)).
 * **MQTT mit Home-Assistant-Discovery:** ein Topic je Wert, Befehle auf `…/set`, Quittung auf `command_result` →
   [MQTT_SCHNITTSTELLE.md](docs/MQTT_SCHNITTSTELLE.md).
 * **LIN-Master:** der Adapter kann alternativ als Master Geräte am CI-Bus ansprechen (zuerst Dometic-Kühlschrank) →
   [LIN_MASTER.md](docs/LIN_MASTER.md). Die Rolle wird per USB-Konsole gewählt und über eine Hardware-Umschaltung (IO27) angezeigt.
-* **Sniffer:** Der Slave kann im Observer-Modus mit frei einstellbarer Baudrate nur mithören, auch den Verkehr eines anderen Masters.
+* **Sniffer:** Der Slave kann im Observer-Modus mit frei einstellbarer Baudrate nur mithören, auch den Verkehr eines anderen Masters. Die Frames erscheinen als INFO im Log.
 * **USB-Debugger:** Konsole für `lin …`-Befehle (Frames senden/lesen, Diagnose, Break-Test), Laufzeit-Konfiguration (`cfg`), Log-Level,
   Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
 * **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).
@@ -73,7 +60,9 @@ Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Portierung [PORTIERUNG.md](
 * **LIN-Bus-Adapter-Modul** mit **TJA1021**-Transceiver, Rollenumschaltung, RS485-Schnittstelle und USB-Debugger. Der LIN-Transceiver braucht 12 V
   direkt vom Bordnetz.
 
-Pins, Schnittstellen und Rollen: [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md). Stückliste und Schaltplan folgen dort.
+> ⚠️ **Privates Hobbyprojekt, Nachbau, Einbau und Nutzung auf eigene Gefahr.** Siehe [Haftungsausschluss](docs/LIN_BUS_ADAPTER.md#haftungsausschluss).
+
+Aufbau, Stückliste, Anschlüsse, Schnittstellen und Rollen: [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md).
 
 ---
 
@@ -103,7 +92,7 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after
 
 ### 3. Erste Einrichtung
 Mit einem Terminalprogramm die USB-Konsole öffnen (Baudrate laut Board) und prüfen: `status`, `help`. Danach WLAN/MQTT einrichten und mit `cfg save` speichern
-([USB_DEBUGGER.md](docs/USB_DEBUGGER.md)). Späterere Updates gehen per OTA ([OTA.md](docs/OTA.md)). Zurück auf Werkseinstellungen: `factory-reset confirm`.
+([USB_DEBUGGER.md](docs/USB_DEBUGGER.md)). Spätere Updates gehen per OTA ([OTA.md](docs/OTA.md)). Zurück auf Werkseinstellungen: `factory-reset confirm`.
 
 ---
 
@@ -123,6 +112,41 @@ Tests ohne ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.md](docs/ENTWICKLUNG.md
 
 ---
 
+## Bitte um Nennung
+
+Der LIN-Bus-Adapter ist ein Hobbyprojekt mit viel Arbeit dahinter. Wenn du Code, Protokolle oder Ideen daraus
+für dein eigenes Projekt nutzt – auch privat –, nenne bitte den LIN-Bus-Adapter mit Link auf
+<https://github.com/rajiva35/lin-bus-adapter>. Das ist eine Bitte, keine Lizenzbedingung. Wer Code aus
+lin-bus-adapter weitergibt, muss die Hinweise ohnehin stehen lassen (siehe [Lizenz](LICENSE)).
+
+---
+
+## Danksagungen
+
+Ein herzliches Dankeschön gilt **Fabian Schmidt**, dessen herausragende Arbeit am originalen [esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox)-Repository
+überhaupt erst alles möglich gemacht hat. Dieses Projekt portiert seine Arbeit von ESPHome auf reines ESP-IDF, und ohne sein Engagement und seine
+Fachkenntnis wäre nichts davon entstanden. Danke, Fabian!
+
+Ein besonderes Dankeschön gilt auch **Roland Zänger**, von dessen [esphome-truma](https://github.com/havanti/esphome-truma) Fork der /components/truma_inetbox Teil in diesem Projekt hier direkt abgeleitet ist. Der Truma Core aus seinem Repository kann über das Shellscript update-external.sh aktuell gehalten werden.
+
+Dieses Projekt baut außerdem, wie auch der [Fork](https://github.com/havanti/esphome-truma) von dem der Truma Teil abstammt, auf der Vorarbeit des **WomoLIN-Projekts**, von **Daniel Fett (inetbox.py)** sowie **mc0110s inetbox2mqtt** auf.
+
+Für den Dometic-CI-Bus danken wir dem Projekt **Morett85/esphome-dometic-cibus** (siehe [CIBUS_DOMETIC.md](docs/CIBUS_DOMETIC.md)).
+
+---
+
+## Marken
+
+Produkt- und Firmennamen in diesem Projekt – zum Beispiel Truma, Combi, CP Plus, CaraWater, Daly,
+Ective, Govee, Mopeka, MaxxFan, Heki, Votronic, Xiaomi, M5Stack, Espressif, Guition, SMLIGHT,
+Teltonika und Home Assistant – sind Marken oder eingetragene Marken ihrer Inhaber. Sie stehen hier
+nur, um passende Geräte zu benennen. Das LIN-Bus-Adapter Projekt hat keine Verbindung zu diesen Inhabern und wird von
+ihnen weder unterstützt noch geprüft oder empfohlen. Die Protokolle stammen aus öffentlichen
+Open-Source-Projekten oder wurden nur ermittelt, damit die Geräte zusammenarbeiten
+(Interoperabilität).
+
+---
+
 ## Lizenz
 
-GPL-3.0, wie das Originalprojekt (siehe [LICENSE](LICENSE)).
+GPL-3.0, wie das Originalprojekt (siehe [Lizenz](LICENSE)).

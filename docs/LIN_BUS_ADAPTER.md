@@ -2,11 +2,17 @@
 
 [🇩🇪 Deutsch](LIN_BUS_ADAPTER.md) | [🇬🇧 English](LIN_BUS_ADAPTER.en.md)
 
-> **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. **Nicht getestet:** Build mit echtem ESP-IDF und Betrieb an
+> ⚠️ **Privates Hobbyprojekt: Nachbau, Einbau und Nutzung erfolgen vollständig auf eigene Gefahr und eigene Verantwortung.** Der LIN-Bus-Adapter ist keine
+> Sicherheitseinrichtung. Bitte unbedingt den [Haftungsausschluss](#haftungsausschluss) am Ende dieser Seite lesen.
+
+> **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. Der Build mit ESP-IDF läuft beim Autor durch. **Nicht getestet:** Betrieb an
 > Hardware. Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
 
-Diese Seite beschreibt die Hardware des Adapters, seine Schnittstellen und die beiden Rollen am LIN-Bus. Die Einzelthemen stehen in eigenen
-Dokumenten:
+Dieses Dokument beschreibt den Aufbau des Hardware-Adapters, der einen ESP32 über den LIN-Bus mit LIN-Bus-fähigen Geräten verbindet und die Steuerung per MQTT oder
+RS485 im Wohnmobil ermöglicht. Der LIN-Bus-Adapter ist Teil der DIY smart Camper Steuerung (<https://camper.biber-mania.eu/?control>), und das RS485-Interface wird
+z. B. von dieser Selbstbausteuerung genutzt. Falls du dir den Aufbau nicht selbst zutraust, nimm gerne Kontakt mit mir auf, da findet sich eine Lösung.
+
+Die Seite beschreibt außerdem die Schnittstellen und die beiden Rollen am LIN-Bus. Die Einzelthemen stehen in eigenen Dokumenten:
 
 | Thema | Dokument |
 |---|---|
@@ -17,7 +23,113 @@ Dokumenten:
 | MQTT-Schnittstelle (Truma, Home Assistant) | [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md) |
 | OTA-Update | [OTA.md](OTA.md) |
 
-## 1. Hardware
+<!-- Platzhalter Produktbild -->
+
+## 1. Hardware-Aufbau
+
+### Benötigte Teile
+
+| Nr. | Komponente | Modell / Hinweis |
+|---|---|---|
+| 1 | Platine + U3 | TJA1021, Link folgt |
+| 2 | ESP32 Mini | <https://link.amazon/B0egIELUL> \* |
+| 3 | Kleinteile laut Bestückungsplan | z. B. [Reichelt-Warenkorb](https://www.reichelt.de/my/2403999) |
+| 4 | Kabel | Litze ≥ 0,5 mm², verschiedene Farben empfohlen |
+| 5 | Sicherung | 1 A Flachsicherung inkl. Halter, <https://link.amazon/B02iKM3Lj> \* |
+| 6 | Optional: RS485-Modul | <https://link.amazon/B02buIWNw> \* |
+| 7 | Optional: Anschlusskabel | RJ12-Stecker 6-polig (Truma-Port) |
+
+\* Hinter den mit \* gekennzeichneten Links stecken sogenannte Affiliate-Links. Wenn du ein Produkt über den Link kaufst, erhält der Autor eine kleine Provision.
+Für dich bleibt der Preis gleich, und du kannst das Projekt so unterstützen.
+
+### Bestückungsplan
+
+![Bestückungsplan LIN-Bus-Adapter](images/LIN-Bus-Adapter.png)
+
+| Bauteil | Bezeichnung |
+|---|---|
+| U1 | ESP32 Mini |
+| U2 | RS485-Modul |
+| U3 | TJA1021 |
+| IC1 | LM 340 MP-5.0 |
+| T1 | BC547C |
+| T2 | ZVP 2106 A |
+| C1, C2, C4 | Z5U-2,5 100N |
+| C3 | Z5U-5 470N |
+| C5 | NPO-2,5 220P |
+| D1 | P6KE 24CA |
+| D2 | 1N 4148 |
+| D3 | 1N 4007 |
+| D4 | 1N 5817 |
+| R1, R2 | METALL 100 |
+| R3, R5, R6, R8 | METALL 10,0K |
+| R4 | METALL 4,70K |
+| R7 | METALL 1,00K |
+| R9 | METALL 120 |
+| LIN, Power, RS485 | CTB0509-6 |
+| Stiftleiste ESP | 2 × MPE 087-2-020 |
+| Stiftleiste RS485 | MPE 087-1-005 |
+| Stiftleiste RS485 | MPE 087-1-004 |
+| Buchsenleiste RS485 | BKL 10120947 |
+| Buchsenleiste RS485 | BKL 10120946 |
+| Gehäuse | GEH KS 28 |
+
+### Anschlüsse für den Anwender
+
+Der Anwender hat nur **6 Anschlüsse** an der Box (drei Schraubklemmen mit je 2 Polen). Alle Pins des ESP32 sind auf der Platine **fest verdrahtet und dürfen nicht
+geändert werden**. Die Pin-Beschreibung in Abschnitt 3 ist nur intern gedacht und für den Fall, dass der ESP32 auf einem anderen Hardwareboard betrieben wird.
+
+| Klemme | Pol | Signal |
+|---|---|---|
+| RS485 | 1 | B− |
+| RS485 | 2 | A+ |
+| POWER | 1 | +12 V (direkt vom Bordnetz) |
+| POWER | 2 | GND |
+| LIN | 1 | GND |
+| LIN | 2 | LIN |
+
+Auf der Platine gibt es außerdem (siehe Bestückungsplan):
+
+- **Stiftleisten „RS485“:** eine 4-polige (VCC, TXD, RXD, GND, Pin 1 bis 4) und eine gegenüberliegende 3-polige. Hier wird das optionale RS485-Modul (U2) aufgesteckt.
+- **2 × 10-polige Stiftleisten:** Hier wird der ESP32 (U1) aufgesteckt.
+- **PAD1 bis PAD3:** Sie liefern die internen Spannungen (PAD1 = +5 V, PAD2 = GND, PAD3 = 3,3 V). Sie werden aktuell nicht verwendet.
+
+
+---
+
+### LIN-Bus-Adapter → RJ12 (Truma-Port)
+
+<img src="./images/PIN.png" width="300" alt="RJ12 Pin-Belegung">
+
+| Kabel | Von | Zu |
+|---|---|---|
+| Orange | LBA => LIN | RJ12 **Pin 3** |
+| Blau | LBA => GND | RJ12 **Pin 5** |
+
+---
+
+## Sicherheitshinweise
+
+> ⚠️ **Plus (+) und Minus (−) niemals vertauschen** — das beschädigt den LIN-Bus-Adapter sofort und dauerhaft.
+
+> ⚠️ **Der LIN-Bus-Adapter benötigt 12V direkt vom Bordnetz** — keine 5V von der Camper Steuerung
+
+> ✅ **Erst alle Verbindungen herstellen, dann Strom einschalten.**
+
+> ✅ **1A-Sicherung** in der 12V Plus-Leitung empfohlen, möglichst nahe an der Batterie.
+
+---
+
+## Vor dem ersten Einschalten
+
+- [ ] Plus und Minus überall korrekt gepolt?
+- [ ] Kein Kabel eingeklemmt oder beschädigt?
+- [ ] LIN RJ12-Stecker fest eingesteckt?
+- [ ] Sicherung eingesetzt?
+
+---
+
+## 2. Hardware-Überblick
 
 * **ESP32-WROOM-32** (klassischer ESP32, `esp32dev`). Mit PSRAM-Modulen (WROVER) funktioniert die Standardbelegung **nicht**, weil GPIO 16/17
   dort für das PSRAM belegt sind.
@@ -28,9 +140,8 @@ Dokumenten:
   Transceiver wach, sonst schläft er. Der Pin gilt in **beiden Rollen**: Im Master wird er vor der Bus-Prüfung aktiviert, danach wartet die
   Firmware `LBA_LIN_CS_WAKE_MS` (Standard 10 ms) auf den Transceiver. Die Aufwachzeit des Chips ist im Datenblatt nachzuschlagen (der Standardwert ist
   eine vorsichtige Annahme). Wird der Master abgelehnt (Bus nicht frei), geht der Pin wieder auf inaktiv, und der Slave setzt ihn selbst.
-* Stückliste, Schaltplan und Aufbauhinweise folgen in einer späteren Version dieser Seite.
 
-## 2. Schnittstellen und Pins
+## 3. Schnittstellen und Pins
 
 | Schnittstelle | UART | Standard-GPIO | Kconfig | Parameter |
 |---|---|---|---|---|
@@ -43,7 +154,7 @@ Dokumenten:
 
 Für CS/Fault-Pins keine Strapping-Pins des ESP32 verwenden (0, 2, 5, 12, 15).
 
-## 3. Rollen
+## 4. Rollen
 
 Der Adapter läuft **entweder** als **Slave** (Truma-iNet-Box-Emulation) **oder** als **Master**. Die Rolle gilt ab dem Start, ein Wechsel erfordert
 einen Neustart.
@@ -61,14 +172,14 @@ einen Neustart.
 ### Slave
 
 Truma-iNet-Box-Emulation, 9600 Baud 8N2, LIN-Prüfsumme wahlweise `enhanced` (Standard) oder `classic` (`slave.checksum`). LIN-Kern und
-Truma-Anwendungsschicht sind unverändert aus dem Originalprojekt übernommen (siehe [PORTIERUNG.md](PORTIERUNG.md)).
+Truma-Anwendungsschicht stammen aus [havanti/esphome-truma](https://github.com/havanti/esphome-truma), mit einem kleinen Patch für den Observer-Modus
+(siehe [PORTIERUNG.md](PORTIERUNG.md)).
 
 **Observer-Modus / Sniffer** (`slave.observer on`, Neustart): Der Slave hört nur mit und sendet nichts. Mit `slave.baud` und `slave.stop` lässt sich die
 Leitung anpassen, z. B. 19200 8N1, um den Verkehr eines **anderen LIN-Masters** mitzulesen (so kann ein Adapter im Master-Betrieb von einem zweiten
 Adapter im Slave-Betrieb mit Observer überwacht werden). Mit Observer **aus** gilt immer der Truma-Standard (9600 8N2), gespeicherte Werte werden
-ignoriert. Die mitgehörten Frames erscheinen **im Log**, aber nur, wenn der LIN-Kern mit Log-Level **VERBOSE** übersetzt ist
-(`menuconfig`: `LBA_LIN_CORE_LOG_LEVEL` = 6). Diese Ausgaben werden zur Übersetzungszeit festgelegt und lassen sich zur Laufzeit nicht nachrüsten;
-`log level verbose` wirkt nur bei entsprechender Übersetzung. Die Uhr-Funktionen (`Ct`, `clock.from_cp`) sind im Observer-Betrieb nicht verfügbar.
+ignoriert. Die mitgehörten Frames erscheinen **als INFO im Log** (ein kleinerer Laufzeit-Log-Level unterdrückt sie bewusst, siehe `log level` in
+[USB_DEBUGGER.md](USB_DEBUGGER.md)). Das geht über einen kleinen Patch am LIN-Kern (`patches/truma_observer_log.patch`); ohne Observer ändert sich nichts. Die Uhr-Funktionen (`Ct`, `clock.from_cp`) sind im Observer-Betrieb nicht verfügbar.
 
 ### Master
 
@@ -76,7 +187,7 @@ Siehe [LIN_MASTER.md](LIN_MASTER.md). Der Master hat nichts mit dem Truma-Slave-
 Dometic-Kühlschrank, siehe [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Im Master-Betrieb gibt es über MQTT nur `<base>/status` (`online`, Last-Will
 `offline`) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`). Befehle werden noch ignoriert.
 
-## 4. Kconfig (Hardware und Rolle)
+## 5. Kconfig (Hardware und Rolle)
 
 | Menü | Optionen |
 |---|---|
@@ -86,3 +197,21 @@ Dometic-Kühlschrank, siehe [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Im Master-Bet
 | … → RS485 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` |
 
 Alle Optionen im Überblick: [CONFIG.md](CONFIG.md).
+
+## Haftungsausschluss
+
+**Nutzung auf eigene Gefahr.**
+
+Der LIN-Bus-Adapter in diesem GitHub-Repository ist ein privates Hobbyprojekt, unentgeltlich und ohne Geschäftstätigkeit. Er überwacht und schaltet echte Technik im
+Fahrzeug (Heizung, Gas- und Wassertank, Wasserpumpe, Dachhaube und Dachlüfter, Batterien). Fehler in Software, Einstellungen, Hardware oder Einbau können Geräte, das
+Fahrzeug oder andere Sachen beschädigen und Menschen gefährden.
+
+- Nachbau, Einbau und Nutzung erfolgen vollständig auf eigene Gefahr und eigene Verantwortung.
+- Der LIN-Bus-Adapter ist keine Sicherheitseinrichtung. Er ersetzt weder die Steuerungen und Schutzfunktionen der Hersteller noch Gas-, CO- oder Rauchmelder, das
+  Frostwächter-Ventil oder regelmäßige Kontrollen. Angezeigte Werte und Warnungen können falsch sein, zu spät kommen oder ausbleiben. Verlass dich nicht darauf.
+- Arbeiten an Gasanlage, 230 V und Fahrzeugelektrik nur durch Fachkundige, unter Beachtung der geltenden Vorschriften und der Anleitungen der Hersteller. Der Anschluss
+  an fremde Geräte kann deren Garantie, Gewährleistung oder Zulassung gefährden.
+- Soweit gesetzlich zulässig, haftet der Autor nicht für Schäden jeder Art, die aus der Nutzung des LIN-Bus-Adapters, seiner Dokumentation oder damit gebauter Geräte
+  entstehen oder daraus, dass sie nicht genutzt werden können (siehe auch Abschnitte 15 und 16 der GNU GPL v3). Unberührt bleibt nur die Haftung, die gesetzlich nicht
+  ausgeschlossen werden kann, insbesondere bei Vorsatz und grober Fahrlässigkeit, bei Verletzung von Leben, Körper oder Gesundheit und nach zwingendem
+  Produkthaftungsrecht, soweit es anwendbar ist.

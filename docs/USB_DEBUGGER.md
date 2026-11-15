@@ -21,8 +21,8 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | `role` / `role set master\|slave` | Rolle anzeigen/speichern (wirksam nach `reboot`) |
 | `reboot` | Neustart |
 | `factory-reset` / `factory-reset confirm` | **Werkseinstellungen:** löscht den gesamten NVS-Speicher (Rolle, alle `cfg`-Werte, WLAN-/MQTT-Zugangsdaten, `ota.token`) und startet neu. Ohne `confirm` erscheint nur eine Warnung. Danach verhält sich der Adapter wie frisch geflasht (Rolle laut Kconfig, WLAN aus). Firmware und OTA-Slots bleiben erhalten. Nur über USB, nicht über RS485 |
-| `log on\|off` | Logmeldungen ein/aus (Debugger-Ausgabe bleibt). `on` kehrt zum Kconfig-Level zurück |
-| `log level none\|error\|warn\|info\|debug\|verbose` | Log-Level setzen (Netzwerk-Stack bleibt bei INFO). Zeilen oberhalb des Kconfig-Levels `LBA_LIN_CORE_LOG_LEVEL` gibt es nicht (zur Übersetzungszeit entfernt) |
+| `log on\|off` | Logmeldungen ein/aus (Debugger-Ausgabe bleibt). `on` kehrt zum Start-Level `LBA_LOG_DEFAULT_LEVEL` zurück |
+| `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | Laufzeit-Log-Level setzen (Skala von ESP-IDF). Ohne Tag für alle Komponenten (der Netzwerk-Stack bleibt bei INFO), sonst nur für den Tag: `lin` = LIN-Kern, `truma` = Truma-Anwendungsschicht, oder ein beliebiger Tag. Was der LIN-Kern überhaupt meldet, legt `LBA_LIN_CORE_LOG_LEVEL` zur Übersetzungszeit fest ([CONFIG.md](CONFIG.md)). Die Frames des Observers erscheinen als INFO, ein kleinerer Level unterdrückt sie bewusst |
 | `cfg …` | Laufzeit-Konfiguration, siehe Abschnitt 4 |
 | `lin …` | LIN-Master, siehe Abschnitt 3 (nur im Master-Betrieb) |
 
@@ -106,8 +106,8 @@ Gespeicherte Werte unter den alten Namen werden nicht übernommen und müssen ne
 
 1. `cfg set slave.observer on`, bei Bedarf `cfg set slave.baud 19200` und `cfg set slave.stop 1`
 2. `cfg save`, `reboot`
-3. Die Frames erscheinen im Log, wenn die Firmware mit `LBA_LIN_CORE_LOG_LEVEL` = 6 (VERBOSE) übersetzt ist (siehe [CONFIG.md](CONFIG.md)). Beim Start
-   warnt die Firmware, wenn das nicht der Fall ist.
+3. Die mitgehörten Frames erscheinen **als INFO im Log**. Ein kleinerer Laufzeit-Level (z. B. `log level warn`) unterdrückt sie bewusst, mit `log level info` kommen sie
+   wieder. Beim Start meldet die Firmware, dass der Observer aktiv ist.
 
 Observer aus: immer Truma-Standard (9600 8N2). Observer an und nichts gespeichert: ebenfalls Truma-Standard.
 

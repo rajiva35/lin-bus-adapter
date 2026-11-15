@@ -22,7 +22,9 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   debug_commands.*, rs485*,   MQTT im Master-Betrieb
   master_mqtt.*
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 2 MB)
-components/truma_inetbox/     UNVERÄNDERT: LIN-Kern + Truma-Anwendungsschicht
+components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (update-external.sh), drei Dateien gepatcht
+patches/                      truma_observer_log.patch (Observer-Log, siehe PORTIERUNG.md)
+update-external.sh            Upstream laden, Patches anwenden (--check, --make-patch)
 components/lin_master/        LIN-Master (Break, Frames, Diagnose-Transport, Break-Testwerkzeug), eigenständig
 components/esphome_compat/    Dünne Shims für die wenigen ESPHome-Schnittstellen, die der Kern nutzt
                               (Logging, millis/micros, Component-Scheduler, CallbackManager, GPIO, UART-Wrapper)
@@ -64,7 +66,7 @@ host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-St
 
 Der Host-Test der Bridge verwendet die **echte** `TrumaiNetBoxApp` und speist Heater-/Timer-/Aircon-Statusframes ein (Mapping der Topics,
 Discovery-Inhalte, Befehle → Truma-Actions inkl. Timer-Staging, Uhr-Befehle, Fehlerpfade, Reconnect-Abgleich, HA-Neustart). Der LIN-Test schiebt
-Break/Sync/PID-Bytefolgen durch den unveränderten Kern und prüft die Antwort auf dem TX-Pfad inkl. Prüfsumme sowie das Verwerfen defekter Frames.
+Break/Sync/PID-Bytefolgen durch den Kern (mit Observer-Patch) und prüft die Antwort auf dem TX-Pfad inkl. Prüfsumme sowie das Verwerfen defekter Frames.
 
 ## Beitragen
 

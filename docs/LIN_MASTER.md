@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 120 Prüfungen). **Nicht getestet:** Build mit echtem ESP-IDF, Betrieb
+> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 120 Prüfungen). **Nicht getestet:** Betrieb
 > an Hardware, Verhalten der Truma-/Dometic-Geräte, alle Zeitwerte am Oszilloskop. Zeitwerte unten sind **Rechenwerte**.
 
 Diese Seite beschreibt die Master-Rolle. Hardware, Pins und Rollenumschaltung: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). Bedienung über die Konsole
