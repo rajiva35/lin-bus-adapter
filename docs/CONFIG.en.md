@@ -36,7 +36,7 @@ Values can also be placed beforehand in `sdkconfig.defaults` or a `sdkconfig.def
 | `LBA_MQTT_CLIENT_ID` | `lin-bus-adapter` | choose **uniquely** when several adapters share a network |
 | `LBA_MQTT_BASE_TOPIC` | `lin_bus_adapter` | root of all topics; Truma values under `<base>/truma/…`, adapter values under `<base>/status` and `<base>/info/…` |
 | `LBA_HA_DISCOVERY`, `_PREFIX` | on, `homeassistant` | Home Assistant discovery |
-| `LBA_NODE_ID`, `LBA_DEVICE_NAME` | `lin_bus_adapter`, `LIN-Bus-Adapter` | device identifier and `unique_id` prefix in HA (the Truma appears as device `<node id>_truma`), display name. Choose uniquely with several adapters |
+| `LBA_NODE_ID`, `LBA_DEVICE_NAME` | `lin_bus_adapter`, `LIN-Bus-Adapter` | device identifier and `unique_id` prefix in HA (the Truma appears as device `<node_id>_truma`), display name. Choose uniquely with several adapters |
 | `LBA_NTP_SERVER` | `pool.ntp.org` | SNTP server |
 | `LBA_TIMEZONE` | `CET-1CEST,M3.5.0,M10.5.0/3` | default for `tz` (runtime: `cfg set tz …`). The CP Plus clock is set with **local** time |
 | `LBA_TRUMA_LIN_CHECKSUM_V1/_V2` | V2 (enhanced) | default for `slave.checksum` |

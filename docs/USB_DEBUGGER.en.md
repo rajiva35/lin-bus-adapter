@@ -37,7 +37,7 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | send a frame, 1..8 data bytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | read a response, `0` = automatic length |
 | `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | send and immediately afterwards read a response frame, one bus job without typing delay. The read also runs if the send fails. The checksum applies to both frames |
-| `lin baud [<rate 1200..20000> [1\|2]]` | show or change the master's baud rate/stop bits at runtime (break calculation follows; RAM only) |
+| `lin baud [<rate 1200..20000> [1\|2]]` | show or change the master's baud rate/stop bits at runtime (the break baud rate is recalculated; RAM only) |
 | `lin diag <nad> <sid> [hex…]` | diagnostic request, print the response |
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | show/change break parameters (RAM only) |
 | `lin echo on\|off` | echo check on/off |

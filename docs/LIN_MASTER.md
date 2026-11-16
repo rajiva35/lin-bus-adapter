@@ -13,10 +13,13 @@ Diese Seite beschreibt die Master-Rolle. Hardware, Pins und Rollenumschaltung: [
 
 Komponente `components/lin_master/` (eigenständig, ohne Abhängigkeit zu anderen Teilen des Projekts, eigene Kconfig).
 
+Der Master hat **nichts mit dem Truma-Slave-Code zu tun**: Er steuert keine CP-Plus-Geräte, sondern Geräte am CI-Bus (zuerst der
+Dometic-Kühlschrank RC 10.4). Das exakte Protokoll ist per Reverse Engineering zu ermitteln.
+
 ### Frame-Ablauf (`LinMaster::execute`)
 
 1. Warten bis zum Mindestabstand zum vorigen Frame (Standard: Frame-Maximalzeit).
-2. **Break** (Methode „Baudrate absenken“): Baudrate auf `9600 × 9 / Break-Bits` senken, Byte `0x00` senden (9 dominante Bits),
+2. **Break** (Methode „Baudrate absenken“): Baudrate auf `Baudrate × 9 / Break-Bits` senken (bei 19200 Baud und 13,5 Bit: 12800 Baud), Byte `0x00` senden (9 dominante Bits),
    Baudrate zurück. Das Stoppbit des Trägerbytes bildet den Delimiter.
 3. Echo des Break-Bytes verwerfen, dann **Sync `0x55` + PID in einem Schreibaufruf**.
 4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware).
@@ -24,18 +27,21 @@ Komponente `components/lin_master/` (eigenständig, ohne Abhängigkeit zu andere
 
 Ergebnis: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. Bei Fehlern bleiben die empfangenen Rohbytes erhalten.
 
-### Zeiten (Rechenwerte bei 9600 Baud, 8N2 = 11 Bit/Zeichen, Break 13,5 Bit)
+### Zeiten (Rechenwerte, Break 13,5 Bit)
 
-| Größe | Wert |
-|---|---|
-| Break (Low) | 1406 µs bei Baudrate 6400 (Spezifikation: mindestens 13 Bit = 1354 µs; Slave erkennt ab 11 Bit) |
-| Delimiter | 312 µs (2 Stoppbits bei 6400 Baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` |
-| Frame maximal (8 Datenbytes, Faktor 1,4) | ca. 20,05 ms |
-| Antwort-Timeout (8 Datenbytes) | 18 ms (Faktor × Antwortzeit + 3 ms Reserve) |
+| Größe | 19200 Baud, 8N1 (Standard) | 9600 Baud, 8N2 |
+|---|---|---|
+| Break (Low) | 703 µs bei Break-Baudrate 12800 (Spezifikation: mindestens 13 Bit = 677 µs) | 1406 µs bei Baudrate 6400 (mindestens 13 Bit = 1354 µs; Slave erkennt ab 11 Bit) |
+| Delimiter | 78 µs (1 Stoppbit bei 12800 Baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` | 312 µs (2 Stoppbits bei 6400 Baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` |
+| Header gesamt | ca. 1823 µs (Spezifikation maximal 2479 µs) | ca. 4010 µs (Spezifikation maximal 4958 µs) |
+| Frame maximal (8 Datenbytes, Faktor 1,4) | ca. 9,11 ms | ca. 20,05 ms |
+| Antwort-Timeout (8 Datenbytes) | 10 ms | 18 ms |
+
+Der Antwort-Timeout ist Faktor × Antwortzeit plus 3 ms Reserve. Die Zahlen folgen aus den Formeln im Code (`lin status` zeigt dieselben berechneten Werte), sie sind nicht gemessen.
 
 Quelle der Spezifikationswerte: LIN-Spezifikation laut Hersteller-Dokumenten (NXP/Microchip): Header nominal 34 Bit, Antwort
 10 × (N+1) Bit, Maximalzeiten je 1,4-fach; Prüfung der Maximalzeit ist Sache von Werkzeugen/Tests, nicht der Knoten. Diese Zahlen sind für
-10-Bit-Zeichen angegeben; mit 8N2 (11 Bit) sind es meine Umrechnungen. Ein Hersteller-Erratum beschreibt Slaves, die einen Delimiter von
+10-Bit-Zeichen angegeben (8N1, Standard des Masters); die Spalte 8N2 (11 Bit) enthält meine Umrechnungen. Ein Hersteller-Erratum beschreibt Slaves, die einen Delimiter von
 nur 1 Bit nicht sicher erkennen, deshalb liegt der Standard-Delimiter deutlich darüber.
 
 **Antwortlänge automatisch** (`lin rx <id>` ohne Länge): Der Master liest bis zu 5 ms Stille nach dem letzten Byte und wertet dann
@@ -49,16 +55,15 @@ n−1 Datenbytes + 1 Prüfsummenbyte.
 | `enhanced` | PID **mit** Paritätsbits (Spezifikation) |
 | `enhanced-np` | PID **ohne** Paritätsbits (nur Experimente) |
 
-Der Master hat **nichts mit dem Truma-Slave-Code zu tun**: Er steuert keine CP-Plus-Geräte, sondern Geräte am CI-Bus (zuerst der
-Dometic-Kühlschrank RC 10.4). Das exakte Protokoll ist per Reverse Engineering zu ermitteln. Standard für Sendedaten ist die
+Der Standard für Sendedaten ist die
 Spezifikationsvariante `enhanced` (PID **mit** Paritätsbits; Kconfig `LIN_MASTER_DEFAULT_CHECKSUM`, zur Laufzeit `lin cs …`).
 Sie passt zu den Community-Angaben zum Dometic-CI-Bus (siehe [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md), **nicht verifiziert**). `enhanced-np` bleibt als
 Experimentiervariante erhalten. Beim Lesen werden bei „enhanced“ beide Varianten akzeptiert; die passende nennt das Ergebnis.
 
 ### Baudrate und Stoppbits
 
-Kconfig `LIN_MASTER_BAUD` (Standard **19200**) und `LIN_MASTER_STOP_BITS` (Standard **1**, also 8N1) gelten nur in der Master-Rolle.
-Der Truma-Slave bleibt unverändert bei 9600 8N2. Die Werte stammen aus Community-Quellen zum Dometic-CI-Bus, nicht von Dometic.
+Kconfig `LIN_MASTER_BAUD` (Standard **19200**) und `LIN_MASTER_STOP_BITS` (Standard **1**, also 8N1) gelten nur in der Master-Rolle (zur Laufzeit `master.baud`/`master.stop` bzw. `lin baud`).
+Der Truma-Slave bleibt bei 9600 8N2; nur im Observer-Modus lassen sich seine Werte ändern (`slave.baud`/`slave.stop`, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Die Werte stammen aus Community-Quellen zum Dometic-CI-Bus, nicht von Dometic.
 
 ### Diagnose-Transport (`lin diag`)
 

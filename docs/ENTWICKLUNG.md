@@ -60,7 +60,7 @@ Markenrechtlich geprüft ist nichts.
 
 ```bash
 host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Uhr, MasterMqtt, GitHub-OTA, OTA
-host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 3, 5, 6)
+host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 0, 3, 5, 6)
 host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs (kein echter Build!)
 ```
 

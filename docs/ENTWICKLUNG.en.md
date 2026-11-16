@@ -60,7 +60,7 @@ for trademark issues.
 
 ```bash
 host_test/run_tests.sh            # bridge, LIN slave, LIN master, RS485, net/RS485 commands, console, configuration, clock, MasterMqtt, GitHub OTA, OTA
-host_test/compile_core.sh 7       # compile the LIN core at log level 7 (also 3, 5, 6)
+host_test/compile_core.sh 7       # compile the LIN core at log level 7 (also 0, 3, 5, 6)
 host_test/syntax_check_main.sh    # syntax check of the ESP-IDF files against API stubs (not a real build!)
 ```
 

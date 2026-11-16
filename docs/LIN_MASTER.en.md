@@ -13,10 +13,13 @@ This page describes the master role. Hardware, pins and role switching: [LIN_BUS
 
 Component `components/lin_master/` (self-contained, no dependency on other parts of the project, own Kconfig).
 
+The master has **nothing to do with the Truma slave code**: it does not control CP Plus devices but devices on the CI bus (first the Dometic refrigerator
+RC 10.4). The exact protocol has to be determined by reverse engineering.
+
 ### Frame sequence (`LinMaster::execute`)
 
 1. Wait until the minimum gap to the previous frame has passed (default: maximum frame time).
-2. **Break** ("lower the baud rate" method): lower the baud rate to `9600 × 9 / break bits`, send byte `0x00` (9 dominant bits), restore the baud
+2. **Break** ("lower the baud rate" method): lower the baud rate to `baud rate × 9 / break bits` (at 19200 baud and 13.5 bits: 12800 baud), send byte `0x00` (9 dominant bits), restore the baud
    rate. The stop bit of the carrier byte forms the delimiter.
 3. Discard the echo of the break byte, then **sync `0x55` + PID in one write call**.
 4. Check the echo (TX is read back on RX): deviation = `ECHO_ERROR` (collision/short circuit/no echo hardware).
@@ -24,18 +27,20 @@ Component `components/lin_master/` (self-contained, no dependency on other parts
 
 Result: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. On errors the received raw bytes are kept.
 
-### Timing (calculated values at 9600 baud, 8N2 = 11 bits/character, break 13.5 bits)
+### Timing (calculated values, break 13.5 bits)
 
-| Quantity | Value |
-|---|---|
-| Break (low) | 1406 µs at baud rate 6400 (specification: at least 13 bits = 1354 µs; slave detects from 11 bits) |
-| Delimiter | 312 µs (2 stop bits at 6400 baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` |
-| Maximum frame (8 data bytes, factor 1.4) | approx. 20.05 ms |
-| Response timeout (8 data bytes) | 18 ms (factor × response time + 3 ms reserve) |
+| Quantity | 19200 baud, 8N1 (default) | 9600 baud, 8N2 |
+|---|---|---|
+| Break (low) | 703 µs at break baud rate 12800 (specification: at least 13 bits = 677 µs) | 1406 µs at baud rate 6400 (at least 13 bits = 1354 µs; slave detects from 11 bits) |
+| Delimiter | 78 µs (1 stop bit at 12800 baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` | 312 µs (2 stop bits at 6400 baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` |
+| Header total | approx. 1823 µs (specification maximum 2479 µs) | approx. 4010 µs (specification maximum 4958 µs) |
+| Maximum frame (8 data bytes, factor 1.4) | approx. 9.11 ms | approx. 20.05 ms |
+| Response timeout (8 data bytes) | 10 ms | 18 ms |
+
+The response timeout is factor × response time plus 3 ms reserve. The numbers follow from the formulas in the code (`lin status` shows the same calculated values), they are not measured.
 
 Source of the specification values: LIN specification as per manufacturer documents (NXP/Microchip): header nominal 34 bits, response 10 × (N+1) bits,
-maximum times 1.4 times each; checking the maximum time is a matter for tools/tests, not for the nodes. These numbers are given for 10-bit characters; with
-8N2 (11 bits) they are my conversions. A manufacturer erratum describes slaves that do not reliably detect a delimiter of only 1 bit, which is why the default
+maximum times 1.4 times each; checking the maximum time is a matter for tools/tests, not for the nodes. These numbers are given for 10-bit characters (8N1, the master's default); the 8N2 column (11 bits) contains my conversions. A manufacturer erratum describes slaves that do not reliably detect a delimiter of only 1 bit, which is why the default
 delimiter is well above that.
 
 **Automatic response length** (`lin rx <id>` without length): the master reads until 5 ms of silence after the last byte and then evaluates n−1 data bytes
@@ -49,16 +54,15 @@ delimiter is well above that.
 | `enhanced` | PID **with** parity bits (specification) |
 | `enhanced-np` | PID **without** parity bits (experiments only) |
 
-The master has **nothing to do with the Truma slave code**: it does not control CP Plus devices but devices on the CI bus (first the Dometic refrigerator
-RC 10.4). The exact protocol has to be determined by reverse engineering. The default for sent data is the specification variant `enhanced` (PID **with**
+The default for sent data is the specification variant `enhanced` (PID **with**
 parity bits; Kconfig `LIN_MASTER_DEFAULT_CHECKSUM`, at runtime `lin cs …`). It matches the community information on the Dometic CI bus (see
 [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md), **not verified**). `enhanced-np` is kept as an experimental variant. When reading, both variants are accepted for
 "enhanced"; the result names the matching one.
 
 ### Baud rate and stop bits
 
-Kconfig `LIN_MASTER_BAUD` (default **19200**) and `LIN_MASTER_STOP_BITS` (default **1**, i.e. 8N1) only apply in the master role. The Truma slave stays at
-9600 8N2. The values come from community sources on the Dometic CI bus, not from Dometic.
+Kconfig `LIN_MASTER_BAUD` (default **19200**) and `LIN_MASTER_STOP_BITS` (default **1**, i.e. 8N1) only apply in the master role (at runtime `master.baud`/`master.stop` or `lin baud`). The Truma slave stays at
+9600 8N2; only in observer mode can its values be changed (`slave.baud`/`slave.stop`, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). The values come from community sources on the Dometic CI bus, not from Dometic.
 
 ### Diagnostic transport (`lin diag`)
 

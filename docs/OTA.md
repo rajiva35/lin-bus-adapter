@@ -3,12 +3,12 @@
 [🇩🇪 Deutsch](OTA.md) | [🇬🇧 English](OTA.en.md)
 
 Die Firmware kann sich selbst über WLAN aktualisieren, ausschließlich per **Pull**: Die Firmware lädt das Image von
-einer URL. Einen Push (Upload auf den ESP) gibt es nicht. **Was das Update auslöst, ist noch nicht festgelegt.**
-Geplant sind MQTT und das RS485-Interface; beide rufen dieselbe Funktion `ota_start_url()` auf. **Ohne einen solchen
-Auslöser tut der Updater im laufenden Betrieb nichts.** Voraussetzung ist eine bestehende WLAN-Verbindung; WLAN selbst
-soll später per Konfiguration aktivierbar sein.
+einer URL. Einen Push (Upload auf den ESP) gibt es nicht. **Ausgelöst wird das Update per RS485** (`#:CO>#`, Codierung
+in [RS485.md](RS485.md)); der Befehl ruft die Funktion `ota_start_url()` auf. **Ein Auslöser per MQTT gibt es noch nicht.** Ohne
+Auslöser tut der Updater im laufenden Betrieb nichts. Voraussetzung ist eine bestehende WLAN-Verbindung; WLAN lässt sich per
+`wifi.enable` (USB-Konsole) oder per RS485 (`#:CW>#`) einschalten.
 
-> **Teststand:** Die Logik des Updaters ist auf dem Host mit Fakes der ESP-IDF-API getestet (71 Prüfungen:
+> **Teststand:** Die Logik des Updaters ist auf dem Host mit Fakes der ESP-IDF-API getestet (Updater: 95 Prüfungen, GitHub-Quelle: 102 Prüfungen:
 > Erfolgsablauf, falsches Projekt, Fehlerpfade des Downloads, fehlschlagende Image-Prüfung, Busy-Flag, Abbruch,
 > Rollback-Entscheidung). Mutationstests mit absichtlich eingebauten Fehlern (Image-Prüfung, Abbruchlogik) wurden vom
 > Test erkannt.
@@ -48,7 +48,7 @@ Ohne `rm sdkconfig` bleibt die alte Partitionstabelle („Single factory app“)
 erhalten, solange Offset und Größe gleich geblieben sind; im Zweifel `idf.py erase-flash` vor dem Flashen (löscht
 dann auch NVS).
 
-Danach funktioniert das normale Flashen aus VS Code weiter (siehe 6).
+Danach funktioniert das normale Flashen aus VS Code weiter (siehe Abschnitt 7).
 
 ## 3. Wie ein Update abläuft
 
@@ -68,8 +68,8 @@ Danach funktioniert das normale Flashen aus VS Code weiter (siehe 6).
    * Firmware stürzt vorher ab oder startet (z. B. durch den Watchdog) neu → der Bootloader startet beim nächsten
      Reset wieder den **alten** Slot.
 
-Der Gesundheitscheck verlangt bewusst **nicht**, dass WLAN oder MQTT laufen, weil beides später abschaltbar sein
-soll. Ob das neue Image die LIN-Kommunikation tatsächlich korrekt führt, prüft er nicht (ob der CP Plus anfragt,
+Der Gesundheitscheck verlangt bewusst **nicht**, dass WLAN oder MQTT laufen, weil beides abschaltbar ist
+(`wifi.enable`). Ob das neue Image die LIN-Kommunikation tatsächlich korrekt führt, prüft er nicht (ob der CP Plus anfragt,
 hängt vom Fahrzeug ab). Wer das will, ergänzt es im Lambda in `app_main`.
 
 Die Bestätigung betrifft nur OTA-Updates. Ein per USB geflashtes Image gilt nach meiner Annahme nicht als „zu prüfen“ (nicht an Hardware geprüft); der Code bestätigt nur, wenn die IDF den Zustand „zu prüfen“ meldet.
@@ -94,7 +94,7 @@ Fehlermeldungen (Auswahl): `falsches Projekt im Image: '…'`, `Image-Header nic
 `Download konnte nicht gestartet werden: …`, `Übertragung fehlgeschlagen: …`, `Übertragung unvollständig`,
 `Image ungültig (Prüfung fehlgeschlagen)`, `Abschluss fehlgeschlagen: …`.
 
-**Zwei Auslöser gleichzeitig (z. B. MQTT und RS485):** Nur der erste Aufruf von `ota_start_url()` startet ein Update.
+**Zwei Auslöser gleichzeitig (heute nur RS485, später z. B. zusätzlich MQTT):** Nur der erste Aufruf von `ota_start_url()` startet ein Update.
 Jeder weitere Aufruf gibt sofort `false` zurück, schreibt `Update läuft bereits` ins Log und stört das laufende Update
 nicht (Status, Fortschritt und URL bleiben unverändert). Die neue URL geht verloren. `false` bedeutet auch „URL
 ungültig“ (leer oder länger als 512 Zeichen); ein Auslöser, der dem Absender eine genaue Antwort geben will,
@@ -117,7 +117,7 @@ Download ist ebenfalls unkritisch, solange der Boot-Slot noch nicht umgeschaltet
 Hardware geprüft).
 
 Der Statuscallback läuft in dem Task, der das Update ausführt (dem Download-Task), und darf nicht blockieren.
-Ein RS485- oder MQTT-Handler ruft nur `ota_start_url()` auf und liest den Fortschritt über Status bzw. Callback.
+Ein RS485- (oder künftiger MQTT-) Handler ruft nur `ota_start_url()` auf und liest den Fortschritt über Status bzw. Callback.
 
 ## 5. Update-Datei erzeugen
 
@@ -136,51 +136,7 @@ Klartext-HTTP lehnt `esp_https_ota` standardmäßig ab; dafür gibt es in `menuc
 Bezeichnung nicht geprüft). Ein Server mit eigenem Zertifikat würde zusätzlich ein eingebettetes CA-Zertifikat
 brauchen, das hier nicht enthalten ist.
 
-## 6. Normales Flashen funktioniert weiter
-
-OTA ersetzt USB nicht, es kommt dazu:
-
-* `idf.py flash` / Flash-Button in VS Code: schreibt Bootloader, Partitionstabelle und App und startet danach aus
-  `ota_0`. Nach meinem Wissen wird dabei auch die Slot-Auswahl in `otadata` zurückgesetzt (nicht an Ihrer
-  Konfiguration geprüft).
-* `idf.py app-flash`: schreibt nur die App. Ausreichend, solange sich Partitionstabelle und Bootloader nicht geändert
-  haben.
-* Nach jeder Änderung an `partitions.csv` oder den Bootloader-Optionen: vollständig flashen.
-* Konsole: UART0 (USB), LIN: UART2. Beides ist unabhängig.
-
-## 7. Wichtige Einschränkungen und Risiken
-
-**LIN während des Updates.** Beim Schreiben und Löschen des Flashs wird der Flash-Cache kurzzeitig abgeschaltet. Der
-UART-Interrupt des LIN-Kerns liegt nicht im IRAM (`CONFIG_UART_ISR_IN_IRAM` ist nicht gesetzt, damit das
-Zeitverhalten unverändert bleibt). Während eines Updates können deshalb LIN-Frames verloren gehen oder verspätet
-bearbeitet werden. Wie `esp_https_ota` das Löschen und Schreiben der Sektoren zeitlich verteilt, habe ich nicht
-geprüft, und Messwerte dazu habe ich nicht. Empfehlung: Updates nur bei ruhender Heizung ausführen und beim ersten echten Versuch beobachten
-(`lin/cp_plus_connected`, Log). Zeigt sich ein Problem, wäre `CONFIG_UART_ISR_IN_IRAM` der nächste Schritt; das
-verändert aber die Interrupt-Belegung des LIN-Kerns und müsste dann gesondert bewertet werden.
-
-**Zugriffsschutz.** Der Updater prüft **nicht, wer ihn auslöst**, und das Image ist **nicht signiert**. Sobald ein
-MQTT-Befehl oder ein RS485-Kommando das Update auslösen kann, kann es jeder, der diesen Weg erreicht. Für den späteren
-Auslöser sollte der Zugang beschränkt werden (Broker-ACL, Authentifizierung). Secure Boot und Flash-Verschlüsselung
-sind nicht aktiviert.
-
-**Speicher.** Der Pull-Download läuft mit TLS in einem Task mit 8 KB Stack. Wie viel Heap dabei neben WLAN und einer
-ggf. gleichzeitigen TLS-MQTT-Verbindung frei bleibt, habe ich nicht gemessen.
-
-**Grenzen von Rollback.** Das neue Image wird nur zurückgenommen, wenn der Gesundheitscheck scheitert oder die
-Firmware vor der Bestätigung neu startet. Ein Fehler, der erst später auftritt, wird nicht automatisch
-zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern ein gültiger Vorgänger vorhanden ist.
-
-## 8. Noch offen
-
-* **Quellen:** direkter https-Link oder GitHub-API mit Token (siehe Abschnitt „Quelle“). Test: `tools/rs485_test.py <port> ota`.
-* **Erledigt (RS485):** `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in [RS485.md](RS485.md)). Die Quelle steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`),
-  es gibt keinen Weg, sie zur Laufzeit zu ändern. Noch offen: Auslöser per MQTT und Statusmeldungen (`ota/…`-Topics o. ä.).
-* **Erledigt:** WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist
-  persistent (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
-* Versionsanzeige über MQTT (aktuell nur im Log).
-* Versions-/Downgrade-Schutz, Signierung der Images.
-
-## Quelle: GitHub-Release (privates Repository) oder direkter Link
+## 6. Quelle des Updates: GitHub-Release (privates Repository) oder direkter Link
 
 Welche Quelle `#:CO>#` benutzt, entscheidet **nur** `LBA_GITHUB_OTA_TOKEN` (menuconfig, *LIN-Bus-Adapter (lba) → OTA-Update*; Code: `main/github_asset.*`, `main/github_resolve.*`):
 
@@ -216,7 +172,41 @@ Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), ni
 * **Update-Kette:** Ein per OTA eingespieltes Release-Image hat kein menuconfig-Token. Damit sich das Gerät danach weiter aus dem privaten Repository aktualisieren kann, das Token einmal per `cfg set ota.token …` und `cfg save` im NVS ablegen (NVS bleibt bei OTA erhalten). Ist das Repository öffentlich, wird nichts davon gebraucht.
 * Das Token wird nie geloggt, nicht in Fehlertexte übernommen und nicht angezeigt; die Kopie im HTTP-Header wird nach der Anfrage überschrieben. Im NVS liegt es im Klartext (wie WLAN- und MQTT-Passwort), ausgelesen werden kann es nur mit Zugriff auf den Flash.
 
-## Test mit eigenem Server
+## 7. Normales Flashen funktioniert weiter
+
+OTA ersetzt USB nicht, es kommt dazu:
+
+* `idf.py flash` / Flash-Button in VS Code: schreibt Bootloader, Partitionstabelle und App und startet danach aus
+  `ota_0`. Nach meinem Wissen wird dabei auch die Slot-Auswahl in `otadata` zurückgesetzt (nicht an deiner
+  Konfiguration geprüft).
+* `idf.py app-flash`: schreibt nur die App. Ausreichend, solange sich Partitionstabelle und Bootloader nicht geändert
+  haben.
+* Nach jeder Änderung an `partitions.csv` oder den Bootloader-Optionen: vollständig flashen.
+* Konsole: UART0 (USB), LIN: UART2. Beides ist unabhängig.
+
+## 8. Wichtige Einschränkungen und Risiken
+
+**LIN während des Updates.** Beim Schreiben und Löschen des Flashs wird der Flash-Cache kurzzeitig abgeschaltet. Der
+UART-Interrupt des LIN-Kerns liegt nicht im IRAM (`CONFIG_UART_ISR_IN_IRAM` ist nicht gesetzt, damit das
+Zeitverhalten unverändert bleibt). Während eines Updates können deshalb LIN-Frames verloren gehen oder verspätet
+bearbeitet werden. Wie `esp_https_ota` das Löschen und Schreiben der Sektoren zeitlich verteilt, habe ich nicht
+geprüft, und Messwerte dazu habe ich nicht. Empfehlung: Updates nur bei ruhender Heizung ausführen und beim ersten echten Versuch beobachten
+(`lin/cp_plus_connected`, Log). Zeigt sich ein Problem, wäre `CONFIG_UART_ISR_IN_IRAM` der nächste Schritt; das
+verändert aber die Interrupt-Belegung des LIN-Kerns und müsste dann gesondert bewertet werden.
+
+**Zugriffsschutz.** Der Updater prüft **nicht, wer ihn auslöst**, und das Image ist **nicht signiert**. Das Update lässt sich
+per RS485-Kommando auslösen, also kann es jeder, der den RS485-Bus erreicht. Kommt später ein MQTT-Auslöser dazu, sollte
+dessen Zugang beschränkt werden (Broker-ACL, Authentifizierung). Secure Boot und Flash-Verschlüsselung
+sind nicht aktiviert.
+
+**Speicher.** Der Pull-Download läuft mit TLS in einem Task mit 8 KB Stack. Wie viel Heap dabei neben WLAN und einer
+ggf. gleichzeitigen TLS-MQTT-Verbindung frei bleibt, habe ich nicht gemessen.
+
+**Grenzen von Rollback.** Das neue Image wird nur zurückgenommen, wenn der Gesundheitscheck scheitert oder die
+Firmware vor der Bestätigung neu startet. Ein Fehler, der erst später auftritt, wird nicht automatisch
+zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern ein gültiger Vorgänger vorhanden ist.
+
+## 9. Test mit eigenem Server
 
 Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) führt das Update aus, **B** ist das Release-Image (aus dem Workflow, Token leer). Zum Wiedererkennen unterscheiden sich A und B in `LBA_ADAPTER_VERSION` (`main/lba_version.h`, sichtbar als MQTT `info/version`). Mit eigenem https-Server statt GitHub: Token leer und `LBA_OTA_URL = https://…`.
 
@@ -225,4 +215,18 @@ Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) füh
 * **Größe:** das Image muss in einen Slot passen (0x1F0000 = 2.031.616 Byte).
 * **Geprüft wird nur der Projektname** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), nicht die Version: dasselbe Image lässt sich also erneut einspielen.
 * **Rollback ohne Codeänderung:** Direkt nach dem OTA-Neustart (vor `Neues Image bestätigt`, 30 s) `reboot` eingeben, der Bootloader startet wieder den alten Slot.
-* Der RS485-Befehlsablauf steht in [RS485.md](RS485.md), die Schritt-für-Schritt-Prüfung in der Hardwaretest-Checkliste. `tools/rs485_test.py <port> ota [cancel=<Prozent>]` zeigt den OTA-Status zyklisch und bricht auf Wunsch bei einem Prozentwert ab.
+* Der RS485-Befehlsablauf steht in [RS485.md](RS485.md), die Statusabfrage zeigt das Testwerkzeug. `tools/rs485_test.py <port> ota [cancel=<Prozent>]` zeigt den OTA-Status zyklisch und bricht auf Wunsch bei einem Prozentwert ab.
+
+## 10. Stand und offene Punkte
+
+**Umgesetzt:**
+
+* Auslöser per RS485: `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in [RS485.md](RS485.md)). Testwerkzeug: `tools/rs485_test.py <port> ota`.
+* Quelle: direkter https-Link oder GitHub-API mit Token (Abschnitt 6). Sie steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`), nur das Token lässt sich zur Laufzeit setzen (`cfg set ota.token`).
+* WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist persistent (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
+* Die Adapter-Version steht über MQTT unter `<base>/info/version` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)).
+
+**Offen:**
+
+* Auslöser per MQTT und Statusmeldungen zum Fortschritt (`ota/…`-Topics o. ä.).
+* Versions-/Downgrade-Schutz, Signierung der Images.

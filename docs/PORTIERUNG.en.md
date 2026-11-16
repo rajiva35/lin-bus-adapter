@@ -113,7 +113,7 @@ did **not** change:
   additionally be set without NTP via MQTT, and without Wi-Fi via RS485.
 * ESPHome automations/triggers (`on_heater_message`) and everything that only appears in the example YAMLs (scripts, `api`, `ota`, `logger`, web server, status
   LED, …).
-* **OTA trigger:** the OTA updater exists (see [OTA.en.md](OTA.en.md)) but still without a trigger (MQTT command and/or RS485 command).
+* **OTA trigger via MQTT:** the OTA updater (see [OTA.en.md](OTA.en.md)) is so far only triggered via RS485 (`#:CO>#`), an MQTT command is still missing.
 * TLS client certificates (server verification via the CA bundle only).
 
 ## 8. Test status
@@ -130,5 +130,5 @@ did **not** change:
 | Test against a real Home Assistant instance | **not performed** (discovery JSON is checked structurally: well-formedness, unique `unique_id`, largest message 990 bytes) |
 
 Most likely to be adapted in a real build: signatures of the `esp-mqtt`/`esp_netif_sntp` calls in `mqtt_esp.cpp` and `wifi.cpp` as well as the
-`esp_https_ota`/`esp_ota_*` calls in `ota_update.cpp`, if an IDF version differs. (Your local build with the state before OTA ran through; it thereby confirms the
+`esp_https_ota`/`esp_ota_*` calls in `ota_update.cpp`, if an IDF version differs. (The author's local build with the state before OTA ran through; it thereby confirms the
 remaining files against a real IDF.)

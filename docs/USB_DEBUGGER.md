@@ -37,7 +37,7 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | Frame senden, 1..8 Datenbytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | Antwort lesen, `0` = Länge automatisch |
 | `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | Senden und unmittelbar danach einen Antwort-Frame lesen, ein Bus-Auftrag ohne Tippverzögerung. Der Lesevorgang läuft auch, wenn das Senden fehlschlägt. Die Prüfsumme gilt für beide Frames |
-| `lin baud [<rate 1200..20000> [1\|2]]` | Baudrate/Stoppbits des Masters anzeigen oder zur Laufzeit ändern (Break-Berechnung folgt; nur RAM) |
+| `lin baud [<rate 1200..20000> [1\|2]]` | Baudrate/Stoppbits des Masters anzeigen oder zur Laufzeit ändern (die Break-Baudrate wird neu berechnet; nur RAM) |
 | `lin diag <nad> <sid> [hex…]` | Diagnose-Anfrage, Antwort ausgeben |
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | Break-Parameter anzeigen/ändern (nur RAM) |
 | `lin echo on\|off` | Echo-Prüfung ein/aus |

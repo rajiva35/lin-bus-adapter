@@ -118,8 +118,7 @@ nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchles
   stellt die CP-Plus-Uhr. Die Uhr lässt sich außerdem ohne NTP per MQTT setzen, und ohne WLAN per RS485.
 * ESPHome-Automationen/Trigger (`on_heater_message`) und alles, was nur in den Beispiel-YAMLs steht
   (Skripte, `api`, `ota`, `logger`, Webserver, Status-LED, …).
-* **OTA-Auslöser:** Der OTA-Updater ist vorhanden (siehe [OTA.md](OTA.md)), aber noch ohne Auslöser (MQTT-Befehl und/oder
-  RS485-Kommando).
+* **OTA-Auslöser per MQTT:** Der OTA-Updater (siehe [OTA.md](OTA.md)) wird bisher nur per RS485 (`#:CO>#`) ausgelöst, ein MQTT-Befehl fehlt noch.
 * TLS-Client-Zertifikate (nur Server-Prüfung über das CA-Bündel).
 
 ## 8. Teststatus
@@ -137,4 +136,4 @@ nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchles
 
 Am ehesten bei einem echten Build anzupassen: Signaturen der `esp-mqtt`-/`esp_netif_sntp`-Aufrufe in `mqtt_esp.cpp`
 und `wifi.cpp` sowie der `esp_https_ota`-/`esp_ota_*`-Aufrufe in `ota_update.cpp`, falls eine IDF-Version abweicht.
-(Ihr lokaler Build mit dem Stand vor OTA lief durch; er bestätigt damit die übrigen Dateien gegen eine echte IDF.)
+(Der lokale Build des Autors mit dem Stand vor OTA lief durch; er bestätigt damit die übrigen Dateien gegen eine echte IDF.)

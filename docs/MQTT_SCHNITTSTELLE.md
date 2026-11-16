@@ -9,8 +9,8 @@ Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Da
 
 | Bereich | Topic | Inhalt |
 |---|---|---|
-| Adapter | `<basis>/status`, `<basis>/info/…` | Verfügbarkeit, Adapter-Version, Rolle, WLAN, Laufzeit. Rollenunabhängig, gibt es auch im Master-Betrieb. |
-| Truma | `<basis>/truma/…` | Alle Werte und Befehle der Truma-Anwendung (Heizung, Klima, Timer, Uhr). Gerätekomponenten weiterer Geräte bekommen ein eigenes Unterthema, z. B. später `<basis>/dometic_rc10/…`. |
+| Adapter | `<base>/status`, `<base>/info/…` | Verfügbarkeit, Adapter-Version, Rolle, WLAN, Laufzeit. Rollenunabhängig, gibt es auch im Master-Betrieb. |
+| Truma | `<base>/truma/…` | Alle Werte und Befehle der Truma-Anwendung (Heizung, Klima, Timer, Uhr). Gerätekomponenten weiterer Geräte bekommen ein eigenes Unterthema, z. B. später `<base>/dometic_rc10/…`. |
 
 Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angegeben, `heater/room/mode` bedeutet also
 `lin_bus_adapter/truma/heater/room/mode`. Die Adapter-Topics sind in Abschnitt 2 ausdrücklich als solche gekennzeichnet.
@@ -27,7 +27,7 @@ Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angege
 | Zahlen | Dezimalpunkt, ohne Einheit. Ganze Zahlen ohne Nachkommastelle (`22`), sonst eine Stelle (`21.5`). |
 | Unbekannt | Ist ein Zahlenwert nicht verfügbar (z. B. Wassertemperatur, solange der CP Plus noch keinen liefert), ist der Payload der Text `unknown`. |
 | Temperaturen | °C. Nachkommastellen in Befehlen werden **abgeschnitten** (`22.7` → `22`), wie in der ESPHome-Version. Ausnahme Klimaanlage: dort wird **gerundet**. |
-| Verfügbarkeit des Adapters | `<basis>/status` ist `online`, solange der Adapter am Broker hängt. Fällt sie aus, setzt der Broker über den Last-Will `offline` (retained, QoS 1). |
+| Verfügbarkeit des Adapters | `<base>/status` ist `online`, solange der Adapter am Broker hängt. Fällt sie aus, setzt der Broker über den Last-Will `offline` (retained, QoS 1). |
 | Aktualisierungsrate | Der LIN-Kern meldet neue Zustände im 500-ms-Takt, die Bridge veröffentlicht nur **Änderungen**. |
 | Befehlsweg | Ein Befehl wird nicht sofort „gesetzt“, sondern beim nächsten passenden Bus-Zyklus an den CP Plus übertragen. Der **Zustand ändert sich erst, wenn der CP Plus ihn bestätigt** (typisch einige Sekunden). Einzige Ausnahme: die Timer-Parameter (Abschnitt 5). |
 | Rückmeldung | Jeder Befehl wird auf `command_result` quittiert (siehe 2). Das heißt nur „angenommen“ bzw. „abgelehnt“, nicht „vom CP Plus bestätigt“. |
@@ -35,7 +35,7 @@ Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angege
 ### Nach dem Verbinden (Reihenfolge)
 
 1. Die Bridge abonniert alle `…/set`-Topics (26 Stück) und `<discovery-prefix>/status`.
-2. `<basis>/status` = `online` (retained, QoS 1).
+2. `<base>/status` = `online` (retained, QoS 1).
 3. Alle bereits ermittelten Home-Assistant-Discovery-Nachrichten.
 4. Alle zwischengespeicherten Zustände (kompletter Abgleich nach jedem Reconnect).
 
@@ -49,21 +49,21 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
 | `lin/bus_fault` | `ON`/`OFF` | Fault-Pin des LIN-Treibers meldet einen Fehler (nur mit konfiguriertem Fault-Pin, sonst immer `OFF`). |
-| `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Adapter-Version steht unter `<basis>/info/version`. |
+| `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Adapter-Version steht unter `<base>/info/version`. |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
 
-**Adapter-Topics** (`<basis>/…`, **nicht** unter `truma/`; im Slave- und im Master-Betrieb vorhanden, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)):
+**Adapter-Topics** (`<base>/…`, **nicht** unter `truma/`; im Slave- und im Master-Betrieb vorhanden, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)):
 
 | Topic | Werte | Beschreibung |
 |---|---|---|
-| `<basis>/status` | `online`, `offline` | Verbindungsstatus des Adapters (Last-Will), QoS 1. Gilt als Verfügbarkeit für **alle** HA-Entities. |
-| `<basis>/info/version` | Text | Version des LIN-Bus-Adapters (SemVer, `LBA_ADAPTER_VERSION`), z. B. `0.1.0`. |
-| `<basis>/info/role` | `slave`, `master` | Tatsächlich laufende Rolle am LIN-Bus. |
-| `<basis>/info/role_requested` | `slave`, `master` | Gewählte Rolle. Weicht sie von `info/role` ab, wurde der Master abgelehnt (Bus-Prüfung) oder ein Neustart steht aus. |
-| `<basis>/info/ip` | Text | IP-Adresse (alle 10 s geprüft). |
-| `<basis>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
-| `<basis>/info/uptime` | Zahl, Sekunden | Laufzeit. |
+| `<base>/status` | `online`, `offline` | Verbindungsstatus des Adapters (Last-Will), QoS 1. Gilt als Verfügbarkeit für **alle** HA-Entities. |
+| `<base>/info/version` | Text | Version des LIN-Bus-Adapters (SemVer, `LBA_ADAPTER_VERSION`), z. B. `0.1.0`. |
+| `<base>/info/role` | `slave`, `master` | Tatsächlich laufende Rolle am LIN-Bus. |
+| `<base>/info/role_requested` | `slave`, `master` | Gewählte Rolle. Weicht sie von `info/role` ab, wurde der Master abgelehnt (Bus-Prüfung) oder ein Neustart steht aus. |
+| `<base>/info/ip` | Text | IP-Adresse (alle 10 s geprüft). |
+| `<base>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
+| `<base>/info/uptime` | Zahl, Sekunden | Laufzeit. |
 
 Fehlertexte in `command_result`:
 
@@ -266,7 +266,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
   `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
   `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
   Truma-Gerät ebenfalls `<node_id>_truma`.
-* **Verfügbarkeit:** `<basis>/status` (`online`/`offline`), für beide Geräte dasselbe Topic.
+* **Verfügbarkeit:** `<base>/status` (`online`/`offline`), für beide Geräte dasselbe Topic.
 * **Unbekannte Werte:** Zahlen-Sensoren und Klima-Ist-Temperaturen haben ein `value_template`, das den Payload
   `unknown` als „unbekannt“ darstellt.
 * **Erneutes Senden:** Nach jedem (Re)Connect und wenn Home Assistant seine „online“-Nachricht auf
