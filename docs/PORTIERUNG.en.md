@@ -110,7 +110,7 @@ did **not** change:
 * `components/truma_cooler` (separate component for the refrigerator/cooler).
 * `time` platform `TrumaTime` (sets the ESP clock from the CP Plus clock): not ported as a platform, but the function exists as the setting `clock.from_cp` (the CP
   Plus sets the ESP clock, SNTP is then not used). The default is the opposite direction: SNTP sets the ESP clock, the bridge sets the CP Plus clock. The clock can
-  additionally be set without Wi-Fi via MQTT/RS485.
+  additionally be set without NTP via MQTT, and without Wi-Fi via RS485.
 * ESPHome automations/triggers (`on_heater_message`) and everything that only appears in the example YAMLs (scripts, `api`, `ota`, `logger`, web server, status
   LED, …).
 * **OTA trigger:** the OTA updater exists (see [OTA.en.md](OTA.en.md)) but still without a trigger (MQTT command and/or RS485 command).

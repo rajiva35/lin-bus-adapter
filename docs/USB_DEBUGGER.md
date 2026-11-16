@@ -79,7 +79,8 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `wifi.enable` | sofort | `off` | WLAN (und damit MQTT/OTA) ein/aus; Einschalten nur mit SSID. Auch per RS485 `#:CW>#`/`#:CW<#` (dort sofort gespeichert) |
 | `wifi.ssid`, `wifi.pass` | beim nächsten Einschalten | leer | Primäres Netz (Passwort leer = offen, sonst 8..63 Zeichen) |
 | `wifi.ssid2`, `wifi.pass2` | beim nächsten Einschalten | leer | Rückfallnetz |
-| `mqtt.uri`, `mqtt.user`, `mqtt.pass` | beim nächsten Einschalten | leer | Broker (`mqtt://`, `mqtts://`, `ws://`, `wss://`), leer = MQTT aus |
+| `mqtt.uri` | beim nächsten Einschalten | leer | Broker-Adresse **inklusive Port**, z. B. `mqtt://192.168.1.10:1883` oder `mqtts://broker.example:8883`. Schema `mqtt://`, `mqtts://`, `ws://` oder `wss://`. Einen eigenen Port-Schlüssel gibt es nicht. Ohne Port gilt der Standardport des Schemas (nach `esp-mqtt`: 1883, 8883, 80, 443). Leer = MQTT aus |
+| `mqtt.user`, `mqtt.pass` | beim nächsten Einschalten | leer | Benutzername und Passwort des Brokers (nicht in die URI schreiben). Leer = ohne Anmeldung |
 | `ota.token` | beim nächsten OTA-Start | leer | GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Standard aus menuconfig. Wird nie angezeigt; `cfg save` legt es im NVS ab (überlebt OTA). Details: [OTA.md](OTA.md) |
 | `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone, z. B. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nicht im Observer-Betrieb und nicht im Master. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
@@ -130,8 +131,9 @@ Observer aus: immer Truma-Standard (9600 8N2). Observer an und nichts gespeicher
 
 ### Uhr ohne WLAN
 
-Ohne WLAN/NTP kann die Uhr per RS485 (`#:Ct>HHMMSS#`, siehe [RS485.md](RS485.md)) oder MQTT (`clock/set_time/set`) gestellt werden. Mit
-`clock.from_cp on` übernimmt die ESP-Uhr die Zeit des CP Plus (bevorzugter Weg ohne WLAN).
+Ohne WLAN geht das Stellen der Uhr nur per RS485 (`#:Ct>HHMMSS#`, siehe [RS485.md](RS485.md)). MQTT (`clock/set_time/set`) braucht WLAN und einen Broker,
+aber kein Internet und kein NTP (z. B. ein lokales WLAN mit Broker). Mit `clock.from_cp on` übernimmt die ESP-Uhr die Zeit des CP Plus (bevorzugter Weg ohne
+WLAN und ohne NTP).
 
 ### Verhalten bei Updates und Rollback
 

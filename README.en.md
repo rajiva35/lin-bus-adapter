@@ -46,7 +46,7 @@
 * **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, factory reset →
   [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
 * **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
-* **Clock without Wi-Fi:** set the CP Plus clock via MQTT or RS485, or the other way round let the ESP clock follow the CP Plus.
+* **Clock without Wi-Fi/NTP:** set the CP Plus clock via RS485 (works without Wi-Fi), via MQTT (needs Wi-Fi and a broker, but no internet/NTP), or the other way round let the ESP clock follow the CP Plus.
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
 
 All documents: [docs/](docs/) — hardware [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md) · settings [CONFIG.en.md](docs/CONFIG.en.md) ·

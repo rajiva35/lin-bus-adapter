@@ -79,7 +79,8 @@ via USB; `ota.token` is never shown.
 | `wifi.enable` | immediately | `off` | Wi-Fi (and with it MQTT/OTA) on/off; switching on requires an SSID. Also via RS485 `#:CW>#`/`#:CW<#` (stored immediately there) |
 | `wifi.ssid`, `wifi.pass` | next time it is switched on | empty | primary network (empty password = open, otherwise 8..63 characters) |
 | `wifi.ssid2`, `wifi.pass2` | next time it is switched on | empty | fallback network |
-| `mqtt.uri`, `mqtt.user`, `mqtt.pass` | next time it is switched on | empty | broker (`mqtt://`, `mqtts://`, `ws://`, `wss://`), empty = MQTT off |
+| `mqtt.uri` | next time it is switched on | empty | broker address **including the port**, e.g. `mqtt://192.168.1.10:1883` or `mqtts://broker.example:8883`. Scheme `mqtt://`, `mqtts://`, `ws://` or `wss://`. There is no separate port key. Without a port the scheme's default port applies (per `esp-mqtt`: 1883, 8883, 80, 443). Empty = MQTT off |
+| `mqtt.user`, `mqtt.pass` | next time it is switched on | empty | broker user name and password (do not put them in the URI). Empty = no login |
 | `ota.token` | next OTA start | empty | GitHub token (PAT) for OTA from a private repository. Empty = default from menuconfig. Never shown; `cfg save` stores it in NVS (survives OTA). Details: [OTA.en.md](OTA.en.md) |
 | `tz` | reboot | Kconfig (CET/CEST) | POSIX time zone, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Not in observer operation and not in master. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
@@ -130,8 +131,8 @@ Observer off: always the Truma default (9600 8N2). Observer on and nothing store
 
 ### Clock without Wi-Fi
 
-Without Wi-Fi/NTP the clock can be set via RS485 (`#:Ct>HHMMSS#`, see [RS485.en.md](RS485.en.md)) or MQTT (`clock/set_time/set`). With `clock.from_cp on` the
-ESP clock takes over the CP Plus time (preferred way without Wi-Fi).
+Without Wi-Fi the clock can only be set via RS485 (`#:Ct>HHMMSS#`, see [RS485.en.md](RS485.en.md)). MQTT (`clock/set_time/set`) needs Wi-Fi and a broker, but no
+internet and no NTP (e.g. a local Wi-Fi with a broker). With `clock.from_cp on` the ESP clock takes over the CP Plus time (preferred way without Wi-Fi and without NTP).
 
 ### Behaviour on updates and rollback
 

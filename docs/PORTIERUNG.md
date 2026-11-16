@@ -115,7 +115,7 @@ nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchles
 * `components/truma_cooler` (separate Komponente für den Kühlschrank/Cooler).
 * `time`-Plattform `TrumaTime` (stellt die ESP-Uhr nach der CP-Plus-Uhr): als Plattform nicht portiert, die Funktion gibt es aber als Einstellung
   `clock.from_cp` (CP Plus stellt die ESP-Uhr, SNTP wird dann nicht benutzt). Standard ist die Gegenrichtung: SNTP stellt die ESP-Uhr, die Bridge
-  stellt die CP-Plus-Uhr. Die Uhr lässt sich außerdem ohne WLAN per MQTT/RS485 setzen.
+  stellt die CP-Plus-Uhr. Die Uhr lässt sich außerdem ohne NTP per MQTT setzen, und ohne WLAN per RS485.
 * ESPHome-Automationen/Trigger (`on_heater_message`) und alles, was nur in den Beispiel-YAMLs steht
   (Skripte, `api`, `ota`, `logger`, Webserver, Status-LED, …).
 * **OTA-Auslöser:** Der OTA-Updater ist vorhanden (siehe [OTA.md](OTA.md)), aber noch ohne Auslöser (MQTT-Befehl und/oder

@@ -154,7 +154,7 @@ Stufe, `gas`/`diesel` setzt sie auf 0.
 |---|---|---|---|
 | `clock/time` | lesen | `HH:MM:SS` | Uhrzeit, die der CP Plus anzeigt. |
 | `clock/sync/set` | schreiben | beliebig (Konvention: `PRESS`) | Schreibt die **ESP-Uhr** sofort in die CP-Plus-Uhr (lokale Zeit). |
-| `clock/set_time/set` | schreiben | `HH:MM:SS` (auch `HH:MM` oder `HHMMSS`) | Stellt die ESP-Uhr auf diese Uhrzeit und schreibt sie in den CP Plus. **Funktioniert auch ohne WLAN/NTP.** Das Datum behält die ESP-Uhr (ohne gültige Uhr dient das Build-Datum als Platzhalter). |
+| `clock/set_time/set` | schreiben | `HH:MM:SS` (auch `HH:MM` oder `HHMMSS`) | Stellt die ESP-Uhr auf diese Uhrzeit und schreibt sie in den CP Plus. **Funktioniert auch ohne Internet/NTP** (MQTT braucht aber WLAN und Broker; ohne WLAN geht es per RS485, siehe [RS485.md](RS485.md)). Das Datum behält die ESP-Uhr (ohne gültige Uhr dient das Build-Datum als Platzhalter). |
 | `clock/set_time` | lesen | `HH:MM:SS` | Zuletzt erfolgreich gesetzte Uhrzeit (Zustand des HA-Textfelds). |
 | `clock/from_cp` | lesen | `ON`/`OFF` | Richtung: `ON` = der CP Plus stellt die ESP-Uhr, `OFF` = die ESP-Uhr (SNTP oder gesetzt) stellt den CP Plus (Standard). |
 | `clock/from_cp/set` | schreiben | `ON`/`OFF` | Richtung umschalten, **dauerhaft gespeichert** (`clock.from_cp`). Bei `ON` wird SNTP nicht benutzt. |
@@ -322,7 +322,7 @@ mosquitto_pub -t lin_bus_adapter/truma/heater/water/target_temperature/set -m 80
 # Gas + 900 W Zusatz
 mosquitto_pub -t lin_bus_adapter/truma/heater/energy_mix/set -m mix_1
 
-# CP-Plus-Uhr stellen (ESP-Uhr übertragen) bzw. auf eine Uhrzeit setzen, auch ohne WLAN/NTP
+# CP-Plus-Uhr stellen (ESP-Uhr übertragen) bzw. auf eine Uhrzeit setzen, auch ohne Internet/NTP
 mosquitto_pub -t lin_bus_adapter/truma/clock/sync/set -m PRESS
 mosquitto_pub -t lin_bus_adapter/truma/clock/set_time/set -m 13:45:00
 

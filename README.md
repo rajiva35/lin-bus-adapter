@@ -46,7 +46,7 @@
 * **USB-Debugger:** Konsole für `lin …`-Befehle (Frames senden/lesen, Diagnose, Break-Test), Laufzeit-Konfiguration (`cfg`), Log-Level,
   Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
 * **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).
-* **Uhr auch ohne WLAN:** CP-Plus-Uhr per MQTT oder RS485 stellen, oder umgekehrt die ESP-Uhr vom CP Plus übernehmen.
+* **Uhr auch ohne WLAN/NTP:** CP-Plus-Uhr per RS485 stellen (geht ohne WLAN), per MQTT (braucht WLAN und Broker, aber kein Internet/NTP), oder umgekehrt die ESP-Uhr vom CP Plus übernehmen.
 * **OTA-Updates:** zwei App-Slots, Rollback, Pull-Update von GitHub (auch privates Repository) → [OTA.md](docs/OTA.md).
 
 Alle Dokumente: [docs/](docs/) — Hardware [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md) · Einstellungen [CONFIG.md](docs/CONFIG.md) ·
