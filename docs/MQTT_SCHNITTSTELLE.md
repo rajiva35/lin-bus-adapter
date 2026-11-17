@@ -261,8 +261,9 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
 
 * **Topic:** `<discovery-prefix>/<komponente>/<node_id>/<object_id>/config`, retained, QoS 1.
   `object_id` ist der Topic-Pfad mit `_` statt `/`, z. B. `homeassistant/climate/lin_bus_adapter_truma/heater_room/config`.
-* **Geräte:** Zwei Geräte in Home Assistant. Der **Adapter** (`identifiers` = Node-ID, Name = *Gerätename*, `sw_version` = Adapter-Version)
-  trägt `info/version`, `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. Die **Truma** (`identifiers` = `<node_id>_truma`,
+* **Geräte:** Zwei Geräte in Home Assistant. Der **Adapter** (`identifiers` = Node-ID, Name = *Gerätename*, `sw_version` = Adapter-Version,
+  fest: `manufacturer` = `Rajiva Stevenson`, `configuration_url` = `https://github.com/rajiva35/lin-bus-adapter`)
+  trägt `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. Die Adapter-Version hat keine eigene Entität (sie steht in `sw_version`); das Topic `<base>/info/version` bleibt. Die **Truma** (`identifiers` = `<node_id>_truma`,
   `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
   `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
   Truma-Gerät ebenfalls `<node_id>_truma`.
@@ -292,7 +293,7 @@ gestartet werden.
 | HA-Typ | Entities |
 |---|---|
 | `climate` | *Room* (`heater/room`, Modi off/heat, Gebläse off/low/medium/high, 5–30 °C), *Water* (`heater/water`, off/heat, 40–80 °C in 20er-Schritten), *Aircon* (`aircon`, off/cool/heat/heat_cool/fan_only, Gebläse auto/low/medium/high, 16–31 °C), *Aircon Auto* (`aircon_auto`, experimentell, standardmäßig deaktiviert) |
-| `sensor` | Raum-/Wassertemperatur, Aircon-Temperatur, Fehlercode, Betriebszustand (Zahl/Text), CP-Plus-Uhr, Firmware, Heizungstyp, IP, WLAN-Signal, Laufzeit; deaktiviert: Rohwerte, PID-22-Bytes, Vent-Mode |
+| `sensor` | Raum-/Wassertemperatur, Aircon-Temperatur, Fehlercode, Betriebszustand (Zahl/Text), CP-Plus-Uhr, iNet-Box-Software, Heizungstyp, IP, WLAN-Signal, Laufzeit; deaktiviert: Rohwerte, PID-22-Bytes, Vent-Mode |
 | `binary_sensor` | CP Plus verbunden, LIN-Bus-Fehler, Raum-/Wasserheizung aktiv, Heizungsfehler, Energiemix (Gas **oder** Diesel je nach Typ, Mix 1/2, Elektro), Timer Raum/Wasser, Klimaanlage vorhanden; deaktiviert: Heizanforderung, 230 V, Aircon Auto aktiv |
 | `number` | Raum-Soll (0–30), Wasser-Soll (0–80, Schritt 20), Elektro-Leistung (0–1800, Schritt 900), Timer-Raumtemperatur (0–30), Aircon-Soll (15–31), Aircon-Licht (0–5); deaktiviert: Aircon-Auto-Soll |
 | `select` | Gebläse (Heizungstyp-abhängig), Energiemix, Timer-Gebläse, Timer-Wasser, Timer-Energiemix, Aircon-Modus, Aircon-Gebläse |

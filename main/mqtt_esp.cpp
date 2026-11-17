@@ -4,6 +4,7 @@
 
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "mqtt_backoff.h"
 #include "sdkconfig.h"
 
 namespace lin_bus_adapter {
@@ -12,13 +13,26 @@ static const char *const TAG = "lba_mqtt_esp";
 
 void EspMqttTransport::start(MqttListener *listener, const std::string &base_topic, const MqttCredentials &creds) {
   std::lock_guard<std::mutex> lock(this->mu_);
-  if (this->client_ != nullptr)
+  if (this->want_)
     return;  // läuft schon
+  this->want_ = true;
   this->creds_ = creds;
   this->listener_ = listener;
   this->status_topic_ = base_topic + "/status";
   this->client_id_ = CONFIG_LBA_MQTT_CLIENT_ID;
+  this->refused_count_ = 0;
+  this->retry_phase_ = RETRY_NONE;
+  if (this->retry_timer_ == nullptr) {
+    esp_timer_create_args_t targs = {};
+    targs.callback = &EspMqttTransport::retry_cb_;
+    targs.arg = this;
+    targs.name = "mqtt_retry";
+    esp_timer_create(&targs, &this->retry_timer_);
+  }
+  this->open_locked_();
+}
 
+void EspMqttTransport::open_locked_() {
   esp_mqtt_client_config_t cfg = {};
   cfg.broker.address.uri = this->creds_.uri.c_str();
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
@@ -49,8 +63,7 @@ void EspMqttTransport::start(MqttListener *listener, const std::string &base_top
   esp_mqtt_client_start(this->client_);
 }
 
-void EspMqttTransport::stop() {
-  std::lock_guard<std::mutex> lock(this->mu_);
+void EspMqttTransport::close_locked_() {
   if (this->client_ == nullptr)
     return;
   if (this->connected_)  // Verfügbarkeit selbst auf offline setzen (Last-Will greift nur bei unsauberem Abbruch)
@@ -61,7 +74,37 @@ void EspMqttTransport::stop() {
   const bool was_connected = this->connected_.exchange(false);
   if (was_connected && this->listener_ != nullptr)
     this->listener_->on_mqtt_disconnected();
+}
+
+void EspMqttTransport::stop() {
+  std::lock_guard<std::mutex> lock(this->mu_);
+  this->want_ = false;
+  this->retry_phase_ = RETRY_NONE;
+  if (this->retry_timer_ != nullptr)
+    esp_timer_stop(this->retry_timer_);
+  if (this->client_ == nullptr)
+    return;
+  this->close_locked_();
   ESP_LOGI(TAG, "MQTT gestoppt");
+}
+
+// esp_timer-Task. Phase 1 (kurz nach der Ablehnung): Client beenden, damit esp-mqtt nicht im 5-s-Takt weiter versucht.
+// Phase 2 (nach der Wartezeit): Client neu anlegen und starten.
+void EspMqttTransport::retry_cb_(void *arg) {
+  auto *self = static_cast<EspMqttTransport *>(arg);
+  std::lock_guard<std::mutex> lock(self->mu_);
+  if (!self->want_)
+    return;  // stop() war schneller
+  const int phase = self->retry_phase_.load();
+  if (phase == RETRY_STOP) {
+    self->close_locked_();
+    self->retry_phase_ = RETRY_START;
+    esp_timer_start_once(self->retry_timer_, self->retry_delay_us_.load());
+  } else if (phase == RETRY_START) {
+    self->retry_phase_ = RETRY_NONE;
+    ESP_LOGI(TAG, "MQTT: neuer Anmeldeversuch");
+    self->open_locked_();
+  }
 }
 
 bool EspMqttTransport::publish(const std::string &topic, const std::string &payload, int qos, bool retain) {
@@ -87,6 +130,7 @@ void EspMqttTransport::event_handler_(void *arg, esp_event_base_t, int32_t id, v
   switch ((esp_mqtt_event_id_t) id) {
     case MQTT_EVENT_CONNECTED:
       ESP_LOGI(TAG, "MQTT verbunden");
+      self->refused_count_ = 0;
       self->connected_ = true;
       self->listener_->on_mqtt_connected();
       break;
@@ -103,6 +147,18 @@ void EspMqttTransport::event_handler_(void *arg, esp_event_base_t, int32_t id, v
       }
       break;
     case MQTT_EVENT_ERROR:
+      if (ev->error_handle != nullptr && ev->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED) {
+        const int code = (int) ev->error_handle->connect_return_code;
+        if (mqtt_refusal_needs_backoff(code) && self->retry_phase_.load() == RETRY_NONE && self->retry_timer_ != nullptr) {
+          const uint32_t wait_s = mqtt_refused_backoff_s(++self->refused_count_);
+          ESP_LOGE(TAG, "MQTT-Anmeldung abgelehnt (Code %d: %s). Naechster Versuch in %u s; Daten mit cfg set mqtt.user / mqtt.pass pruefen",
+                   code, mqtt_refused_text(code), (unsigned) wait_s);
+          self->retry_delay_us_ = (uint64_t) wait_s * 1000000ULL;
+          self->retry_phase_ = RETRY_STOP;
+          esp_timer_start_once(self->retry_timer_, 100 * 1000);  // der Client darf nicht aus seinem eigenen Task beendet werden
+          break;
+        }
+      }
       ESP_LOGW(TAG, "MQTT-Fehler (Typ %d)", ev->error_handle ? (int) ev->error_handle->error_type : -1);
       break;
     default:

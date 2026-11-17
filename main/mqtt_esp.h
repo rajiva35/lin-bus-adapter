@@ -3,6 +3,7 @@
 #include <mutex>
 #include <string>
 
+#include "esp_timer.h"
 #include "mqtt_client.h"
 #include "mqtt_transport.h"
 
@@ -30,6 +31,9 @@ class EspMqttTransport : public MqttTransport {
 
  private:
   static void event_handler_(void *arg, esp_event_base_t base, int32_t id, void *data);
+  static void retry_cb_(void *arg);  // esp_timer-Task: Client nach abgelehnter Anmeldung beenden und später neu starten
+  void open_locked_();                // legt den Client an und startet ihn (mu_ gehalten)
+  void close_locked_();               // beendet und zerstört den Client (mu_ gehalten)
   std::mutex mu_;  // schützt client_ gegen stop() während publish()/subscribe()
   esp_mqtt_client_handle_t client_{nullptr};
   MqttListener *listener_{nullptr};
@@ -37,6 +41,14 @@ class EspMqttTransport : public MqttTransport {
   std::string status_topic_;
   std::string client_id_;
   MqttCredentials creds_;  // Zeiger daraus gehen an esp-mqtt, deshalb als Member
+  // Abgelehnte Anmeldung: esp-mqtt würde alle 5 s neu versuchen. Stattdessen wird der Client beendet und nach einer längeren Wartezeit
+  // neu gestartet (mqtt_backoff.h). start()/stop() setzen alles zurück.
+  enum Retry : int { RETRY_NONE = 0, RETRY_STOP = 1, RETRY_START = 2 };
+  esp_timer_handle_t retry_timer_{nullptr};
+  std::atomic<int> retry_phase_{RETRY_NONE};
+  std::atomic<uint64_t> retry_delay_us_{0};
+  std::atomic<int> refused_count_{0};
+  bool want_{false};  // start() ohne folgendes stop(); unter mu_
 };
 
 }  // namespace lin_bus_adapter

@@ -146,6 +146,7 @@ bool check_token(const std::string &v, std::string *err) {  // sichtbare ASCII-Z
 
 const char *const kOtaTokenNote = "gilt beim nächsten Start eines OTA-Updates (#:CO>#)";
 const char *const kWifiNote = "gilt beim nächsten Einschalten von WLAN (cfg set wifi.enable off, dann on)";
+const char *const kMqttNote = "bei laufendem WLAN startet MQTT sofort mit den neuen Daten neu, sonst beim nächsten Einschalten von WLAN";
 
 }  // namespace
 
@@ -158,9 +159,9 @@ const std::vector<CfgKey> &config_keys() {
       {"wifi.pass", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, "WLAN-Passwort (leer = offenes Netz, sonst 8..63 Zeichen)", nullptr, kWifiNote},
       {"wifi.ssid2", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, "Zweites Netz (Rückfall nach 5 Fehlversuchen), leer = keins", nullptr, kWifiNote},
       {"wifi.pass2", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, "Passwort des zweiten Netzes", nullptr, kWifiNote},
-      {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, false, "Broker, z. B. mqtt://192.168.1.10:1883. Leer = MQTT aus", check_mqtt_uri, kWifiNote},
-      {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Benutzer (leer = anonym)", nullptr, kWifiNote},
-      {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Passwort", nullptr, kWifiNote},
+      {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, false, "Broker, z. B. mqtt://192.168.1.10:1883. Leer = MQTT aus", check_mqtt_uri, kMqttNote},
+      {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Benutzer (leer = anonym)", nullptr, kMqttNote},
+      {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Passwort", nullptr, kMqttNote},
       {"ota.token", CfgType::STR, CFG_BOTH, "", 20, 255, nullptr, false,
        "GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Token aus menuconfig (LBA_GITHUB_OTA_TOKEN), falls dort gesetzt. "
        "Wird nie angezeigt",

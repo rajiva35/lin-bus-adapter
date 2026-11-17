@@ -1,5 +1,7 @@
 #include "wifi.h"
 
+#include "wifi_reason.h"
+
 #include <atomic>
 #include <cstring>
 
@@ -59,10 +61,12 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
     s_connected = false;
     s_ip[0] = '\0';
     s_fail_count++;
+    const int reason = data != nullptr ? (int) ((wifi_event_sta_disconnected_t *) data)->reason : -1;
     // Nach 5 erfolglosen Versuchen zum anderen Netz wechseln (falls konfiguriert).
     if (second_configured() && s_fail_count % 5 == 0)
       s_use_second = !s_use_second;
-    ESP_LOGW(TAG, "WLAN getrennt (Versuch %d), neuer Versuch in 2 s", s_fail_count);
+    ESP_LOGW(TAG, "WLAN getrennt (Versuch %d), Grund %d: %s, neuer Versuch in 2 s", s_fail_count, reason,
+             wifi_disconnect_reason_text(reason));
     esp_timer_start_once(s_reconnect_timer, 2 * 1000 * 1000);
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     auto *ev = (ip_event_got_ip_t *) data;

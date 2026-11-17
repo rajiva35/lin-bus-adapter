@@ -79,8 +79,8 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `wifi.enable` | sofort | `off` | WLAN (und damit MQTT/OTA) ein/aus; Einschalten nur mit SSID. Auch per RS485 `#:CW>#`/`#:CW<#` (dort sofort gespeichert) |
 | `wifi.ssid`, `wifi.pass` | beim nächsten Einschalten | leer | Primäres Netz (Passwort leer = offen, sonst 8..63 Zeichen) |
 | `wifi.ssid2`, `wifi.pass2` | beim nächsten Einschalten | leer | Rückfallnetz |
-| `mqtt.uri` | beim nächsten Einschalten | leer | Broker-Adresse **inklusive Port**, z. B. `mqtt://192.168.1.10:1883` oder `mqtts://broker.example:8883`. Schema `mqtt://`, `mqtts://`, `ws://` oder `wss://`. Einen eigenen Port-Schlüssel gibt es nicht. Ohne Port gilt der Standardport des Schemas (nach `esp-mqtt`: 1883, 8883, 80, 443). Leer = MQTT aus |
-| `mqtt.user`, `mqtt.pass` | beim nächsten Einschalten | leer | Benutzername und Passwort des Brokers (nicht in die URI schreiben). Leer = ohne Anmeldung |
+| `mqtt.uri` | sofort (MQTT startet neu) | leer | Broker-Adresse **inklusive Port**, z. B. `mqtt://192.168.1.10:1883` oder `mqtts://broker.example:8883`. Schema `mqtt://`, `mqtts://`, `ws://` oder `wss://`. Einen eigenen Port-Schlüssel gibt es nicht. Ohne Port gilt der Standardport des Schemas (nach `esp-mqtt`: 1883, 8883, 80, 443). Leer = MQTT aus |
+| `mqtt.user`, `mqtt.pass` | sofort (MQTT startet neu) | leer | Benutzername und Passwort des Brokers (nicht in die URI schreiben). Leer = ohne Anmeldung |
 | `ota.token` | beim nächsten OTA-Start | leer | GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Standard aus menuconfig. Wird nie angezeigt; `cfg save` legt es im NVS ab (überlebt OTA). Details: [OTA.md](OTA.md) |
 | `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone, z. B. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nicht im Observer-Betrieb und nicht im Master. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
@@ -118,7 +118,9 @@ Observer aus: immer Truma-Standard (9600 8N2). Observer an und nichts gespeicher
   gesetzte SSID allein schaltet nichts ein.
 * **Einschalten braucht `wifi.ssid`.** `cfg set wifi.enable on` ohne SSID wird abgelehnt; die Zugangsdaten müssen also zuerst über die USB-Konsole
   gesetzt werden (über RS485 lassen sie sich nicht einstellen).
-* MQTT läuft, wenn WLAN läuft **und** `mqtt.uri` gesetzt ist. Beim Ausschalten meldet der Adapter vorher `offline` auf `<base>/status`.
+* MQTT läuft, wenn WLAN läuft **und** `mqtt.uri` gesetzt ist; gestartet wird es erst, wenn das WLAN verbunden ist. Beim Ausschalten meldet der Adapter vorher `offline` auf `<base>/status`.
+* Ändern sich `mqtt.uri`, `mqtt.user` oder `mqtt.pass` bei laufendem WLAN, startet MQTT sofort mit den neuen Daten neu.
+* **Anmeldung abgelehnt** (falscher Benutzer oder falsches Passwort, nicht autorisiert): Der Adapter schreibt den Grund ins Log und versucht es nicht alle 5 s, sondern nach 60 s, dann 2, 4, 8 und höchstens alle 15 Minuten. Andere Fehler (Broker nicht erreichbar) werden weiter alle 5 s wiederholt.
 * **Ausschalten bei laufendem OTA ist nicht möglich** (Konsole: abgelehnt, RS485: Fehler `0x05`). Erst das Update abbrechen.
 * `wifi.*` und `mqtt.*` werden bei jedem Einschalten aus dem **aktuellen RAM-Stand** gelesen, auch ungespeichert. Änderungen im laufenden Betrieb gelten ab
   dem nächsten Aus/Ein, nicht erst nach einem Neustart.

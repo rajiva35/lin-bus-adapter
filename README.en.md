@@ -124,7 +124,7 @@ Tests without ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.en.md](docs/ENTWICKL
 ## Request for attribution
 
 The LIN bus adapter is a hobby project with a lot of work behind it. If you use code, protocols or ideas from it for your own project — even privately —
-please name the LIN bus adapter with a link to <https://github.com/rajiva35/lin-bus-adapter>. This is a request, not a license condition. Anyone who passes on code
+please name the LIN bus adapter with a link to <https://github.com/rajiva35/lin-bus-adapter>. This is a request, not a license condition (the fixed device information in the adapter is an exception, see section [License](#license)). Anyone who passes on code
 from lin-bus-adapter has to keep the notices anyway (see [License](LICENSE)).
 
 ---
@@ -157,3 +157,8 @@ open-source projects or were only determined so that the devices can work togeth
 ## License
 
 GPL-3.0, like the original project (see [License](LICENSE)).
+
+**Additional term (GPL-3.0, section 7):** The adapter reports fixed device information to Home Assistant: manufacturer `Rajiva Stevenson` and
+configuration URL `https://github.com/rajiva35/lin-bus-adapter`. These two values are
+author and origin attributions. They must be kept unchanged in the source code, also in modified versions. Modified versions must be marked as
+such and must not give the impression of being the original.

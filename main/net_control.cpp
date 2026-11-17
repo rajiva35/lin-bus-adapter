@@ -38,18 +38,49 @@ void NetControl::boot() {
   }
 }
 
+std::string NetControl::mqtt_key_now_() const {
+  return cfg_.get("mqtt.uri") + "\n" + cfg_.get("mqtt.user") + "\n" + cfg_.get("mqtt.pass");
+}
+
+void NetControl::mqtt_sync_locked_() {
+  if (!running_ || cfg_.get("mqtt.uri").empty()) {
+    if (mqtt_running_) {
+      ops_.mqtt_stop();
+      mqtt_running_ = false;
+    }
+    mqtt_pending_ = false;
+    return;
+  }
+  if (mqtt_running_ && mqtt_key_ != mqtt_key_now_()) {
+    ESP_LOGI(TAG, "MQTT-Zugangsdaten geändert: MQTT wird neu gestartet");
+    ops_.mqtt_stop();
+    mqtt_running_ = false;
+  }
+  if (!mqtt_running_)
+    mqtt_pending_ = true;
+}
+
+void NetControl::poll() {
+  std::lock_guard<std::mutex> lock(mu_);
+  if (!running_ || !mqtt_pending_ || !ops_.wifi_connected || !ops_.wifi_connected())
+    return;
+  mqtt_key_ = mqtt_key_now_();
+  mqtt_pending_ = false;
+  mqtt_running_ = true;
+  ops_.mqtt_start();
+}
+
 std::string NetControl::apply_locked_() {
   const bool want = cfg_.wifi_enabled();
   if (want && !running_) {
     ESP_LOGI(TAG, "WLAN wird eingeschaltet");
     ops_.wifi_start();
     running_ = true;
-    if (!cfg_.get("mqtt.uri").empty()) {
-      ops_.mqtt_start();
-      mqtt_running_ = true;
-    } else {
+    if (cfg_.get("mqtt.uri").empty())
       ESP_LOGI(TAG, "MQTT aus (mqtt.uri leer; cfg set mqtt.uri ...)");
-    }
+    else
+      ESP_LOGI(TAG, "MQTT startet, sobald das WLAN verbunden ist");
+    mqtt_sync_locked_();
   } else if (!want && running_) {
     if (ops_.ota_busy && ops_.ota_busy()) {  // nicht abschalten; der Schalter springt zurück auf "an"
       std::string e;
@@ -61,8 +92,11 @@ std::string NetControl::apply_locked_() {
       ops_.mqtt_stop();
       mqtt_running_ = false;
     }
+    mqtt_pending_ = false;
     ops_.wifi_stop();
     running_ = false;
+  } else if (want && running_) {
+    mqtt_sync_locked_();  // z. B. mqtt.uri/user/pass wurden im Betrieb geändert
   }
   return "";
 }

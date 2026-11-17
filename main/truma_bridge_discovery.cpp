@@ -45,7 +45,12 @@ void TrumaBridge::disc_base_(Json &j, const std::string &key, const std::string 
   Json dev;
   dev.arr("identifiers", {this->disc_node_()});
   if (this->disc_adapter_) {
-    dev.s("name", this->cfg_.device_name).s("model", "ESP32 LIN-Bus-Adapter").s("sw_version", LBA_ADAPTER_VERSION);
+    // manufacturer und configuration_url sind feste Herkunftsangaben (Zusatzbedingung zur GPL-3.0, siehe README, Abschnitt Lizenz): nicht ändern.
+    dev.s("name", this->cfg_.device_name)
+        .s("manufacturer", "Rajiva Stevenson")
+        .s("model", "ESP32 LIN-Bus-Adapter")
+        .s("sw_version", LBA_ADAPTER_VERSION)
+        .s("configuration_url", "https://github.com/rajiva35/lin-bus-adapter");
   } else {
     dev.s("name", this->cfg_.truma_device_name)
         .s("manufacturer", "Truma")
@@ -149,7 +154,7 @@ void TrumaBridge::disc_climate_(const ClimateDef &c) {
 // Adapter-Gerät: rollenunabhängige Diagnose (<base>/info/...). Die Werte setzt main über set_info().
 void TrumaBridge::build_adapter_discovery_() {
   this->disc_adapter_ = true;
-  this->disc_sensor_("info/version", "Firmware", "", "", true);
+  // Keine Firmware-Entität: die Adapter-Version steht schon im Gerät (sw_version). Das Topic <base>/info/version bleibt.
   this->disc_sensor_("info/role", "Role", "", "", true);
   this->disc_sensor_("info/ip", "IP Address", "", "", true);
   this->disc_sensor_("info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength", true);

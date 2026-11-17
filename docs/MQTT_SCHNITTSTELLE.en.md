@@ -253,8 +253,9 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
 
 * **Topic:** `<discovery-prefix>/<component>/<node_id>/<object_id>/config`, retained, QoS 1. `object_id` is the topic path with `_` instead of `/`, e.g.
   `homeassistant/climate/lin_bus_adapter_truma/heater_room/config`.
-* **Devices:** Two devices in Home Assistant. The **adapter** (`identifiers` = node id, name = *device name*, `sw_version` = adapter version) carries
-  `info/version`, `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
+* **Devices:** Two devices in Home Assistant. The **adapter** (`identifiers` = node id, name = *device name*, `sw_version` = adapter version,
+  fixed: `manufacturer` = `Rajiva Stevenson`, `configuration_url` = `https://github.com/rajiva35/lin-bus-adapter`) carries
+  `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The adapter version has no entity of its own (it is in `sw_version`); the topic `<base>/info/version` stays. The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
   `sw_version` = Truma version) carries all other entities. `unique_id` = `<node_id>_<object_id>` (adapter) or `<node_id>_truma_<object_id>` (Truma). The
   topic segment `<node_id>` is also `<node_id>_truma` for the Truma device.
 * **Availability:** `<base>/status` (`online`/`offline`), the same topic for both devices.
@@ -280,7 +281,7 @@ bridge restarted.
 | HA type | Entities |
 |---|---|
 | `climate` | *Room* (`heater/room`, modes off/heat, fan off/low/medium/high, 5–30 °C), *Water* (`heater/water`, off/heat, 40–80 °C in steps of 20), *Aircon* (`aircon`, off/cool/heat/heat_cool/fan_only, fan auto/low/medium/high, 16–31 °C), *Aircon Auto* (`aircon_auto`, experimental, disabled by default) |
-| `sensor` | room/water temperature, aircon temperature, error code, operating state (number/text), CP Plus clock, firmware, heater type, IP, Wi-Fi signal, uptime; disabled: raw values, PID 22 bytes, vent mode |
+| `sensor` | room/water temperature, aircon temperature, error code, operating state (number/text), CP Plus clock, iNet Box software, heater type, IP, Wi-Fi signal, uptime; disabled: raw values, PID 22 bytes, vent mode |
 | `binary_sensor` | CP Plus connected, LIN bus fault, room/water heating active, heater error, energy mix (gas **or** diesel depending on type, mix 1/2, electric), timer room/water, air conditioner present; disabled: heating demand, 230 V, aircon auto active |
 | `number` | room target (0–30), water target (0–80, step 20), electric power (0–1800, step 900), timer room temperature (0–30), aircon target (15–31), aircon light (0–5); disabled: aircon auto target |
 | `select` | fan (heater type dependent), energy mix, timer fan, timer water, timer energy mix, aircon mode, aircon fan |

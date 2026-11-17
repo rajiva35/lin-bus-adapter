@@ -322,9 +322,14 @@ static void run_on_net_worker(const std::function<void()> &fn) {
 
 static void main_loop_task(void *) {
   uint32_t last_info_ms = 0;
+  uint32_t last_net_ms = 0;
   std::string last_ip;
   for (;;) {
     const uint32_t now = millis();
+    if (s_net != nullptr && now - last_net_ms >= 500) {  // MQTT starten, sobald das WLAN verbunden ist
+      last_net_ms = now;
+      s_net->poll();
+    }
     s_loop_alive_ms = now;
     if (s_active == LinRole::SLAVE) {
       s_app->scheduler_tick(now);  // Intervalle (Log-Queue alle 50 ms) + update() alle 500 ms
@@ -478,9 +483,9 @@ extern "C" void app_main(void) {
   };
   register_debug_commands(s_debug);
   register_config_commands(*s_console, *s_cfg, [](const std::string &key) -> std::string {
-    // Nur ohne Neustart wirksame Schlüssel kommen hierher: wifi.enable (sofort), master.* (sofort); wifi.*/mqtt.* gelten erst beim
-    // nächsten Einschalten von WLAN und brauchen hier nichts.
-    if (key == "wifi.enable")
+    // Nur ohne Neustart wirksame Schlüssel kommen hierher: wifi.enable und mqtt.* (sofort), master.* (sofort); wifi.ssid/pass(2)
+    // gelten erst beim nächsten Einschalten von WLAN und brauchen hier nichts.
+    if (key == "wifi.enable" || key.compare(0, 5, "mqtt.") == 0)  // mqtt.*: im Betrieb startet MQTT mit den neuen Daten neu
       return s_net->apply();
     if (key == "clock.from_cp") {
       if (s_clock == nullptr)

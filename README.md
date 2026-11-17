@@ -125,7 +125,7 @@ Tests ohne ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.md](docs/ENTWICKLUNG.md
 
 Der LIN-Bus-Adapter ist ein Hobbyprojekt mit viel Arbeit dahinter. Wenn du Code, Protokolle oder Ideen daraus
 für dein eigenes Projekt nutzt – auch privat –, nenne bitte den LIN-Bus-Adapter mit Link auf
-<https://github.com/rajiva35/lin-bus-adapter>. Das ist eine Bitte, keine Lizenzbedingung. Wer Code aus
+<https://github.com/rajiva35/lin-bus-adapter>. Das ist eine Bitte, keine Lizenzbedingung (die festen Geräteangaben im Adapter sind eine Ausnahme, siehe Abschnitt [Lizenz](#lizenz)). Wer Code aus
 lin-bus-adapter weitergibt, muss die Hinweise ohnehin stehen lassen (siehe [Lizenz](LICENSE)).
 
 ---
@@ -159,3 +159,8 @@ Open-Source-Projekten oder wurden nur ermittelt, damit die Geräte zusammenarbei
 ## Lizenz
 
 GPL-3.0, wie das Originalprojekt (siehe [Lizenz](LICENSE)).
+
+**Zusätzliche Bedingung (GPL-3.0, Abschnitt 7):** Der Adapter meldet in Home Assistant feste Geräteangaben: als Hersteller `Rajiva Stevenson`
+und als Konfigurations-URL `https://github.com/rajiva35/lin-bus-adapter`. Diese beiden Angaben sind
+Urheber- und Herkunftsangaben. Sie müssen im Quellcode unverändert erhalten bleiben, auch in veränderten Fassungen. Veränderte Fassungen müssen als
+solche gekennzeichnet sein und dürfen nicht den Eindruck erwecken, das Original zu sein.

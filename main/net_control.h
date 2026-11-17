@@ -7,7 +7,8 @@
 //   * Start:       boot() startet WLAN, wenn der gespeicherte Wert "an" ist und eine SSID gesetzt ist
 // Regeln: Einschalten braucht wifi.ssid. Ausschalten ist bei laufendem OTA nicht möglich (erst abbrechen).
 // Beim Einschalten werden die Zugangsdaten (wifi.*, mqtt.*) aus dem aktuellen RAM-Stand der Konfiguration gelesen (auch ungespeichert).
-// MQTT läuft genau dann, wenn WLAN läuft und mqtt.uri gesetzt ist. Zugangsdaten, die sich während des Betriebs ändern, gelten ab dem
+// MQTT soll laufen, wenn WLAN läuft und mqtt.uri gesetzt ist; gestartet wird es erst, wenn das WLAN verbunden ist (poll()).
+// Ändern sich mqtt.uri/user/pass im Betrieb, wird MQTT mit den neuen Daten neu gestartet. WLAN-Zugangsdaten (wifi.*) gelten ab dem
 // nächsten Einschalten.
 #include <cstdint>
 #include <functional>
@@ -42,16 +43,23 @@ class NetControl {
   // Konsolen-Weg: gleicht den laufenden Zustand mit dem RAM-Wert von wifi.enable ab. Rückgabe "" = ok, sonst Meldung für die Konsole.
   std::string apply();
 
+  // Regelmäßig aufrufen (main-Schleife): startet MQTT, sobald das WLAN verbunden ist (vorher ist jeder Versuch zwecklos).
+  void poll();
+
   bool running() const;        // WLAN ist gestartet
   uint8_t wifi_state() const;  // 0 aus, 1 an (nicht verbunden), 2 an und verbunden
 
  private:
   std::string apply_locked_();
+  void mqtt_sync_locked_();               // gleicht MQTT mit mqtt.* ab (Neustart bei geänderten Daten, Start über poll())
+  std::string mqtt_key_now_() const;
   Config &cfg_;
   NetOps ops_;
   mutable std::mutex mu_;
   bool running_{false};
   bool mqtt_running_{false};
+  bool mqtt_pending_{false};  // MQTT soll laufen, wartet aber auf die WLAN-Verbindung
+  std::string mqtt_key_;      // mqtt.uri/user/pass beim letzten Start
 };
 
 }  // namespace lin_bus_adapter
