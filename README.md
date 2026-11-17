@@ -78,6 +78,13 @@ Für die Erstinstallation auf einem neuen ESP32 benötigst du keine installierte
    ```
 
 ### 2. Firmware auf den ESP32 flashen
+**Bootloader-Modus:** Viele Boards wechseln nicht selbst in den Bootloader. Das ESP32-Board muss dann von Hand in den Flash-Modus gebracht werden:
+
+* **Board mit `BOOT`-Taster:** `BOOT` gedrückt halten, `EN`/`RESET` kurz drücken, `BOOT` loslassen. Nach dem Flashen `EN` drücken, damit die Firmware startet.
+* **Ohne `BOOT`-Taster (z. B. beim Hardware-Adapter dieses Projekts):** GPIO0 mit Masse verbinden (Brücke wie im Bild), dann die Reset-Taste drücken und flashen. Nach dem Flashen die Brücke wieder entfernen und noch einmal Reset drücken.
+
+![Brücke für den Bootloader-Modus am Hardware-Adapter](docs/images/Adapter-BOOT.png)
+
 Öffne ein Terminal in dem entpackten Ordner und führe den passenden Befehl für dein Betriebssystem aus (passe ggf. den COM-/USB-Port an):
 
 **Unter Windows:**
@@ -105,8 +112,10 @@ Benötigt **ESP-IDF ≥ 5.2**.
 rm -f sdkconfig            # nach Änderungen an sdkconfig.defaults/partitions.csv nötig (siehe OTA.md)
 idf.py set-target esp32
 idf.py menuconfig          # Menü "LIN-Bus-Adapter (lba)": Pins, Basis-Topic, Standardwerte (siehe CONFIG.md)
-idf.py build flash monitor
+idf.py build
 ```
+
+Flashen mit `esptool.py` (nicht `idf.py flash`, viele Boards wechseln nicht selbst in den Bootloader): [ENTWICKLUNG.md](docs/ENTWICKLUNG.md), Abschnitt „Flashen beim Entwickeln“.
 
 Tests ohne ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.md](docs/ENTWICKLUNG.md)).
 

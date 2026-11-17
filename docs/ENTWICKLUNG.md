@@ -56,6 +56,25 @@ Markenrechtlich geprüft ist nichts.
 **Versionen:** Adapter `LBA_ADAPTER_VERSION` in `main/lba_version.h` (MQTT: `<Basis>/info/version`), Truma-Anwendungsschicht `TRUMA_INETBOX_VERSION`
 (MQTT: `<Basis>/truma/info/version`).
 
+## Flashen beim Entwickeln (esptool.py)
+
+Geflasht wird mit `esptool.py`, nicht mit `idf.py flash` und nicht mit dem Flash-Button in VS Code: Viele Boards wechseln nicht selbst in den
+Bootloader (keine DTR/RTS-Schaltung). **Bootloader-Modus von Hand** (mit `BOOT`-Taster oder per GPIO0-Brücke nach Masse beim Hardware-Adapter, siehe [README](../README.md), Abschnitt „Erstinstallation (USB-Flash)“), dann den Befehl
+starten; nach dem Flashen Reset bzw. Brücke entfernen und Reset. Der Port in den Beispielen (`COM3`, `/dev/ttyUSB0`) ist anzupassen. In der PowerShell `"@flash_args"` in Anführungszeichen setzen.
+Gebaut wird weiter mit `idf.py build`.
+
+* **Vollständig (Bootloader, Partitionstabelle, otadata, App; NVS bleibt unberührt):** im Ordner `build`
+  `esptool.py --chip esp32 -p COM3 -b 460800 write_flash "@flash_args"`. Die Datei `flash_args` erzeugt der Build mit den richtigen Adressen und
+  Flash-Parametern. Der NVS-Bereich steht nicht darin, die gespeicherte Konfiguration bleibt also erhalten. Nach jeder Änderung an `partitions.csv` oder den
+  Bootloader-Optionen vollständig flashen (und vorher `rm sdkconfig`, siehe [OTA.md](OTA.md)).
+* **Nur die App (am schnellsten):** `esptool.py --chip esp32 -p COM3 -b 460800 write_flash 0x20000 build/lin_bus_adapter.bin`. Lief das Gerät zuletzt nach einem
+  OTA-Update aus `ota_1`, startet es weiter von dort und nicht deinen neuen Build in `ota_0`. Dann zusätzlich die Slot-Auswahl zurücksetzen:
+  `write_flash 0xf000 build/ota_data_initial.bin 0x20000 build/lin_bus_adapter.bin`.
+* **Gespeicherte Konfiguration löschen:** Firmware-Befehl `factory-reset confirm`, oder nur den NVS-Bereich: `esptool.py -p COM3 erase_region 0x9000 0x6000`
+  (Offset und Größe laut Partitionstabelle, [OTA.md](OTA.md) Abschnitt 1). Alles löschen: `esptool.py -p COM3 erase_flash`.
+* esptool ab Version 5 schreibt Befehle und Optionen bevorzugt mit Bindestrich (`write-flash`, `no-reset`); die Schreibweise mit Unterstrich ist nach meinem Wissen
+  weiter nutzbar, bitte bei deiner Version prüfen.
+
 ## Tests (ohne ESP32)
 
 ```bash

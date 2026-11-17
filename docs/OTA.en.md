@@ -28,18 +28,20 @@ console) or via RS485 (`#:CW>#`).
 The table ends exactly at 4 MB and has **no reserve** for further partitions. More NVS or an additional configuration partition come at the expense of
 **both** slots. Space: the reported image (1,129,241 bytes) uses 55.6 % of a slot, about 902 KB are free.
 
-## 2. One-time setup (via USB)
+## 2. Prerequisite: partition table and bootloader (once, via USB)
 
-Bootloader (rollback option) and partition table change. This works **only via USB**:
+Bootloader (rollback option) and partition table change. This works **only via USB**, not via OTA. The first installation with the finished release package is described in the
+[README](../README.en.md), flashing when building from source in [ENTWICKLUNG.en.md](ENTWICKLUNG.en.md) (section "Flashing during development"). For OTA the following applies:
 
 ```bash
 rm sdkconfig               # IMPORTANT: sdkconfig.defaults is only evaluated if there is no sdkconfig
 idf.py build               # at the end check: "Smallest app partition is 0x1f0000 bytes"
-idf.py flash               # writes bootloader + partition table + app
 ```
 
+Then flash **completely** (not only the app) so that bootloader and partition table are rewritten.
+
 Without `rm sdkconfig` the old partition table ("Single factory app") stays active. The content of `nvs` is preserved as long as offset and size stayed the
-same; if in doubt `idf.py erase-flash` before flashing (this also erases NVS). Afterwards normal flashing from VS Code keeps working (see section 7).
+same; if in doubt `esptool.py -p <port> erase_flash` before flashing (this also erases NVS).
 
 ## 3. How an update works
 
@@ -176,13 +178,14 @@ menuconfig`).
 * The token is never logged, not included in error texts and not displayed; the copy in the HTTP header is overwritten after the request. In NVS it is stored in
   clear text (like the Wi-Fi and MQTT password) and can only be read with access to the flash.
 
-## 7. Normal flashing keeps working
+## 7. Flashing alongside OTA
 
-OTA does not replace USB, it is an addition:
+OTA does not replace USB, it is an addition. The commands (always `esptool.py`) are in [ENTWICKLUNG.en.md](ENTWICKLUNG.en.md), section "Flashing during development". What matters for OTA:
 
-* `idf.py flash` / flash button in VS Code: writes bootloader, partition table and app and then starts from `ota_0`. To my knowledge the slot selection in
-  `otadata` is also reset (not verified on your configuration).
-* `idf.py app-flash`: writes only the app. Sufficient as long as partition table and bootloader did not change.
+* **Complete flashing** (with `flash_args`) also writes `otadata`; to my knowledge the device then starts from `ota_0` again (not verified on your configuration).
+  The NVS area is preserved.
+* **App only** (address 0x20000) is sufficient as long as partition table and bootloader did not change. If the device last ran from `ota_1` after an OTA update it keeps
+  booting from there, though. In that case also reset `otadata` (`ota_data_initial.bin` at 0xf000).
 * After every change to `partitions.csv` or the bootloader options: flash completely.
 * Console: UART0 (USB), LIN: UART2. Both are independent.
 
@@ -210,7 +213,7 @@ For tests with the private repository: **A** (with token, flashed via USB) perfo
 them apart A and B differ in `LBA_ADAPTER_VERSION` (`main/lba_version.h`, visible as MQTT `info/version`). With your own https server instead of GitHub: token empty and
 `LBA_OTA_URL = https://…`.
 
-* **First flash completely via USB** (`idf.py flash`): the rollback option is in the bootloader and only takes effect afterwards.
+* **First flash completely via USB** (see [README](../README.en.md)): the rollback option is in the bootloader and only takes effect afterwards.
 * **https:** works with a server whose certificate comes from a public CA (CA bundle); a self-signed certificate is rejected.
 * **Size:** the image must fit into a slot (0x1F0000 = 2,031,616 bytes).
 * **Only the project name is checked** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), not the version: the same image can therefore be installed again.

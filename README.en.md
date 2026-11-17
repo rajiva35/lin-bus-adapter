@@ -78,6 +78,13 @@ For the first installation on a new ESP32 you do not need an installed ESP-IDF e
    ```
 
 ### 2. Flash the firmware to the ESP32
+**Bootloader mode:** Many boards do not enter the bootloader by themselves. The ESP32 board then has to be put into flash mode by hand:
+
+* **Board with a `BOOT` button:** hold `BOOT`, press `EN`/`RESET` briefly, release `BOOT`. Press `EN` after flashing so the firmware starts.
+* **Without a `BOOT` button (e.g. the hardware adapter of this project):** connect GPIO0 to ground (jumper as in the picture), then press the reset button and flash. After flashing remove the jumper and press reset once more.
+
+![Jumper for bootloader mode on the hardware adapter](docs/images/Adapter-BOOT.png)
+
 Open a terminal in the unpacked folder and run the command for your operating system (adjust the COM/USB port if necessary):
 
 **On Windows:**
@@ -105,8 +112,10 @@ Requires **ESP-IDF ≥ 5.2**.
 rm -f sdkconfig            # required after changes to sdkconfig.defaults/partitions.csv (see OTA.en.md)
 idf.py set-target esp32
 idf.py menuconfig          # menu "LIN-Bus-Adapter (lba)": pins, base topic, defaults (see CONFIG.en.md)
-idf.py build flash monitor
+idf.py build
 ```
+
+Flash with `esptool.py` (not `idf.py flash`, many boards do not enter the bootloader by themselves): [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md), section "Flashing during development".
 
 Tests without ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md)).
 

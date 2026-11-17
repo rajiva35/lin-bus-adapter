@@ -56,6 +56,23 @@ for trademark issues.
 **Versions:** adapter `LBA_ADAPTER_VERSION` in `main/lba_version.h` (MQTT: `<base>/info/version`), Truma application layer `TRUMA_INETBOX_VERSION` (MQTT:
 `<base>/truma/info/version`).
 
+## Flashing during development (esptool.py)
+
+Flash with `esptool.py`, not with `idf.py flash` and not with the flash button in VS Code: many boards do not enter the bootloader by themselves
+(no DTR/RTS circuit). **Bootloader mode by hand** (with the `BOOT` button, or with a GPIO0-to-ground jumper on the hardware adapter, see [README](../README.en.md), section "First installation (USB flash)"), then start the command; after flashing press reset or remove the jumper and press reset.
+Adjust the port in the examples (`COM3`, `/dev/ttyUSB0`). In PowerShell put `"@flash_args"` in quotes. Building still uses `idf.py build`.
+
+* **Complete (bootloader, partition table, otadata, app; NVS untouched):** in the `build` folder
+  `esptool.py --chip esp32 -p COM3 -b 460800 write_flash "@flash_args"`. The build generates `flash_args` with the correct addresses and flash
+  parameters. The NVS area is not part of it, so the stored configuration is preserved. After every change to `partitions.csv` or the bootloader options flash
+  completely (and `rm sdkconfig` first, see [OTA.en.md](OTA.en.md)).
+* **App only (fastest):** `esptool.py --chip esp32 -p COM3 -b 460800 write_flash 0x20000 build/lin_bus_adapter.bin`. If the device last ran from `ota_1` after an
+  OTA update it keeps booting from there and not your new build in `ota_0`. In that case also reset the slot selection:
+  `write_flash 0xf000 build/ota_data_initial.bin 0x20000 build/lin_bus_adapter.bin`.
+* **Delete stored configuration:** firmware command `factory-reset confirm`, or only the NVS area: `esptool.py -p COM3 erase_region 0x9000 0x6000`
+  (offset and size from the partition table, [OTA.en.md](OTA.en.md) section 1). Erase everything: `esptool.py -p COM3 erase_flash`.
+* From version 5 on, esptool prefers hyphens in commands and options (`write-flash`, `no-reset`); to my knowledge the underscore spelling still works, please check with your version.
+
 ## Tests (without ESP32)
 
 ```bash

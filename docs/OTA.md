@@ -34,21 +34,21 @@ Konfigurationspartition gehen zulasten **beider** Slots.
 
 Platz: Das gemeldete Image (1.129.241 Byte) belegt 55,6 % eines Slots, rund 902 KB sind frei.
 
-## 2. Einmalig einrichten (per USB)
+## 2. Voraussetzung: Partitionstabelle und Bootloader (einmalig per USB)
 
-Bootloader (Rollback-Option) und Partitionstabelle ändern sich. Das geht **nur per USB**:
+Bootloader (Rollback-Option) und Partitionstabelle ändern sich. Das geht **nur per USB**, nicht per OTA. Die Erstinstallation mit dem fertigen Release-Paket steht in der
+[README](../README.md), das Flashen beim Bauen aus den Sourcen in [ENTWICKLUNG.md](ENTWICKLUNG.md) (Abschnitt „Flashen beim Entwickeln“). Für OTA gilt dabei:
 
 ```bash
 rm sdkconfig               # WICHTIG: sdkconfig.defaults wird nur ausgewertet, wenn es keine sdkconfig gibt
 idf.py build               # am Ende: "Smallest app partition is 0x1f0000 bytes" prüfen
-idf.py flash               # schreibt Bootloader + Partitionstabelle + App
 ```
 
-Ohne `rm sdkconfig` bleibt die alte Partitionstabelle („Single factory app“) aktiv. Der Inhalt von `nvs` bleibt
-erhalten, solange Offset und Größe gleich geblieben sind; im Zweifel `idf.py erase-flash` vor dem Flashen (löscht
-dann auch NVS).
+Danach **vollständig** flashen (nicht nur die App), damit Bootloader und Partitionstabelle neu geschrieben werden.
 
-Danach funktioniert das normale Flashen aus VS Code weiter (siehe Abschnitt 7).
+Ohne `rm sdkconfig` bleibt die alte Partitionstabelle („Single factory app“) aktiv. Der Inhalt von `nvs` bleibt
+erhalten, solange Offset und Größe gleich geblieben sind; im Zweifel vorher `esptool.py -p <Port> erase_flash` (löscht
+dann auch NVS).
 
 ## 3. Wie ein Update abläuft
 
@@ -172,15 +172,14 @@ Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), ni
 * **Update-Kette:** Ein per OTA eingespieltes Release-Image hat kein menuconfig-Token. Damit sich das Gerät danach weiter aus dem privaten Repository aktualisieren kann, das Token einmal per `cfg set ota.token …` und `cfg save` im NVS ablegen (NVS bleibt bei OTA erhalten). Ist das Repository öffentlich, wird nichts davon gebraucht.
 * Das Token wird nie geloggt, nicht in Fehlertexte übernommen und nicht angezeigt; die Kopie im HTTP-Header wird nach der Anfrage überschrieben. Im NVS liegt es im Klartext (wie WLAN- und MQTT-Passwort), ausgelesen werden kann es nur mit Zugriff auf den Flash.
 
-## 7. Normales Flashen funktioniert weiter
+## 7. Flashen neben OTA
 
-OTA ersetzt USB nicht, es kommt dazu:
+OTA ersetzt USB nicht, es kommt dazu. Die Befehle (immer `esptool.py`) stehen in [ENTWICKLUNG.md](ENTWICKLUNG.md), Abschnitt „Flashen beim Entwickeln“. Was für OTA wichtig ist:
 
-* `idf.py flash` / Flash-Button in VS Code: schreibt Bootloader, Partitionstabelle und App und startet danach aus
-  `ota_0`. Nach meinem Wissen wird dabei auch die Slot-Auswahl in `otadata` zurückgesetzt (nicht an deiner
-  Konfiguration geprüft).
-* `idf.py app-flash`: schreibt nur die App. Ausreichend, solange sich Partitionstabelle und Bootloader nicht geändert
-  haben.
+* **Vollständig flashen** (mit `flash_args`) schreibt auch `otadata`; das Gerät startet danach nach meinem Wissen wieder aus `ota_0` (nicht an deiner
+  Konfiguration geprüft). Der NVS-Bereich bleibt erhalten.
+* **Nur die App** (Adresse 0x20000) genügt, solange sich Partitionstabelle und Bootloader nicht geändert haben. Lief das Gerät zuletzt nach einem OTA-Update aus
+  `ota_1`, startet es aber weiter von dort. Dann zusätzlich `otadata` zurücksetzen (`ota_data_initial.bin` an 0xf000).
 * Nach jeder Änderung an `partitions.csv` oder den Bootloader-Optionen: vollständig flashen.
 * Konsole: UART0 (USB), LIN: UART2. Beides ist unabhängig.
 
@@ -210,7 +209,7 @@ zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern
 
 Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) führt das Update aus, **B** ist das Release-Image (aus dem Workflow, Token leer). Zum Wiedererkennen unterscheiden sich A und B in `LBA_ADAPTER_VERSION` (`main/lba_version.h`, sichtbar als MQTT `info/version`). Mit eigenem https-Server statt GitHub: Token leer und `LBA_OTA_URL = https://…`.
 
-* **Erster Flash komplett per USB** (`idf.py flash`): Die Rollback-Option steckt im Bootloader und wirkt erst danach.
+* **Erster Flash komplett per USB** (siehe [README](../README.md)): Die Rollback-Option steckt im Bootloader und wirkt erst danach.
 * **https:** funktioniert mit einem Server, dessen Zertifikat von einer öffentlichen CA stammt (CA-Bündel); ein selbstsigniertes Zertifikat wird abgelehnt.
 * **Größe:** das Image muss in einen Slot passen (0x1F0000 = 2.031.616 Byte).
 * **Geprüft wird nur der Projektname** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), nicht die Version: dasselbe Image lässt sich also erneut einspielen.
