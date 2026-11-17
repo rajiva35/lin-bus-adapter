@@ -64,7 +64,9 @@ esp_err_t Rs485Port::start() {
   esp_err_t err = install();
   if (err != ESP_OK)
     return err;
-  return xTaskCreatePinnedToCore(&Rs485Port::task_entry, "rs485", 3072, this, 4, nullptr, 1) == pdPASS ? ESP_OK
+  // 6144 bytes: "#:CW>#" saves wifi.enable to NVS in this task (flash write, debug logging of the NVS driver); 3072 were too small
+  // for the same operation in the console task (cfg save). The real need was not measured here (no logging in this file).
+  return xTaskCreatePinnedToCore(&Rs485Port::task_entry, "rs485", 6144, this, 4, nullptr, 1) == pdPASS ? ESP_OK
                                                                                                          : ESP_FAIL;
 }
 

@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "driver/uart.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -13,13 +14,25 @@ void console_stdout_write(const std::string &s) {
   fflush(stdout);
 }
 
+// Commands run in this task (cfg save writes NVS with debug logging, reboot, lin ...). 4096 bytes were not enough
+// (stack overflow at "cfg save" in the first hardware test), so the stack is larger now.
+static constexpr uint32_t CONSOLE_STACK = 8192;
+
 static void console_task(void *arg) {
   auto *console = static_cast<Console *>(arg);
   uint8_t buf[32];
+  UBaseType_t reported = CONSOLE_STACK;  // lowest free stack already reported
   for (;;) {
     const int n = uart_read_bytes(UART_NUM_0, buf, sizeof(buf), pdMS_TO_TICKS(50));
     for (int i = 0; i < n; i++)
       console->feed(static_cast<char>(buf[i]));
+    if (n > 0) {  // measurement aid: log whenever the free stack minimum drops by 256 bytes or more (debug level)
+      const UBaseType_t free_now = uxTaskGetStackHighWaterMark(nullptr);
+      if (free_now + 256 <= reported) {
+        reported = free_now;
+        ESP_LOGD("lba_console", "Console stack: at least %u of %u bytes free", (unsigned) free_now, (unsigned) CONSOLE_STACK);
+      }
+    }
   }
 }
 
@@ -29,7 +42,7 @@ esp_err_t console_start_uart0(Console &console) {
     if (err != ESP_OK)
       return err;
   }
-  return xTaskCreatePinnedToCore(console_task, "console", 4096, &console, 3, nullptr, 1) == pdPASS ? ESP_OK : ESP_FAIL;
+  return xTaskCreatePinnedToCore(console_task, "console", CONSOLE_STACK, &console, 3, nullptr, 1) == pdPASS ? ESP_OK : ESP_FAIL;
 }
 
 }  // namespace lin_bus_adapter

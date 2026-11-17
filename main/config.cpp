@@ -25,6 +25,14 @@ std::string fmt_double(double v) {
 }
 
 bool check_mqtt_uri(const std::string &v, std::string *err) {
+  // Leerzeichen und Steuerzeichen: esp_mqtt_client_init lehnt solche URIs ab (Hardwaretest: "mqtt:// 192.168.178.56:1883").
+  for (const char c : v) {
+    if (static_cast<unsigned char>(c) <= ' ') {
+      if (err)
+        *err = "URI darf keine Leerzeichen enthalten";
+      return false;
+    }
+  }
   for (const char *p : {"mqtt://", "mqtts://", "ws://", "wss://"}) {
     if (v.rfind(p, 0) == 0 && v.size() > strlen(p))
       return true;

@@ -291,7 +291,7 @@ static void net_worker_task(void *) {
     xSemaphoreTake(s_net_job_sem, portMAX_DELAY);
     (*s_net_job)();
     // Messwert für die Stack-Größe: kleinster freier Rest seit Start des Workers (in Byte).
-    ESP_LOGD("lba_net", "Worker-Stack: mindestens %u von %u Byte frei", (unsigned) uxTaskGetStackHighWaterMark(nullptr),
+    ESP_LOGD("lba_net", "Network worker stack: at least %u of %u bytes free", (unsigned) uxTaskGetStackHighWaterMark(nullptr),
              (unsigned) NET_WORKER_STACK);
     xSemaphoreGive(s_net_done_sem);
   }
@@ -303,7 +303,7 @@ static void net_worker_start() {
   if (s_net_job_sem == nullptr || s_net_done_sem == nullptr ||
       xTaskCreatePinnedToCore(net_worker_task, "lba_netw", NET_WORKER_STACK, nullptr, 4, &s_net_worker, 1) != pdPASS) {
     s_net_worker = nullptr;
-    ESP_LOGE("lba_net", "Netzwerk-Worker konnte nicht gestartet werden: WLAN-Start läuft im aufrufenden Task (Stack-Gefahr)");
+    ESP_LOGE("lba_net", "Network worker could not be started: WiFi start runs in the calling task (stack overflow risk)");
   }
 }
 
