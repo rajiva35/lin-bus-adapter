@@ -30,7 +30,7 @@ Values can also be placed beforehand in `sdkconfig.defaults` or a `sdkconfig.def
 | `LBA_MASTER_FORCE` | no | force the master even with traffic on the bus (dangerous) |
 | `LBA_ENABLE_CONSOLE`, `LBA_CONSOLE_ECHO` | yes, yes | include the USB console / echo |
 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` | yes, UART1, 25, 26, 9600, 1000 | RS485 ([RS485.en.md](RS485.en.md)) |
-| `LBA_LOG_DEFAULT_LEVEL` | 4 (DEBUG) | runtime log level at startup in the ESP-IDF scale (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE). Changeable at runtime with `log level` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)) |
+| `LBA_LOG_DEFAULT_LEVEL` | 3 (INFO) | runtime log level at startup in the ESP-IDF scale (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE). Changeable at runtime with `log level` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)) |
 | `LBA_LIN_CORE_LOG_LEVEL` | 5 (DEBUG) | which messages the LIN core **compiles in** (compile time, ESPHome scale 3 INFO … 7 VERY_VERBOSE). What gets printed is what the runtime level allows. 6/7 are very chatty, for measuring only; 7 additionally contains the heater status frames. The observer (sniffer) is independent of it and always prints frames as INFO |
 | `LBA_WIFI_TX_POWER_DBM`, `LBA_HOSTNAME` | 17, `lin-bus-adapter` | Wi-Fi transmit power, hostname |
 | `LBA_MQTT_CLIENT_ID` | `lin-bus-adapter` | choose **uniquely** when several adapters share a network |

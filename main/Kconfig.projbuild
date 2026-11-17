@@ -229,7 +229,7 @@ menu "LIN-Bus-Adapter (lba)"
     config LBA_LOG_DEFAULT_LEVEL
         int "Log-Level beim Start (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE)"
         range 0 5
-        default 4
+        default 3
         help
             Laufzeit-Log-Level nach dem Start, in der Skala von ESP-IDF. Zur Laufzeit änderbar: log level <stufe> [lin|truma|all|<tag>]
             (USB-Konsole). Der Netzwerk-Stack bleibt bei INFO, solange er nicht mit seinem Tag angesprochen wird.

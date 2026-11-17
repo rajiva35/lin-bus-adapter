@@ -25,5 +25,8 @@ CONFIG_LOG_MAXIMUM_LEVEL_VERBOSE=y
 # app_main erledigt den kompletten Setup (WLAN, UART, Tasks)
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
 
+# Flash-Chip der Module (Boya): der Treiber meldet sonst "using generic driver"
+CONFIG_SPI_FLASH_SUPPORT_BOYA_CHIP=y
+
 # TLS-Zertifikatsbündel für mqtts:// (Standard in IDF, hier explizit)
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y

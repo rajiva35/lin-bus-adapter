@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <functional>
+#include <mutex>
 #include <ctime>
 #include <string>
 
@@ -28,6 +29,7 @@
 #include <sys/time.h>
 
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
@@ -272,6 +274,52 @@ static void start_slave() {
 }
 
 // Main-Loop (entspricht ESPHome's Application::loop(), ebenfalls auf Core 1).
+// ---- Netzwerk-Worker ----------------------------------------------------------------------------------------------------
+// WLAN/MQTT ein- und ausschalten (esp_wifi_init, esp_wifi_start, esp_mqtt_client_*) braucht deutlich mehr Stack, als die
+// aufrufenden Tasks haben: "cfg set wifi.enable" läuft im Konsolen-Task (4 KB), "#:CW>#" im RS485-Task (3 KB). Beim ersten
+// Hardwaretest endete das im Stack-Overflow des Konsolen-Tasks. Deshalb führt ein eigener Task mit großem Stack diese Aufrufe aus;
+// der Aufrufer wartet, bis die Aktion fertig ist (Verhalten für NetControl unverändert: synchron).
+static constexpr uint32_t NET_WORKER_STACK = 8192;
+static SemaphoreHandle_t s_net_job_sem = nullptr;   // Aufrufer -> Worker: Auftrag liegt bereit
+static SemaphoreHandle_t s_net_done_sem = nullptr;  // Worker -> Aufrufer: Auftrag erledigt
+static const std::function<void()> *s_net_job = nullptr;
+static std::mutex s_net_job_mu;  // immer nur ein Auftrag gleichzeitig
+static TaskHandle_t s_net_worker = nullptr;
+
+static void net_worker_task(void *) {
+  for (;;) {
+    xSemaphoreTake(s_net_job_sem, portMAX_DELAY);
+    (*s_net_job)();
+    // Messwert für die Stack-Größe: kleinster freier Rest seit Start des Workers (in Byte).
+    ESP_LOGD("lba_net", "Worker-Stack: mindestens %u von %u Byte frei", (unsigned) uxTaskGetStackHighWaterMark(nullptr),
+             (unsigned) NET_WORKER_STACK);
+    xSemaphoreGive(s_net_done_sem);
+  }
+}
+
+static void net_worker_start() {
+  s_net_job_sem = xSemaphoreCreateBinary();
+  s_net_done_sem = xSemaphoreCreateBinary();
+  if (s_net_job_sem == nullptr || s_net_done_sem == nullptr ||
+      xTaskCreatePinnedToCore(net_worker_task, "lba_netw", NET_WORKER_STACK, nullptr, 4, &s_net_worker, 1) != pdPASS) {
+    s_net_worker = nullptr;
+    ESP_LOGE("lba_net", "Netzwerk-Worker konnte nicht gestartet werden: WLAN-Start läuft im aufrufenden Task (Stack-Gefahr)");
+  }
+}
+
+// Führt fn im Worker aus und wartet. Ohne Worker (Start fehlgeschlagen) und im Worker selbst läuft fn direkt.
+static void run_on_net_worker(const std::function<void()> &fn) {
+  if (s_net_worker == nullptr || xTaskGetCurrentTaskHandle() == s_net_worker) {
+    fn();
+    return;
+  }
+  std::lock_guard<std::mutex> lock(s_net_job_mu);
+  s_net_job = &fn;
+  xSemaphoreGive(s_net_job_sem);
+  xSemaphoreTake(s_net_done_sem, portMAX_DELAY);
+  s_net_job = nullptr;
+}
+
 static void main_loop_task(void *) {
   uint32_t last_info_ms = 0;
   std::string last_ip;
@@ -369,25 +417,26 @@ extern "C" void app_main(void) {
 
   // ---- WLAN/MQTT: Schalter wifi.enable (Konsole: cfg set wifi.enable, RS485: #:CW>#/#:CW<#), wirkt ohne Neustart ----
   {
+    net_worker_start();
     NetOps ops;
     ops.wifi_start = []() {
-      WifiCredentials wc;  // aktueller RAM-Stand der Konfiguration (auch ungespeichert)
+      WifiCredentials wc;  // aktueller RAM-Stand der Konfiguration (auch ungespeichert); im Aufrufer gelesen, nicht im Worker
       wc.ssid = s_cfg->get("wifi.ssid");
       wc.pass = s_cfg->get("wifi.pass");
       wc.ssid2 = s_cfg->get("wifi.ssid2");
       wc.pass2 = s_cfg->get("wifi.pass2");
-      wifi_start(wc);
+      run_on_net_worker([wc]() { wifi_start(wc); });
     };
-    ops.wifi_stop = []() { wifi_stop(); };
+    ops.wifi_stop = []() { run_on_net_worker([]() { wifi_stop(); }); };
     ops.wifi_connected = []() { return wifi_connected(); };
     ops.mqtt_start = []() {
       MqttCredentials mq;
       mq.uri = s_cfg->get("mqtt.uri");
       mq.user = s_cfg->get("mqtt.user");
       mq.pass = s_cfg->get("mqtt.pass");
-      s_transport.start(s_mqtt_listener, s_mqtt_base_topic, mq);
+      run_on_net_worker([mq]() { s_transport.start(s_mqtt_listener, s_mqtt_base_topic, mq); });
     };
-    ops.mqtt_stop = []() { s_transport.stop(); };
+    ops.mqtt_stop = []() { run_on_net_worker([]() { s_transport.stop(); }); };
     ops.ota_busy = []() { return ota_busy(); };
     s_net = new NetControl(*s_cfg, ops);
   }
