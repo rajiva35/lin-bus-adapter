@@ -142,10 +142,10 @@ Welche Quelle `#:CO>#` benutzt, entscheidet **nur** `LBA_GITHUB_OTA_TOKEN` (menu
 
 | Token | Quelle | Ablauf |
 |---|---|---|
-| leer (Standard) | direkter Link | `LBA_OTA_URL` (https), leer = `https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_NAME>` (nur öffentliche Repositories). Kein Auth-Header, keine API-Abfrage. Geht mit jedem https-Server. |
+| leer (Standard) | direkter Link | `LBA_OTA_URL` (https), leer = `https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin` (nur öffentliche Repositories). Kein Auth-Header, keine API-Abfrage. Geht mit jedem https-Server. |
 | gesetzt | GitHub-API | siehe unten |
 
-**GitHub-API-Weg** (Repository `LBA_GITHUB_REPO`, Standard `rajiva35/lin-bus-adapter`, Asset `LBA_GITHUB_ASSET_NAME`, Standard `lin_bus_adapter.bin`), alles im Update-Task:
+**GitHub-API-Weg** (Repository `LBA_GITHUB_REPO`, Standard `rajiva35/lin-bus-adapter`, Asset `<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin`, Standard z. B. `lin_bus_adapter-en.bin`; siehe „Sprachen und Asset-Namen“ unten), alles im Update-Task:
 
 1. `GET https://api.github.com/repos/<repo>/releases/latest` mit `Authorization: Bearer <Token>`, `Accept: application/vnd.github+json`, `User-Agent: ESP32-OTA`.
    Die Antwort wird **als Strom** gelesen (kein Puffern der ganzen JSON-Antwort, kein Heap-Spitzenwert); gesucht wird in `assets[*]` das Objekt mit genau diesem `name`, dessen `id` gilt (nicht `uploader.id`, nicht die `id` des Release).
@@ -153,7 +153,7 @@ Welche Quelle `#:CO>#` benutzt, entscheidet **nur** `LBA_GITHUB_OTA_TOKEN` (menu
 3. **Dem Redirect wird nicht automatisch gefolgt.** Die `Location` wird ausgelesen (nur `https://`, keine Steuerzeichen, höchstens 4096 Zeichen), und der eigentliche Download (`esp_https_ota`, CA-Bündel) läuft mit dieser URL **ohne** Authorization-Header. So kann der Header gar nicht an den Speicherdienst gelangen (der würde ihn mit `400 InvalidArgument: Only one auth mechanism allowed` ablehnen). Das ersetzt das Löschen des Headers im `HTTP_EVENT_REDIRECT`-Handler und hängt nicht davon ab, wie ESP-IDF diesen Event behandelt.
 4. Die vorsignierte URL ist nur kurz gültig und wird sofort benutzt. Sie ist lang (> 512 Zeichen möglich), deshalb sind die HTTP-Puffer des Updaters auf 2048 Byte gesetzt.
 
-Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), nie mit dem Token: `401` Token ungültig/abgelaufen · `403` Zugriff verweigert oder Rate-Limit · `404` Release/Asset nicht gefunden (bei privatem Repository oft: Token ohne Zugriff) · `Release enthält kein Asset 'lin_bus_adapter.bin' (n Assets)` · `GitHub nicht erreichbar: …`. Ist die Konfiguration unbrauchbar (Token mit Leerzeichen, Repository nicht `owner/name`), beantwortet RS485 `#:CO>#` mit `07 00 27` und das Log nennt den Grund.
+Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), nie mit dem Token: `401` Token ungültig/abgelaufen · `403` Zugriff verweigert oder Rate-Limit · `404` Release/Asset nicht gefunden (bei privatem Repository oft: Token ohne Zugriff) · `Release enthält kein Asset 'lin_bus_adapter-en.bin' (n Assets)` (der Name zeigt das Asset der eigenen Sprache) · `GitHub nicht erreichbar: …`. Ist die Konfiguration unbrauchbar (Token mit Leerzeichen, Repository nicht `owner/name`), beantwortet RS485 `#:CO>#` mit `07 00 27` und das Log nennt den Grund.
 
 **Token:** Fine-grained Personal Access Token, nur dieses Repository, nur *Contents: Read-only*. `releases/latest` liefert das neueste veröffentlichte Release (kein Entwurf, kein Pre-Release); es wird immer das neueste verwendet, die Version wird nicht verglichen. Das Token wird nur gebraucht, solange das Repository privat ist. Danach (öffentliches Repository) bleibt das Token leer, und `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter.bin` ist der Link (entspricht dem abgeleiteten Link bei leerem `LBA_OTA_URL`).
 
@@ -168,15 +168,26 @@ Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), ni
 **Sicherheit:**
 
 * Das Token aus menuconfig steht im **Klartext im Firmware-Image** (Flash, ohne Flash-Verschlüsselung auslesbar) und in der lokalen Datei `sdkconfig`. `sdkconfig` muss in `.gitignore` stehen (prüfen: `git check-ignore -v sdkconfig` und `git ls-files sdkconfig` muss leer sein); das Token nie in `sdkconfig.defaults` oder eine andere eingecheckte Datei schreiben.
-* **Release-Images entstehen im GitHub-Workflow** (`.github/workflows/release.yml`). Der Workflow baut aus dem Repository, in dem es keine `sdkconfig` gibt, also mit **leerem** Token. Das Token gelangt dadurch weder ins Repository noch in ein Release. Voraussetzung: das Token nicht als Secret oder Variable in den Workflow geben. Ein lokal gebautes Image mit Token darf nie von Hand an ein Release gehängt werden. Prüfung eines Images: `strings build/lin_bus_adapter.bin | grep -c "<erste 10 Zeichen des Tokens>"` muss `0` ergeben.
+* **Release-Images entstehen im GitHub-Workflow** (`.github/workflows/release.yml`). Der Workflow baut aus dem Repository, in dem es keine `sdkconfig` gibt, also mit **leerem** Token (und prüft das nach jedem Build). Das Token gelangt dadurch weder ins Repository noch in ein Release. Voraussetzung: das Token nicht als Secret oder Variable in den Workflow geben. Ein lokal gebautes Image mit Token darf nie von Hand an ein Release gehängt werden. Prüfung eines Images: `strings build/lin_bus_adapter.bin | grep -c "<erste 10 Zeichen des Tokens>"` muss `0` ergeben.
 * **Update-Kette:** Ein per OTA eingespieltes Release-Image hat kein menuconfig-Token. Damit sich das Gerät danach weiter aus dem privaten Repository aktualisieren kann, das Token einmal per `cfg set ota.token …` und `cfg save` im NVS ablegen (NVS bleibt bei OTA erhalten). Ist das Repository öffentlich, wird nichts davon gebraucht.
 * Das Token wird nie geloggt, nicht in Fehlertexte übernommen und nicht angezeigt; die Kopie im HTTP-Header wird nach der Anfrage überschrieben. Im NVS liegt es im Klartext (wie WLAN- und MQTT-Passwort), ausgelesen werden kann es nur mit Zugriff auf den Flash.
+
+### Sprachen und Asset-Namen
+
+Die Firmware gibt es in mehreren Sprachen (Konsolen- und Logtexte; Auswahl zur Compilezeit über Kconfig `LBA_LANGUAGE`, Standard Englisch). Jedes Release enthält je Sprache zwei Dateien, **immer mit Sprachkürzel** (`en`, `de`, später weitere):
+
+| Asset | Zweck |
+|---|---|
+| `lin_bus_adapter-<code>.bin` | OTA-Image (nur die App). Das ist die Datei, die das Gerät lädt. |
+| `lin_bus_adapter-full-<code>.bin` | Gesamtimage (Bootloader, Partitionstabelle, otadata, App) für die Erstinstallation per USB, Flash-Adresse `0x0` (README). |
+
+Das Gerät lädt beim OTA-Update immer das Asset **seiner eigenen Sprache** (`LBA_GITHUB_ASSET_PREFIX` + `-` + `LBA_LANGUAGE_CODE` + `.bin`, zusammengesetzt im Code); es bleibt also in seiner Sprache. Ein Sprachwechsel geht nur per USB-Flash. Geräte, die noch mit dem früheren Namen `lin_bus_adapter.bin` gebaut wurden, finden das Asset nicht mehr und brauchen einmal einen USB-Flash.
 
 ## 7. Flashen neben OTA
 
 OTA ersetzt USB nicht, es kommt dazu. Die Befehle (immer `esptool.py`) stehen in [ENTWICKLUNG.md](ENTWICKLUNG.md), Abschnitt „Flashen beim Entwickeln“. Was für OTA wichtig ist:
 
-* **Vollständig flashen** (mit `flash_args`) schreibt auch `otadata`; das Gerät startet danach nach meinem Wissen wieder aus `ota_0` (nicht an deiner
+* **Vollständig flashen** (mit `flash_args`, einzelne Dateien) schreibt auch `otadata`; das Gerät startet danach nach meinem Wissen wieder aus `ota_0` (nicht an deiner
   Konfiguration geprüft). Der NVS-Bereich bleibt erhalten.
 * **Nur die App** (Adresse 0x20000) genügt, solange sich Partitionstabelle und Bootloader nicht geändert haben. Lief das Gerät zuletzt nach einem OTA-Update aus
   `ota_1`, startet es aber weiter von dort. Dann zusätzlich `otadata` zurücksetzen (`ota_data_initial.bin` an 0xf000).

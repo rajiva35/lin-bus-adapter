@@ -82,6 +82,9 @@ struct GithubOtaSource {
 GithubOtaSource choose_ota_source(const std::string &token, const std::string &ota_url, const std::string &repo, const std::string &asset);
 
 bool github_repo_valid(const std::string &repo);          // "owner/name", erlaubt: Buchstaben, Ziffern, '.', '_', '-'
+// Name des Release-Assets dieser Firmware: <Präfix>-<Sprachcode>.bin (z. B. lin_bus_adapter-en.bin). Jedes Gerät lädt das Image in seiner
+// eigenen Sprache. Leerer Präfix oder Code ergibt "" (wird von choose_ota_source() als ungültig abgelehnt).
+std::string ota_asset_name(const std::string &prefix, const std::string &lang_code);
 bool github_asset_name_valid(const std::string &name);    // kein '/', keine Steuer-/Leerzeichen
 bool github_token_valid(const std::string &token);        // sichtbare ASCII-Zeichen ohne Leerzeichen (kein Zeilenumbruch im Header)
 bool github_location_valid(const std::string &location);  // https://, keine Steuerzeichen, höchstens 4096 Zeichen

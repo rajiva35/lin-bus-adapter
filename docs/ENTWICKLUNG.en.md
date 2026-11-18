@@ -66,6 +66,9 @@ Adjust the port in the examples (`COM3`, `/dev/ttyUSB0`). In PowerShell put `"@f
   `esptool.py --chip esp32 -p COM3 -b 460800 write_flash "@flash_args"`. The build generates `flash_args` with the correct addresses and flash
   parameters. The NVS area is not part of it, so the stored configuration is preserved. After every change to `partitions.csv` or the bootloader options flash
   completely (and `rm sdkconfig` first, see [OTA.en.md](OTA.en.md)).
+* **Build the German variant locally:** delete `sdkconfig` and build with the overlay file: `idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.de" build`
+  (setting `LBA_LANGUAGE` in menuconfig). Release builds per language are done by the workflow (`.github/workflows/release.yml`, list `lang`).
+  The complete image of the releases (`lin_bus_adapter-full-<code>.bin`) is only for the first installation by end users; during development you flash selectively as described here.
 * **App only (fastest):** `esptool.py --chip esp32 -p COM3 -b 460800 write_flash 0x20000 build/lin_bus_adapter.bin`. If the device last ran from `ota_1` after an
   OTA update it keeps booting from there and not your new build in `ota_0`. In that case also reset the slot selection:
   `write_flash 0xf000 build/ota_data_initial.bin 0x20000 build/lin_bus_adapter.bin`.

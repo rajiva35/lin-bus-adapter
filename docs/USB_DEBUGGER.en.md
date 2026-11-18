@@ -17,7 +17,7 @@ Everything that can be operated and configured through the USB console (UART0) i
 | Command | Effect |
 |---|---|
 | `help` | all commands |
-| `status` | selected/active role, uptime, free heap |
+| `status` | role, uptime, heap (free, minimum, largest block), firmware (version, slot, confirmation), reason of the last restart, Wi-Fi/MQTT/OTA, unsaved `cfg` changes, **free stack of all own tasks** (see below) |
 | `role` / `role set master\|slave` | show/store the role (effective after `reboot`) |
 | `reboot` | restart |
 | `factory-reset` / `factory-reset confirm` | **Factory settings:** erases the entire NVS storage (role, all `cfg` values, Wi-Fi/MQTT credentials, `ota.token`) and restarts. Without `confirm` only a warning is shown. Afterwards the adapter behaves like freshly flashed (role per Kconfig, Wi-Fi off). Firmware and OTA slots are kept. USB only, not available via RS485 |
@@ -144,3 +144,23 @@ internet and no NTP (e.g. a local Wi-Fi with a broker). With `clock.from_cp on` 
 * On loading every value is checked; an invalid one falls back to its default individually and is reported in the log. Startup never aborts because of the
   configuration. If the configuration was written by a newer firmware a warning appears in the log.
 * Not built yet: a boot counter that ignores the stored configuration after repeated failed starts.
+
+## Status and stack display
+
+Besides role and heap, `status` shows the **smallest free stack since start** of every own task (bytes, "mind. N von M frei", i.e. "at least N of M free"). The value is a low-water mark (high-water mark in FreeRTOS terms): it never grows until the task restarts. It is only meaningful after the critical operations have run once (e.g. `cfg save`, Wi-Fi on/off, OTA). Below 512 bytes free `<-- KNAPP` ("tight") appears (own threshold, not a vendor value).
+
+Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave: `uart_event_task`, `lin_event_task`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
+
+Example (layout; the numbers are made-up examples, the labels are still German until the language switch):
+
+```
+Rolle gewählt=slave aktiv=slave | Laufzeit 812s | freier Heap 142288 Byte
+Heap: Minimum seit Start 120000 Byte, größter freier Block 90000 Byte
+Firmware: Adapter 0.1.0 | Image v0.1.0 (IDF v5.5.6) | Slot ota_0 (bestätigt)
+Letzter Neustart: Einschalten (Power-on)
+Netz: WLAN verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit
+Stack je Task (kleinster freier Rest seit Start des Tasks):
+  lba_main         mind.  5200 von  8192 Byte frei (Spitze 37 % belegt)
+  console          mind.  4144 von  8192 Byte frei (Spitze 49 % belegt)
+  ...
+```

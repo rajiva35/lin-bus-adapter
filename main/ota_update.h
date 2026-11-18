@@ -60,6 +60,10 @@ bool ota_start_resolver(OtaUrlResolver resolver);
 // (LBA_OTA_HTTP_TIMEOUT_MS) dauern. Mit ota_busy() bzw. dem Status lässt sich das Ende abwarten.
 bool ota_cancel();
 
+// Kleinster freier Stack (Byte) des Update-Tasks seit seinem Start: im letzten oder laufenden Update, -1 = noch kein Update seit dem Start
+// (oder gerade erst gestartet). Der Wert bleibt nach dem Ende des Tasks erhalten. Nur für "status".
+int32_t ota_stack_free_min();
+
 // Verwirft die laufende Firmware und startet den vorherigen Slot (falls vorhanden).
 void ota_rollback_and_reboot();
 

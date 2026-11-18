@@ -6,6 +6,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "status_info.h"
 
 // Bewusst KEIN esp_log in dieser Datei: Der RS485-Master prüft jedes Byte, auf dem Bus darf nur das Protokoll laufen.
 
@@ -64,10 +65,9 @@ esp_err_t Rs485Port::start() {
   esp_err_t err = install();
   if (err != ESP_OK)
     return err;
-  // 6144 bytes: "#:CW>#" saves wifi.enable to NVS in this task (flash write, debug logging of the NVS driver); 3072 were too small
-  // for the same operation in the console task (cfg save). The real need was not measured here (no logging in this file).
-  return xTaskCreatePinnedToCore(&Rs485Port::task_entry, "rs485", 6144, this, 4, nullptr, 1) == pdPASS ? ESP_OK
-                                                                                                         : ESP_FAIL;
+  // 6144 bytes (status_info.h): "#:CW>#" saves wifi.enable to NVS in this task (flash write, debug logging of the NVS driver); 3072 were
+  // too small for the same operation in the console task (cfg save). The free stack of this task is shown by the console command "status".
+  return xTaskCreatePinnedToCore(&Rs485Port::task_entry, kTaskRs485.name, kTaskRs485.stack, this, 4, nullptr, 1) == pdPASS ? ESP_OK : ESP_FAIL;
 }
 
 }  // namespace lin_bus_adapter

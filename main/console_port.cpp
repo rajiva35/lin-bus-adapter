@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "status_info.h"
 
 namespace lin_bus_adapter {
 
@@ -16,7 +17,7 @@ void console_stdout_write(const std::string &s) {
 
 // Commands run in this task (cfg save writes NVS with debug logging, reboot, lin ...). 4096 bytes were not enough
 // (stack overflow at "cfg save" in the first hardware test), so the stack is larger now.
-static constexpr uint32_t CONSOLE_STACK = 8192;
+static constexpr uint32_t CONSOLE_STACK = kTaskConsole.stack;  // status_info.h
 
 static void console_task(void *arg) {
   auto *console = static_cast<Console *>(arg);
@@ -42,7 +43,7 @@ esp_err_t console_start_uart0(Console &console) {
     if (err != ESP_OK)
       return err;
   }
-  return xTaskCreatePinnedToCore(console_task, "console", CONSOLE_STACK, &console, 3, nullptr, 1) == pdPASS ? ESP_OK : ESP_FAIL;
+  return xTaskCreatePinnedToCore(console_task, kTaskConsole.name, CONSOLE_STACK, &console, 3, nullptr, 1) == pdPASS ? ESP_OK : ESP_FAIL;
 }
 
 }  // namespace lin_bus_adapter

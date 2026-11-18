@@ -4,12 +4,14 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "console.h"
 #include "lin_master.h"
 #include "lin_scheduled.h"
 #include "role.h"
 #include "sdkconfig.h"
+#include "status_info.h"
 
 namespace lin_bus_adapter {
 
@@ -22,6 +24,14 @@ struct SystemOps {
   std::function<void(int, const std::string &)> set_log_level;
   std::function<uint32_t()> free_heap;
   std::function<uint32_t()> uptime_s;
+  // Weitere Angaben für "status". Alle optional: nicht gesetzt = die Zeile fehlt.
+  std::function<uint32_t()> min_free_heap;                // kleinster freier Heap seit dem Start
+  std::function<uint32_t()> largest_free_block;           // größter zusammenhängender freier Heap-Block (Fragmentierung)
+  std::function<std::string()> reset_reason;              // Grund des letzten Neustarts (Klartext)
+  std::function<std::string()> firmware_info;             // z. B. "Version 0.1.0, Image ota_0, bestätigt"
+  std::function<bool(NetStatus *)> net_status;            // false = Netzwerk-Teil nicht vorhanden
+  std::function<bool()> config_dirty;                     // ungespeicherte cfg-Änderungen vorhanden
+  std::function<std::vector<TaskStackInfo>()> task_stacks;  // freier Stack aller eigenen Tasks
 };
 
 struct DebugContext {

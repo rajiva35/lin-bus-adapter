@@ -27,6 +27,10 @@ class LinBreakTester {
 
   explicit LinBreakTester(HeaderFn fn) : fn_(std::move(fn)) {}
 
+  // Name und Stack-Größe des Test-Tasks (für "status").
+  static constexpr const char *kTaskName = "lin_brk_test";
+  static constexpr uint32_t kTaskStack = 3072;
+
   bool start(const Params &p);  // eigener Task; false = läuft schon
   void stop() { stop_ = true; }
   bool running() const { return running_; }

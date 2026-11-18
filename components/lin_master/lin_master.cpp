@@ -395,7 +395,7 @@ void LinMaster::task_entry(void *arg) {
 }
 
 bool LinMaster::start_task(int core, int priority) {
-  return xTaskCreatePinnedToCore(&LinMaster::task_entry, "lin_master", 4096, this, priority, nullptr, core) == pdPASS;
+  return xTaskCreatePinnedToCore(&LinMaster::task_entry, kTaskName, kTaskStack, this, priority, nullptr, core) == pdPASS;
 }
 
 uint32_t LinMaster::probe_bus(uint32_t listen_ms) {

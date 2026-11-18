@@ -41,7 +41,8 @@ Values can also be placed beforehand in `sdkconfig.defaults` or a `sdkconfig.def
 | `LBA_TIMEZONE` | `CET-1CEST,M3.5.0,M10.5.0/3` | default for `tz` (runtime: `cfg set tz …`). The CP Plus clock is set with **local** time |
 | `LBA_TRUMA_LIN_CHECKSUM_V1/_V2` | V2 (enhanced) | default for `slave.checksum` |
 | `LBA_TRUMA_LIN_OBSERVER_MODE` | no | default for `slave.observer` |
-| `LBA_OTA_URL`, `LBA_GITHUB_OTA_TOKEN`, `LBA_GITHUB_REPO`, `LBA_GITHUB_ASSET_NAME` | empty, empty, `rajiva35/lin-bus-adapter`, `lin_bus_adapter.bin` | OTA source, **fixed in the firmware**. Never commit the token, never build it into a published image (details and security notes: [OTA.en.md](OTA.en.md)). At runtime `cfg set ota.token` takes precedence |
+| `LBA_LANGUAGE` (choice EN/DE), `LBA_LANGUAGE_CODE` (follows the choice) | English, `en` | Language of the runtime texts (console, log), chosen at build time. The language code is part of the OTA asset name (see [OTA.en.md](OTA.en.md), "Languages and asset names") |
+| `LBA_OTA_URL`, `LBA_GITHUB_OTA_TOKEN`, `LBA_GITHUB_REPO`, `LBA_GITHUB_ASSET_PREFIX` | empty, empty, `rajiva35/lin-bus-adapter`, `lin_bus_adapter` (asset: `<prefix>-<language code>.bin`) | OTA source, **fixed in the firmware**. Never commit the token, never build it into a published image (details and security notes: [OTA.en.md](OTA.en.md)). At runtime `cfg set ota.token` takes precedence |
 | `LBA_OTA_VALIDATE_AFTER_S`, `LBA_OTA_REQUIRE_PROJECT_NAME`, `LBA_OTA_HTTP_TIMEOUT_MS` | 30, yes, 10000 | OTA confirmation, project-name check, HTTP timeout |
 
 ### LIN master (`components/lin_master`, own Kconfig)

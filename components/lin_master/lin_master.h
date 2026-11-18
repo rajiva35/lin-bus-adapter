@@ -138,6 +138,9 @@ class LinMaster {
   // Reiht einen Auftrag ein; Master-Task führt ihn aus. false = Queue voll.
   bool submit(const Request &rq, ResultCallback cb = nullptr);
   size_t run_pending();  // arbeitet die Queue synchron ab (vom Task und in Tests benutzt)
+  // Name und Stack-Größe des Master-Tasks (start_task); der Konsolenbefehl "status" liest den freien Stack über den Namen.
+  static constexpr const char *kTaskName = "lin_master";
+  static constexpr uint32_t kTaskStack = 4096;
   bool start_task(int core = 0, int priority = 24);
 
   void add_device(MasterDevice *dev) { devices_.push_back(dev); }

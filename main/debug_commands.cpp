@@ -447,11 +447,34 @@ void register_debug_commands(DebugContext &ctx) {
   DebugContext *c = &ctx;
   Console &con = *ctx.console;
 
-  con.add("status", "Rolle, Laufzeit, freier Speicher", [c](const std::vector<std::string> &) {
+  con.add("status", "Rolle, Laufzeit, Speicher, Netz, freier Stack aller Tasks", [c](const std::vector<std::string> &) {
     char b[160];
     snprintf(b, sizeof(b), "Rolle gewählt=%s aktiv=%s | Laufzeit %us | freier Heap %u Byte", role_name(c->requested), role_name(c->active),
              c->ops.uptime_s ? (unsigned) c->ops.uptime_s() : 0u, c->ops.free_heap ? (unsigned) c->ops.free_heap() : 0u);
-    c->console->print(b);
+    std::string out = b;
+    if (c->ops.min_free_heap || c->ops.largest_free_block) {
+      out += "\nHeap:";
+      if (c->ops.min_free_heap) {
+        snprintf(b, sizeof(b), " Minimum seit Start %u Byte", (unsigned) c->ops.min_free_heap());
+        out += b;
+      }
+      if (c->ops.largest_free_block) {
+        snprintf(b, sizeof(b), "%s größter freier Block %u Byte", c->ops.min_free_heap ? "," : "", (unsigned) c->ops.largest_free_block());
+        out += b;
+      }
+    }
+    if (c->ops.firmware_info)
+      out += "\nFirmware: " + c->ops.firmware_info();
+    if (c->ops.reset_reason)
+      out += "\nLetzter Neustart: " + c->ops.reset_reason();
+    NetStatus ns;
+    if (c->ops.net_status && c->ops.net_status(&ns))
+      out += "\n" + format_net_status(ns);
+    if (c->ops.config_dirty && c->ops.config_dirty())
+      out += "\nKonfiguration: ungespeicherte Änderungen (cfg save speichert, cfg list zeigt sie)";
+    if (c->ops.task_stacks)
+      out += "\n" + format_task_stacks(c->ops.task_stacks());
+    c->console->print(out);
   });
 
   con.add("role", "role | role set master|slave (gilt nach reboot)", [c](const std::vector<std::string> &a) {

@@ -67,6 +67,9 @@ Gebaut wird weiter mit `idf.py build`.
   `esptool.py --chip esp32 -p COM3 -b 460800 write_flash "@flash_args"`. Die Datei `flash_args` erzeugt der Build mit den richtigen Adressen und
   Flash-Parametern. Der NVS-Bereich steht nicht darin, die gespeicherte Konfiguration bleibt also erhalten. Nach jeder Änderung an `partitions.csv` oder den
   Bootloader-Optionen vollständig flashen (und vorher `rm sdkconfig`, siehe [OTA.md](OTA.md)).
+* **Deutsche Variante lokal bauen:** `sdkconfig` löschen und mit der Overlay-Datei bauen: `idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.de" build`
+  (Einstellung `LBA_LANGUAGE` im menuconfig). Release-Builds je Sprache macht der Workflow (`.github/workflows/release.yml`, Liste `lang`).
+  Das Gesamtimage der Releases (`lin_bus_adapter-full-<code>.bin`) ist nur für die Erstinstallation durch Endnutzer; beim Entwickeln wird wie hier selektiv geflasht.
 * **Nur die App (am schnellsten):** `esptool.py --chip esp32 -p COM3 -b 460800 write_flash 0x20000 build/lin_bus_adapter.bin`. Lief das Gerät zuletzt nach einem
   OTA-Update aus `ota_1`, startet es weiter von dort und nicht deinen neuen Build in `ota_0`. Dann zusätzlich die Slot-Auswahl zurücksetzen:
   `write_flash 0xf000 build/ota_data_initial.bin 0x20000 build/lin_bus_adapter.bin`.

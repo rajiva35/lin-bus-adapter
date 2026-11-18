@@ -127,10 +127,10 @@ Which source `#:CO>#` uses is decided **only** by `LBA_GITHUB_OTA_TOKEN` (menuco
 
 | Token | Source | Procedure |
 |---|---|---|
-| empty (default) | direct link | `LBA_OTA_URL` (https), empty = `https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_NAME>` (public repositories only). No auth header, no API query. Works with any https server. |
+| empty (default) | direct link | `LBA_OTA_URL` (https), empty = `https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin` (public repositories only). No auth header, no API query. Works with any https server. |
 | set | GitHub API | see below |
 
-**GitHub API path** (repository `LBA_GITHUB_REPO`, default `rajiva35/lin-bus-adapter`, asset `LBA_GITHUB_ASSET_NAME`, default `lin_bus_adapter.bin`), everything in
+**GitHub API path** (repository `LBA_GITHUB_REPO`, default `rajiva35/lin-bus-adapter`, asset `<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin`, default e.g. `lin_bus_adapter-en.bin`; see "Languages and asset names" below), everything in
 the update task:
 
 1. `GET https://api.github.com/repos/<repo>/releases/latest` with `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `User-Agent: ESP32-OTA`.
@@ -146,12 +146,12 @@ the update task:
    2048 bytes.
 
 Errors appear as `FAILED` with text (console, `OTA fehlgeschlagen: …`), never with the token: `401` token invalid/expired · `403` access denied or rate limit · `404`
-release/asset not found (for a private repository often: token without access) · `Release enthält kein Asset 'lin_bus_adapter.bin' (n Assets)` · `GitHub nicht
+release/asset not found (for a private repository often: token without access) · `Release enthält kein Asset 'lin_bus_adapter-en.bin' (n Assets)` (the name shows the asset of the device's own language) · `GitHub nicht
 erreichbar: …`. If the configuration is unusable (token with spaces, repository not `owner/name`), RS485 `#:CO>#` answers `07 00 27` and the log names the reason.
 
 **Token:** fine-grained personal access token, only this repository, only *Contents: Read-only*. `releases/latest` returns the latest published release (no draft,
 no pre-release); the latest is always used, the version is not compared. The token is only needed while the repository is private. Afterwards (public repository)
-the token stays empty, and `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter.bin` is the link (corresponds to the derived link
+the token stays empty, and `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter-en.bin` is the link (for the English firmware) (corresponds to the derived link
 for an empty `LBA_OTA_URL`).
 
 **Where the token comes from** (highest priority first):
@@ -178,11 +178,22 @@ menuconfig`).
 * The token is never logged, not included in error texts and not displayed; the copy in the HTTP header is overwritten after the request. In NVS it is stored in
   clear text (like the Wi-Fi and MQTT password) and can only be read with access to the flash.
 
+### Languages and asset names
+
+The firmware exists in several languages (console and log texts; chosen at build time via Kconfig `LBA_LANGUAGE`, default English). Every release contains two files per language, **always with a language code** (`en`, `de`, more later):
+
+| Asset | Purpose |
+|---|---|
+| `lin_bus_adapter-<code>.bin` | OTA image (app only). This is the file the device downloads. |
+| `lin_bus_adapter-full-<code>.bin` | Complete image (bootloader, partition table, otadata, app) for the first installation via USB, flash address `0x0` (README). |
+
+During an OTA update the device always downloads the asset **of its own language** (`LBA_GITHUB_ASSET_PREFIX` + `-` + `LBA_LANGUAGE_CODE` + `.bin`, assembled in the code), so it stays in its language. Changing the language needs a USB flash. Devices built earlier with the old name `lin_bus_adapter.bin` no longer find the asset and need one USB flash.
+
 ## 7. Flashing alongside OTA
 
 OTA does not replace USB, it is an addition. The commands (always `esptool.py`) are in [ENTWICKLUNG.en.md](ENTWICKLUNG.en.md), section "Flashing during development". What matters for OTA:
 
-* **Complete flashing** (with `flash_args`) also writes `otadata`; to my knowledge the device then starts from `ota_0` again (not verified on your configuration).
+* **Complete flashing** (individual files with `flash_args`) also writes `otadata`; to my knowledge the device then starts from `ota_0` again (not verified on your configuration).
   The NVS area is preserved.
 * **App only** (address 0x20000) is sufficient as long as partition table and bootloader did not change. If the device last ran from `ota_1` after an OTA update it keeps
   booting from there, though. In that case also reset `otadata` (`ota_data_initial.bin` at 0xf000).

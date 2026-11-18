@@ -1,0 +1,3 @@
+# Overlay für die deutsche Firmware-Variante (siehe .github/workflows/release.yml). Lokal bauen:
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.de" build   (vorher sdkconfig löschen)
+CONFIG_LBA_LANGUAGE_DE=y

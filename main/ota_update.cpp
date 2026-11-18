@@ -16,6 +16,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "status_info.h"
 
 namespace lin_bus_adapter {
 
@@ -32,6 +33,9 @@ static OtaStatusCallback s_callback;
 static OtaHealthCheck s_health;
 // Abbruch: 0 = nein, 1 = angefordert, 2 = gesperrt (Punkt ohne Rückkehr erreicht: Image prüfen/Boot-Slot umschalten)
 static std::atomic<int> s_cancel{0};
+// Kleinster freier Stack des Pull-Tasks (Byte) im letzten Lauf, -1 = noch nie gelaufen. Wird bei jedem publish() (läuft immer im Pull-Task)
+// nachgeführt, weil der Task sich selbst beendet; "status" zeigt den Wert auch nach dem Ende (ota_stack_free_min()).
+static std::atomic<int32_t> s_stack_free_min{-1};
 
 static bool claim() {
   bool expected = false;
@@ -39,6 +43,8 @@ static bool claim() {
 }
 
 static void publish(OtaState st, const std::string &msg) {
+  if (s_active)  // nur aus dem Pull-Task heraus (alle Aufrufer von publish() laufen dort)
+    s_stack_free_min = (int32_t) uxTaskGetStackHighWaterMark(nullptr);
   OtaStatus s;
   OtaStatusCallback cb;
   {
@@ -286,9 +292,11 @@ static bool start_pull(PullArg *arg) {
     return false;
   }
   s_cancel = 0;  // Abbruch-Flag eines früheren Updates zurücksetzen
-  if (xTaskCreatePinnedToCore(pull_task, "ota_pull", 10240, arg, 3, nullptr, 1) != pdPASS) {
+  s_stack_free_min = -1;  // neuer Task, neue Messung
+  if (xTaskCreatePinnedToCore(pull_task, kTaskOta.name, kTaskOta.stack, arg, 3, nullptr, 1) != pdPASS) {
     delete arg;
     fail("Task konnte nicht gestartet werden");
+    s_stack_free_min = -1;  // fail() lief im Aufrufer-Task, dessen Stackwert gehört nicht hierher
     return false;
   }
   return true;
@@ -313,6 +321,8 @@ bool ota_start_resolver(OtaUrlResolver resolver) {
   arg->resolver = std::move(resolver);
   return start_pull(arg);
 }
+
+int32_t ota_stack_free_min() { return s_stack_free_min; }
 
 bool ota_cancel() {
   if (!s_active)

@@ -42,7 +42,7 @@ bool LinBreakTester::start(const Params &p) {
   if (!running_.compare_exchange_strong(expected, true))
     return false;
   params_ = p;
-  if (xTaskCreatePinnedToCore(&LinBreakTester::task_entry, "lin_brk_test", 3072, this, 3, nullptr, 1) != pdPASS) {
+  if (xTaskCreatePinnedToCore(&LinBreakTester::task_entry, kTaskName, kTaskStack, this, 3, nullptr, 1) != pdPASS) {
     running_ = false;
     return false;
   }

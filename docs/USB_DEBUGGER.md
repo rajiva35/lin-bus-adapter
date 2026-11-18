@@ -17,7 +17,7 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | Befehl | Wirkung |
 |---|---|
 | `help` | alle Befehle |
-| `status` | gewählte/aktive Rolle, Laufzeit, freier Heap |
+| `status` | Rolle, Laufzeit, Heap (frei, Minimum, größter Block), Firmware (Version, Slot, Bestätigung), Grund des letzten Neustarts, WLAN/MQTT/OTA, ungespeicherte `cfg`-Änderungen, **freier Stack aller eigenen Tasks** (siehe unten) |
 | `role` / `role set master\|slave` | Rolle anzeigen/speichern (wirksam nach `reboot`) |
 | `reboot` | Neustart |
 | `factory-reset` / `factory-reset confirm` | **Werkseinstellungen:** löscht den gesamten NVS-Speicher (Rolle, alle `cfg`-Werte, WLAN-/MQTT-Zugangsdaten, `ota.token`) und startet neu. Ohne `confirm` erscheint nur eine Warnung. Danach verhält sich der Adapter wie frisch geflasht (Rolle laut Kconfig, WLAN aus). Firmware und OTA-Slots bleiben erhalten. Nur über USB, nicht über RS485 |
@@ -147,3 +147,23 @@ WLAN und ohne NTP).
 * Beim Laden wird jeder Wert geprüft; ein ungültiger fällt einzeln auf seinen Standard zurück und wird im Log gemeldet. Der Start bricht nie wegen der
   Konfiguration ab. Wurde die Konfiguration von einer neueren Firmware geschrieben, steht eine Warnung im Log.
 * Noch nicht gebaut: ein Boot-Zähler, der nach wiederholten Fehlstarts die gespeicherte Konfiguration ignoriert.
+
+## Status und Stack-Anzeige
+
+`status` zeigt neben Rolle und Heap den **kleinsten freien Stack seit dem Start** jedes eigenen Tasks (Byte, „mind. N von M frei“). Der Wert ist ein Tiefstwert (High-Water-Mark): Er wird nie größer, bis der Task neu startet. Aussagekräftig ist er erst, nachdem die kritischen Abläufe einmal gelaufen sind (z. B. `cfg save`, WLAN ein/aus, OTA). Unter 512 Byte frei erscheint `<-- KNAPP` (eigene Schwelle, kein Herstellerwert).
+
+Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Netzwerk-Worker: WLAN/MQTT ein/aus), `ota_pull` (nur während eines Updates; danach der Wert des letzten Laufs, davor „noch nicht gelaufen“) und die LIN-Tasks der aktiven Rolle (Slave: `uart_event_task`, `lin_event_task`; Master: `lin_master`). Tasks der ESP-IDF selbst (WLAN, MQTT, Timer) gehören nicht dazu.
+
+Beispiel (Aufbau; die Werte sind erfundene Beispielzahlen):
+
+```
+Rolle gewählt=slave aktiv=slave | Laufzeit 812s | freier Heap 142288 Byte
+Heap: Minimum seit Start 120000 Byte, größter freier Block 90000 Byte
+Firmware: Adapter 0.1.0 | Image v0.1.0 (IDF v5.5.6) | Slot ota_0 (bestätigt)
+Letzter Neustart: Einschalten (Power-on)
+Netz: WLAN verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit
+Stack je Task (kleinster freier Rest seit Start des Tasks):
+  lba_main         mind.  5200 von  8192 Byte frei (Spitze 37 % belegt)
+  console          mind.  4144 von  8192 Byte frei (Spitze 49 % belegt)
+  ...
+```

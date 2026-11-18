@@ -20,10 +20,14 @@
 #include <mutex>
 #include <ctime>
 #include <string>
+#include <vector>
 
+#include "esp_app_format.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include <sys/time.h>
@@ -54,6 +58,7 @@
 #include "net_control.h"
 #include "ota_update.h"
 #include "role.h"
+#include "status_info.h"
 #include "rs485_commands.h"
 #include "rs485_port.h"
 #include "truma_bridge.h"
@@ -279,7 +284,7 @@ static void start_slave() {
 // aufrufenden Tasks haben: "cfg set wifi.enable" läuft im Konsolen-Task (4 KB), "#:CW>#" im RS485-Task (3 KB). Beim ersten
 // Hardwaretest endete das im Stack-Overflow des Konsolen-Tasks. Deshalb führt ein eigener Task mit großem Stack diese Aufrufe aus;
 // der Aufrufer wartet, bis die Aktion fertig ist (Verhalten für NetControl unverändert: synchron).
-static constexpr uint32_t NET_WORKER_STACK = 8192;
+static constexpr uint32_t NET_WORKER_STACK = kTaskNetWorker.stack;  // status_info.h
 static SemaphoreHandle_t s_net_job_sem = nullptr;   // Aufrufer -> Worker: Auftrag liegt bereit
 static SemaphoreHandle_t s_net_done_sem = nullptr;  // Worker -> Aufrufer: Auftrag erledigt
 static const std::function<void()> *s_net_job = nullptr;
@@ -301,7 +306,7 @@ static void net_worker_start() {
   s_net_job_sem = xSemaphoreCreateBinary();
   s_net_done_sem = xSemaphoreCreateBinary();
   if (s_net_job_sem == nullptr || s_net_done_sem == nullptr ||
-      xTaskCreatePinnedToCore(net_worker_task, "lba_netw", NET_WORKER_STACK, nullptr, 4, &s_net_worker, 1) != pdPASS) {
+      xTaskCreatePinnedToCore(net_worker_task, kTaskNetWorker.name, NET_WORKER_STACK, nullptr, 4, &s_net_worker, 1) != pdPASS) {
     s_net_worker = nullptr;
     ESP_LOGE("lba_net", "Network worker could not be started: WiFi start runs in the calling task (stack overflow risk)");
   }
@@ -354,6 +359,104 @@ static void main_loop_task(void *) {
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
+
+// ---- Angaben für den Konsolenbefehl "status" ------------------------------------------------------------------------------
+// Freier Stack eines Tasks über seinen FreeRTOS-Namen (xTaskGetHandle). Nicht vorhanden = läuft nicht (z. B. OTA-Task zwischen den Updates).
+// ANNAHME (nicht am Gerät geprüft): xTaskGetHandle ist in ESP-IDF eingeschaltet (INCLUDE_xTaskGetHandle); bei Link-/Compilefehler hier anpassen.
+static TaskStackInfo stack_of(const char *name, uint32_t total) {
+  TaskStackInfo t;
+  t.name = name;
+  t.total = total;
+  const TaskHandle_t h = xTaskGetHandle(name);
+  t.running = h != nullptr;
+  t.free_min = h != nullptr ? (int64_t) uxTaskGetStackHighWaterMark(h) : -1;
+  return t;
+}
+
+static std::vector<TaskStackInfo> collect_task_stacks() {
+  std::vector<TaskStackInfo> v;
+  v.push_back(stack_of(kTaskMain.name, kTaskMain.stack));
+#if CONFIG_LBA_ENABLE_CONSOLE
+  v.push_back(stack_of(kTaskConsole.name, kTaskConsole.stack));
+#endif
+#if CONFIG_LBA_ENABLE_RS485
+  v.push_back(stack_of(kTaskRs485.name, kTaskRs485.stack));
+#endif
+  v.push_back(stack_of(kTaskNetWorker.name, kTaskNetWorker.stack));
+  {
+    // Der OTA-Task beendet sich selbst; sein Messwert wird in ota_update.cpp nachgeführt und bleibt nach dem Ende erhalten.
+    TaskStackInfo t;
+    t.name = kTaskOta.name;
+    t.total = kTaskOta.stack;
+    t.running = ota_busy();
+    t.free_min = ota_stack_free_min();
+    v.push_back(t);
+  }
+  if (s_active == LinRole::MASTER) {
+    v.push_back(stack_of(lin::LinMaster::kTaskName, lin::LinMaster::kTaskStack));
+  } else {
+    // Die beiden LIN-Tasks des Slave-Kerns (components/truma_inetbox/LinBusListener_esp_idf.cpp, dort LIN_TASK_STACK_SIZE = 4096, Core 0).
+    // Der Kern bleibt unverändert, deshalb Name und Größe hier als Kopie: bei Änderung im Kern nachziehen.
+    v.push_back(stack_of("uart_event_task", 4096));
+    v.push_back(stack_of("lin_event_task", 4096));
+  }
+  return v;
+}
+
+static std::string reset_reason_text() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "Einschalten (Power-on)";
+    case ESP_RST_EXT: return "externer Reset (EN-Pin)";
+    case ESP_RST_SW: return "Software-Neustart (esp_restart, z. B. reboot oder OTA)";
+    case ESP_RST_PANIC: return "ABSTURZ (Panic/Exception, Log vor dem Neustart prüfen)";
+    case ESP_RST_INT_WDT: return "ABSTURZ (Interrupt-Watchdog)";
+    case ESP_RST_TASK_WDT: return "ABSTURZ (Task-Watchdog)";
+    case ESP_RST_WDT: return "ABSTURZ (sonstiger Watchdog)";
+    case ESP_RST_DEEPSLEEP: return "Aufwachen aus Deep Sleep";
+    case ESP_RST_BROWNOUT: return "Unterspannung (Brownout, Stromversorgung prüfen)";
+    case ESP_RST_SDIO: return "SDIO-Reset";
+    default: return "unbekannt";
+  }
+}
+
+static std::string firmware_info_text() {
+  std::string s = std::string("Adapter ") + LBA_ADAPTER_VERSION;
+  const esp_partition_t *run = esp_ota_get_running_partition();
+  esp_app_desc_t d;
+  if (run != nullptr && esp_ota_get_partition_description(run, &d) == ESP_OK)
+    s += std::string(" | Image ") + d.version + " (IDF " + d.idf_ver + ")";
+  if (run != nullptr) {
+    s += std::string(" | Slot ") + run->label;
+    esp_ota_img_states_t st;
+    if (esp_ota_get_state_partition(run, &st) == ESP_OK) {
+      switch (st) {
+        case ESP_OTA_IMG_NEW: s += " (neu, noch nicht gestartet)"; break;
+        case ESP_OTA_IMG_PENDING_VERIFY: s += " (wartet auf Bestätigung, Rollback möglich)"; break;
+        case ESP_OTA_IMG_VALID: s += " (bestätigt)"; break;
+        case ESP_OTA_IMG_INVALID: s += " (ungültig)"; break;
+        case ESP_OTA_IMG_ABORTED: s += " (abgebrochen)"; break;
+        default: break;  // UNDEFINED: Image ohne Rollback-Verwaltung (z. B. per USB geflasht), nichts anzeigen
+      }
+    }
+  }
+  return s;
+}
+
+static std::string ota_text() {
+  const OtaStatus o = ota_status();
+  switch (o.state) {
+    case OtaState::IDLE: return o.message.empty() ? "bereit" : "bereit (" + o.message + ")";
+    case OtaState::RECEIVING:
+      return o.bytes_total > 0 ? "Download " + std::to_string((unsigned) (o.bytes_done * 100ull / o.bytes_total)) + " %" : "Download läuft";
+    case OtaState::FINISHING: return "prüft Image";
+    case OtaState::REBOOTING: return "Neustart folgt";
+    case OtaState::FAILED: return "letzter Versuch fehlgeschlagen (" + o.message + ")";
+  }
+  return "";
+}
+
+// Release-Asset dieser Firmware: <Präfix>-<Sprachcode>.bin, das Gerät bleibt beim OTA in seiner Sprache.
+static std::string ota_asset() { return ota_asset_name(CONFIG_LBA_GITHUB_ASSET_PREFIX, CONFIG_LBA_LANGUAGE_CODE); }
 
 extern "C" void app_main(void) {
   apply_log_level(CONFIG_LBA_LOG_DEFAULT_LEVEL, "");
@@ -477,6 +580,24 @@ extern "C" void app_main(void) {
   s_debug.ops.set_log_level = [](int l, const std::string &tag) { apply_log_level(l, tag); };
   s_debug.ops.free_heap = []() { return (uint32_t) esp_get_free_heap_size(); };
   s_debug.ops.uptime_s = []() { return (uint32_t) (esp_timer_get_time() / 1000000); };
+  s_debug.ops.min_free_heap = []() { return (uint32_t) esp_get_minimum_free_heap_size(); };
+  s_debug.ops.largest_free_block = []() { return (uint32_t) heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT); };
+  s_debug.ops.reset_reason = []() { return reset_reason_text(); };
+  s_debug.ops.firmware_info = []() { return firmware_info_text(); };
+  s_debug.ops.net_status = [](NetStatus *n) {
+    if (s_net == nullptr)
+      return false;
+    n->wifi_state = s_net->wifi_state();
+    if (n->wifi_state == 2) {
+      n->ip = wifi_ip();
+      n->rssi = wifi_rssi();
+    }
+    n->mqtt_connected = s_transport.connected();
+    n->ota = ota_text();
+    return true;
+  };
+  s_debug.ops.config_dirty = []() { return s_cfg != nullptr && s_cfg->any_dirty(); };
+  s_debug.ops.task_stacks = []() { return collect_task_stacks(); };
   s_debug.master_changed = []() {
     if (s_master != nullptr)
       capture_master_config(*s_cfg, s_master->config());  // "lin brk/cs/echo/baud": Stand als ungespeicherte Änderung übernehmen
@@ -526,7 +647,7 @@ extern "C" void app_main(void) {
       // Quelle: Token gesetzt -> GitHub-API (privates Repository), sonst direkter Link (siehe github_asset.h)
       // Token: cfg ota.token (optional im NVS, überlebt OTA) vor dem Standard aus menuconfig (nur im Image)
       const OtaToken tok = pick_ota_token(s_cfg->get("ota.token"), CONFIG_LBA_GITHUB_OTA_TOKEN);
-      const GithubOtaSource src = choose_ota_source(tok.value, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME);
+      const GithubOtaSource src = choose_ota_source(tok.value, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, ota_asset());
       if (!src.error.empty()) {
         ESP_LOGE("lba_main", "OTA nicht möglich: %s", src.error.c_str());
         return false;
@@ -537,7 +658,7 @@ extern "C" void app_main(void) {
       }
       ESP_LOGI("lba_main", "OTA-Quelle: GitHub-API (%s, Token aus %s)", CONFIG_LBA_GITHUB_REPO, tok.origin);
       return ota_start_resolver([token = tok.value](std::string *url, std::string *err) {  // Kopie: unabhängig von späteren cfg-Änderungen
-        return github_resolve_asset_url(token, CONFIG_LBA_GITHUB_REPO, CONFIG_LBA_GITHUB_ASSET_NAME, url, err);
+        return github_resolve_asset_url(token, CONFIG_LBA_GITHUB_REPO, ota_asset(), url, err);
       });
     };
     env.ota_cancel = []() { return ota_cancel(); };
@@ -578,7 +699,7 @@ extern "C" void app_main(void) {
   // WLAN, MQTT und OTA laufen nur, wenn wifi.enable gespeichert an ist (und eine SSID gesetzt ist).
   s_net->boot();
 
-  xTaskCreatePinnedToCore(main_loop_task, "lba_main", 8192, nullptr, 5, nullptr, 1);
+  xTaskCreatePinnedToCore(main_loop_task, kTaskMain.name, kTaskMain.stack, nullptr, 5, nullptr, 1);
 
   // OTA: Ein frisch per OTA eingespieltes Image wird erst bestätigt, wenn dieser Check besteht
   // (Main-Loop lebt, LIN-Stack der aktiven Rolle ohne Setup-Fehler). Sonst Rollback auf den vorherigen Slot.

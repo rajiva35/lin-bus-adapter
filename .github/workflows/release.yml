@@ -1,21 +1,41 @@
 name: ESP-IDF Build und Release
 
+# Baut je Sprache eine Firmware-Variante und veröffentlicht erst, wenn ALLE Varianten gebaut sind.
+# Neue Sprache: (1) Eintrag in der Kconfig-Auswahl LBA_LANGUAGE (main/Kconfig.projbuild),
+#               (2) Overlay-Datei sdkconfig.defaults.<code> im Projektstamm (setzt CONFIG_LBA_LANGUAGE_<CODE>=y),
+#               (3) der Code in der Liste "lang" unten. Mehr ist im Workflow nicht nötig.
+# Assets je Sprache:  lin_bus_adapter-<code>.bin       (OTA-Image, Gerät lädt das Image seiner eigenen Sprache)
+#                     lin_bus_adapter-full-<code>.bin  (Gesamtimage für die Erstinstallation per USB, Flash-Adresse 0x0)
+
 on:
   push:
     tags:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        lang: [en, de]   # <- die einzige Sprachliste. Jede Matrix-Variante läuft auf einem eigenen Runner (eigene Kopie, eigenes build/).
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Sprach-Overlay anwenden
+        shell: bash
+        run: |
+          # Englisch ist der Kconfig-Standard (kein Overlay). Jede andere Sprache hängt ihre Overlay-Datei an sdkconfig.defaults an.
+          if [ "${{ matrix.lang }}" != "en" ]; then
+            test -f "sdkconfig.defaults.${{ matrix.lang }}" || { echo "Fehlt: sdkconfig.defaults.${{ matrix.lang }}"; exit 1; }
+            cat "sdkconfig.defaults.${{ matrix.lang }}" >> sdkconfig.defaults
+          fi
 
       - name: Firmware mit ESP-IDF bauen
         uses: espressif/esp-idf-ci-action@v1
@@ -24,20 +44,57 @@ jobs:
           target: esp32
           command: idf.py build
 
-      - name: Komplettpaket für USB-Flash als ZIP erstellen
+      - name: Build prüfen (Sprache, kein Token im Image)
+        shell: bash
         run: |
-          mkdir -p release_pkg
-          cp build/bootloader/bootloader.bin release_pkg/
-          cp build/partition_table/partition-table.bin release_pkg/
-          cp build/ota_data_initial.bin release_pkg/
-          cp build/lin_bus_adapter.bin release_pkg/
-          cp build/flash_args release_pkg/flash_args.txt
-          cd release_pkg && zip -r ../firmware-usb-full.zip ./*
+          grep -q '^CONFIG_LBA_LANGUAGE_CODE="${{ matrix.lang }}"$' sdkconfig || { echo "Sprachcode im Build ist nicht '${{ matrix.lang }}'"; grep LBA_LANGUAGE sdkconfig; exit 1; }
+          grep -q '^CONFIG_LBA_GITHUB_OTA_TOKEN=""$' sdkconfig || { echo "GitHub-Token im Build nicht leer"; exit 1; }
+          test -f build/lin_bus_adapter.bin
+          test -f build/flash_args
 
-      - name: Binärdateien als GitHub Release veröffentlichen
+      - name: Python für esptool bereitstellen
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Pakete je Sprache erstellen (OTA-Image und Gesamtimage)
+        shell: bash
+        run: |
+          pip install esptool==4.8.1
+          mkdir -p dist
+          cp build/lin_bus_adapter.bin "dist/lin_bus_adapter-${{ matrix.lang }}.bin"
+          # Gesamtimage: Bootloader, Partitionstabelle, otadata und App in EINER Datei, flashen bei 0x0.
+          # flash_args liefert Adressen, Dateien und Flash-Parameter des Builds (Pfade relativ zum Build-Ordner).
+          cd build
+          esptool.py --chip esp32 merge_bin -o "../dist/lin_bus_adapter-full-${{ matrix.lang }}.bin" @flash_args
+          cd ..
+          ls -l dist
+
+      - name: Artefakte hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.lang }}
+          path: dist/*.bin
+          if-no-files-found: error
+
+  release:
+    needs: build   # läuft nur, wenn alle Sprachvarianten erfolgreich gebaut wurden
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Artefakte aller Sprachen laden
+        uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: dist
+
+      - name: Inhalt anzeigen
+        run: ls -l dist
+
+      - name: Als GitHub Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            build/lin_bus_adapter.bin
-            firmware-usb-full.zip
-
+          files: dist/*.bin
+          fail_on_unmatched_files: true

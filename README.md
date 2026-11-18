@@ -71,7 +71,7 @@ Aufbau, Stückliste, Anschlüsse, Schnittstellen und Rollen: [LIN_BUS_ADAPTER.md
 Für die Erstinstallation auf einem neuen ESP32 benötigst du keine installierte ESP-IDF-Umgebung. Es genügt Python mit dem offiziellen `esptool`.
 
 ### 1. Vorbereitung
-1. Lade die Datei **`firmware-usb-full.zip`** aus dem neuesten [Release](../../releases/latest) herunter und entpacke sie in einen Ordner.
+1. Lade aus dem neuesten [Release](../../releases/latest) die Datei **`lin_bus_adapter-full-<sprache>.bin`** herunter: `-en` für die englische, `-de` für die deutsche Firmware (Sprache der Konsolen- und Logtexte). Es ist **eine** Datei mit allem (Bootloader, Partitionstabelle, Firmware).
 2. Installiere das Flash-Tool von Espressif (falls noch nicht vorhanden):
    ```bash
    pip install esptool
@@ -85,17 +85,19 @@ Für die Erstinstallation auf einem neuen ESP32 benötigst du keine installierte
 
 ![Brücke für den Bootloader-Modus am Hardware-Adapter](docs/images/Adapter-BOOT.png)
 
-Öffne ein Terminal in dem entpackten Ordner und führe den passenden Befehl für dein Betriebssystem aus (passe ggf. den COM-/USB-Port an):
+Öffne ein Terminal im Ordner mit der Datei und führe den passenden Befehl für dein Betriebssystem aus (passe ggf. den COM-/USB-Port und den Dateinamen an; die Datei wird bei Adresse `0x0` geschrieben):
 
 **Unter Windows:**
 ```bash
-esptool.py --chip esp32 -p COM3 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 lin_bus_adapter.bin
+esptool.py --chip esp32 -p COM3 -b 460800 --before default_reset --after hard_reset write_flash 0x0 lin_bus_adapter-full-en.bin
 ```
 
 **Unter Linux / macOS:**
 ```bash
-esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 lin_bus_adapter.bin
+esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after hard_reset write_flash 0x0 lin_bus_adapter-full-en.bin
 ```
+
+> **Hinweise:** Das Gesamtimage überschreibt auch den Konfigurationsspeicher (NVS) und `otadata`: Das Gerät ist danach im Werkszustand (gespeicherte Konfiguration weg, Start aus `ota_0`). Für ein Update mit Erhalt der Konfiguration ist OTA gedacht ([OTA.md](docs/OTA.md)). Das Gerät bleibt bei OTA-Updates in seiner Sprache; ein Sprachwechsel geht nur per USB-Flash. Neuere esptool-Versionen (ab 5) heißen `esptool` und schreiben `write-flash` (der Unterstrich-Name wird noch akzeptiert); die Syntax steht im Hilfetext `esptool --help`.
 
 ### 3. Erste Einrichtung
 Mit einem Terminalprogramm die USB-Konsole öffnen (Baudrate laut Board) und prüfen: `status`, `help`. Danach WLAN/MQTT einrichten und mit `cfg save` speichern

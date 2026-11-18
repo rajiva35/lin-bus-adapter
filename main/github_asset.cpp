@@ -178,6 +178,12 @@ bool github_location_valid(const std::string &location) {
   return true;
 }
 
+std::string ota_asset_name(const std::string &prefix, const std::string &lang_code) {
+  if (prefix.empty() || lang_code.empty())
+    return "";
+  return prefix + "-" + lang_code + ".bin";
+}
+
 std::string github_latest_url(const std::string &repo) { return "https://api.github.com/repos/" + repo + "/releases/latest"; }
 
 std::string github_asset_api_url(const std::string &repo, uint64_t asset_id) {
