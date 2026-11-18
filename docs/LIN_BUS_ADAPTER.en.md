@@ -26,7 +26,7 @@ The page also describes the interfaces and the two roles on the LIN bus. Individ
 <br/>
 
 <p style="text-align: left;">
-  <img src="images/LIN-Bus-Adapter-PCB.png" width="60%" alt="LIN-Bus-Adapter PCB" />
+  <img src="images/LIN-Bus-Adapter-PCB.png" width="400" alt="LIN-Bus-Adapter PCB" />
 </p>
 
 ## 1. Hardware assembly

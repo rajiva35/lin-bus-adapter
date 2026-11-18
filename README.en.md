@@ -18,7 +18,7 @@
 <br/>
 
 <p style="text-align: center;">
-  <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 60%; height: auto;" alt="LIN-Bus-Adapter Ready" />
+  <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
  </p>
 
 ---
