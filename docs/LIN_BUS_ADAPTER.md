@@ -23,7 +23,11 @@ Die Seite beschreibt außerdem die Schnittstellen und die beiden Rollen am LIN-B
 | MQTT-Schnittstelle (Truma, Home Assistant) | [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md) |
 | OTA-Update | [OTA.md](OTA.md) |
 
-<!-- Platzhalter Produktbild -->
+<br/>
+
+<p style="text-align: left;">
+  <img src="images/LIN-Bus-Adapter-PCB.png" width="60%" alt="LIN-Bus-Adapter PCB" />
+</p>
 
 ## 1. Hardware-Aufbau
 

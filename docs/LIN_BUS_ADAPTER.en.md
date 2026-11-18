@@ -23,7 +23,11 @@ The page also describes the interfaces and the two roles on the LIN bus. Individ
 | MQTT interface (Truma, Home Assistant) | [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md) |
 | OTA update | [OTA.en.md](OTA.en.md) |
 
-<!-- Placeholder product image -->
+<br/>
+
+<p style="text-align: left;">
+  <img src="images/LIN-Bus-Adapter-PCB.png" width="60%" alt="LIN-Bus-Adapter PCB" />
+</p>
 
 ## 1. Hardware assembly
 

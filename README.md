@@ -15,6 +15,12 @@
 
 </div>
 
+<br/>
+
+<p style="text-align: center;">
+  <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 60%; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
+
 ---
 
 ## Schnellstart
