@@ -1,6 +1,7 @@
 #pragma once
 // Wartezeit und Klartext bei abgelehnter MQTT-Anmeldung (CONNACK mit Rückgabecode). Ohne ESP-IDF-Abhängigkeit (Host-Test).
 #include <cstdint>
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -11,12 +12,12 @@ inline bool mqtt_refusal_needs_backoff(int code) { return code == 1 || code == 2
 
 inline const char *mqtt_refused_text(int code) {
   switch (code) {
-    case 1: return "Protokollversion nicht akzeptiert";
-    case 2: return "Client-ID abgelehnt";
-    case 3: return "Server nicht verfuegbar";
-    case 4: return "Benutzer oder Passwort ungueltig";
-    case 5: return "nicht autorisiert (Benutzer, Passwort oder Rechte)";
-    default: return "unbekannt";
+    case 1: return LBA_T_MQTT_RC_1;
+    case 2: return LBA_T_MQTT_RC_2;
+    case 3: return LBA_T_MQTT_RC_3;
+    case 4: return LBA_T_MQTT_RC_4;
+    case 5: return LBA_T_MQTT_RC_5;
+    default: return LBA_T_RST_UNKNOWN;
   }
 }
 

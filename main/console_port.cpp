@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "status_info.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -31,7 +32,7 @@ static void console_task(void *arg) {
       const UBaseType_t free_now = uxTaskGetStackHighWaterMark(nullptr);
       if (free_now + 256 <= reported) {
         reported = free_now;
-        ESP_LOGD("lba_console", "Console stack: at least %u of %u bytes free", (unsigned) free_now, (unsigned) CONSOLE_STACK);
+        ESP_LOGD("lba_console", LBA_T_CONPORT_STACK, (unsigned) free_now, (unsigned) CONSOLE_STACK);
       }
     }
   }

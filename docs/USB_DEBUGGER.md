@@ -150,20 +150,20 @@ WLAN und ohne NTP).
 
 ## Status und Stack-Anzeige
 
-`status` zeigt neben Rolle und Heap den **kleinsten freien Stack seit dem Start** jedes eigenen Tasks (Byte, „mind. N von M frei“). Der Wert ist ein Tiefstwert (High-Water-Mark): Er wird nie größer, bis der Task neu startet. Aussagekräftig ist er erst, nachdem die kritischen Abläufe einmal gelaufen sind (z. B. `cfg save`, WLAN ein/aus, OTA). Unter 512 Byte frei erscheint `<-- KNAPP` (eigene Schwelle, kein Herstellerwert).
+`status` zeigt neben Rolle und Heap den **kleinsten freien Stack seit dem Start** jedes eigenen Tasks (Byte). Der Wert ist ein Tiefstwert (High-Water-Mark): Er wird nie größer, bis der Task neu startet. Aussagekräftig ist er erst, nachdem die kritischen Abläufe einmal gelaufen sind (z. B. `cfg save`, WLAN ein/aus, OTA). Unter 512 Byte frei erscheint `<-- KNAPP` (eigene Schwelle, kein Herstellerwert).
 
 Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Netzwerk-Worker: WLAN/MQTT ein/aus), `ota_pull` (nur während eines Updates; danach der Wert des letzten Laufs, davor „noch nicht gelaufen“) und die LIN-Tasks der aktiven Rolle (Slave: `uart_event_task`, `lin_event_task`; Master: `lin_master`). Tasks der ESP-IDF selbst (WLAN, MQTT, Timer) gehören nicht dazu.
 
-Beispiel (Aufbau; die Werte sind erfundene Beispielzahlen):
+Beispiel (Aufbau; die Werte sind erfundene Beispielzahlen). Die Ausgabetexte der Firmware sind Englisch (DE-Variante: deutsch, siehe [LANGUAGE.md](LANGUAGE.md)); „mind. N von M frei“ heißt dort „at least N of M bytes free“:
 
 ```
-Rolle gewählt=slave aktiv=slave | Laufzeit 812s | freier Heap 142288 Byte
-Heap: Minimum seit Start 120000 Byte, größter freier Block 90000 Byte
-Firmware: Adapter 0.1.0 | Image v0.1.0 (IDF v5.5.6) | Slot ota_0 (bestätigt)
-Letzter Neustart: Einschalten (Power-on)
-Netz: WLAN verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit
-Stack je Task (kleinster freier Rest seit Start des Tasks):
-  lba_main         mind.  5200 von  8192 Byte frei (Spitze 37 % belegt)
-  console          mind.  4144 von  8192 Byte frei (Spitze 49 % belegt)
+role requested=slave active=slave | uptime 812s | free heap 142288 bytes
+Heap: minimum since start 120000 bytes, largest free block 90000 bytes
+Firmware: Adapter 0.1.0 | Image v0.1.0 (IDF v5.5.6) | Slot ota_0 (confirmed)
+Last restart: power-on
+Network: Wi-Fi connected (192.168.1.7, -61 dBm) | MQTT connected | OTA ready
+Stack per task (smallest free remainder since the task started):
+  lba_main         at least  5200 of  8192 bytes free (peak 37 % used)
+  console          at least  4144 of  8192 bytes free (peak 49 % used)
   ...
 ```

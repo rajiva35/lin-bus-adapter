@@ -79,12 +79,12 @@ ota_rollback_and_reboot();            // discard the running firmware, start the
 States: `IDLE`, `RECEIVING`, `FINISHING`, `REBOOTING`, `FAILED`. On `FAILED` `message` names the reason; after a cancel by `ota_cancel()` the state is `IDLE`
 with the message `abgebrochen` (cancelled). A new attempt is possible immediately. At most one update runs at a time.
 
-Error messages (selection, in German in the firmware): `falsches Projekt im Image: '…'` (wrong project), `Image-Header nicht lesbar`,
-`Download konnte nicht gestartet werden: …`, `Übertragung fehlgeschlagen: …`, `Übertragung unvollständig`, `Image ungültig (Prüfung fehlgeschlagen)`,
-`Abschluss fehlgeschlagen: …`.
+Error messages (selection): `wrong project in image: '…'`, `Image header not readable`,
+`Download could not be started: …`, `Transfer failed: …`, `Transfer incomplete`, `Image invalid (verification failed)`,
+`Finishing failed: …`.
 
 **Two triggers at the same time (today only RS485, later e.g. MQTT as well):** only the first call of `ota_start_url()` starts an update. Every further call returns `false`
-immediately, writes `Update läuft bereits` (update already running) to the log and does not disturb the running update (status, progress and URL stay
+immediately, writes `Update already running` to the log and does not disturb the running update (status, progress and URL stay
 unchanged). The new URL is lost. `false` also means "URL invalid" (empty or longer than 512 characters); a trigger that wants to give the sender a precise
 answer additionally checks `ota_busy()` on `false`.
 
@@ -145,9 +145,9 @@ the update task:
 4. The pre-signed URL is only valid for a short time and used immediately. It is long (> 512 characters possible), which is why the updater's HTTP buffers are set to
    2048 bytes.
 
-Errors appear as `FAILED` with text (console, `OTA fehlgeschlagen: …`), never with the token: `401` token invalid/expired · `403` access denied or rate limit · `404`
-release/asset not found (for a private repository often: token without access) · `Release enthält kein Asset 'lin_bus_adapter-en.bin' (n Assets)` (the name shows the asset of the device's own language) · `GitHub nicht
-erreichbar: …`. If the configuration is unusable (token with spaces, repository not `owner/name`), RS485 `#:CO>#` answers `07 00 27` and the log names the reason.
+Errors appear as `FAILED` with text (console, `OTA failed: …`), never with the token: `401` token invalid/expired · `403` access denied or rate limit · `404`
+release/asset not found (for a private repository often: token without access) · `Release contains no asset 'lin_bus_adapter-en.bin' (n Assets)` (the name shows the asset of the device's own language) · `GitHub not
+reachable: …`. If the configuration is unusable (token with spaces, repository not `owner/name`), RS485 `#:CO>#` answers `07 00 27` and the log names the reason.
 
 **Token:** fine-grained personal access token, only this repository, only *Contents: Read-only*. `releases/latest` returns the latest published release (no draft,
 no pre-release); the latest is always used, the version is not compared. The token is only needed while the repository is private. Afterwards (public repository)

@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "mqtt_backoff.h"
 #include "sdkconfig.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -56,7 +57,7 @@ void EspMqttTransport::open_locked_() {
 
   this->client_ = esp_mqtt_client_init(&cfg);
   if (this->client_ == nullptr) {
-    ESP_LOGE(TAG, "esp_mqtt_client_init fehlgeschlagen");
+    ESP_LOGE(TAG, LBA_T_MQTT_INIT_FAILED);
     return;
   }
   esp_mqtt_client_register_event(this->client_, MQTT_EVENT_ANY, &EspMqttTransport::event_handler_, this);
@@ -85,7 +86,7 @@ void EspMqttTransport::stop() {
   if (this->client_ == nullptr)
     return;
   this->close_locked_();
-  ESP_LOGI(TAG, "MQTT gestoppt");
+  ESP_LOGI(TAG, LBA_T_MQTT_STOPPED);
 }
 
 // esp_timer-Task. Phase 1 (kurz nach der Ablehnung): Client beenden, damit esp-mqtt nicht im 5-s-Takt weiter versucht.
@@ -102,7 +103,7 @@ void EspMqttTransport::retry_cb_(void *arg) {
     esp_timer_start_once(self->retry_timer_, self->retry_delay_us_.load());
   } else if (phase == RETRY_START) {
     self->retry_phase_ = RETRY_NONE;
-    ESP_LOGI(TAG, "MQTT: neuer Anmeldeversuch");
+    ESP_LOGI(TAG, LBA_T_MQTT_NEW_ATTEMPT);
     self->open_locked_();
   }
 }
@@ -129,13 +130,13 @@ void EspMqttTransport::event_handler_(void *arg, esp_event_base_t, int32_t id, v
   auto *ev = static_cast<esp_mqtt_event_handle_t>(data);
   switch ((esp_mqtt_event_id_t) id) {
     case MQTT_EVENT_CONNECTED:
-      ESP_LOGI(TAG, "MQTT verbunden");
+      ESP_LOGI(TAG, LBA_T_MQTT_CONNECTED);
       self->refused_count_ = 0;
       self->connected_ = true;
       self->listener_->on_mqtt_connected();
       break;
     case MQTT_EVENT_DISCONNECTED:
-      ESP_LOGW(TAG, "MQTT getrennt");
+      ESP_LOGW(TAG, LBA_T_MQTT_DISCONNECTED);
       self->connected_ = false;
       self->listener_->on_mqtt_disconnected();
       break;
@@ -151,7 +152,7 @@ void EspMqttTransport::event_handler_(void *arg, esp_event_base_t, int32_t id, v
         const int code = (int) ev->error_handle->connect_return_code;
         if (mqtt_refusal_needs_backoff(code) && self->retry_phase_.load() == RETRY_NONE && self->retry_timer_ != nullptr) {
           const uint32_t wait_s = mqtt_refused_backoff_s(++self->refused_count_);
-          ESP_LOGE(TAG, "MQTT-Anmeldung abgelehnt (Code %d: %s). Naechster Versuch in %u s; Daten mit cfg set mqtt.user / mqtt.pass pruefen",
+          ESP_LOGE(TAG, LBA_T_MQTT_LOGIN_REFUSED,
                    code, mqtt_refused_text(code), (unsigned) wait_s);
           self->retry_delay_us_ = (uint64_t) wait_s * 1000000ULL;
           self->retry_phase_ = RETRY_STOP;
@@ -159,7 +160,7 @@ void EspMqttTransport::event_handler_(void *arg, esp_event_base_t, int32_t id, v
           break;
         }
       }
-      ESP_LOGW(TAG, "MQTT-Fehler (Typ %d)", ev->error_handle ? (int) ev->error_handle->error_type : -1);
+      ESP_LOGW(TAG, LBA_T_MQTT_ERROR, ev->error_handle ? (int) ev->error_handle->error_type : -1);
       break;
     default:
       break;

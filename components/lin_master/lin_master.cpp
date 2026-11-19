@@ -10,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "lba_text.h"
 
 namespace lin {
 
@@ -141,7 +142,7 @@ esp_err_t LinMaster::setup() {
   if (err != ESP_OK)
     return err;
   up_ = true;
-  ESP_LOGI(TAG, "Master bereit: UART%d TX%d RX%d, %u Baud, Break %.1f Bit", cfg_.uart_num, cfg_.tx_pin, cfg_.rx_pin,
+  ESP_LOGI(TAG, LBA_T_LM_READY, cfg_.uart_num, cfg_.tx_pin, cfg_.rx_pin,
            (unsigned) cfg_.baud, (double) cfg_.brk.break_bits);
   return ESP_OK;
 }

@@ -7,6 +7,7 @@
 #include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lba_text.h"
 
 namespace lin {
 
@@ -32,7 +33,7 @@ float break_delimiter_us(const BreakConfig &c) {
 
 esp_err_t send_break(const BreakConfig &c) {
   if (!break_config_valid(c)) {
-    ESP_LOGW(TAG, "Ungültige Break-Konfiguration");
+    ESP_LOGW(TAG, LBA_T_LM_BAD_BREAK_CFG);
     return ESP_ERR_INVALID_ARG;
   }
   const uart_port_t u = static_cast<uart_port_t>(c.uart_num);

@@ -10,6 +10,7 @@
 #include "sdkconfig.h"
 
 #include "github_asset.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -58,7 +59,7 @@ int api_get(const std::string &url, const std::string &token, const char *accept
   cfg.buffer_size_tx = 1024;
   esp_http_client_handle_t client = esp_http_client_init(&cfg);
   if (client == nullptr) {
-    *err = "HTTP-Client konnte nicht erzeugt werden";
+    *err = LBA_T_GH_NO_CLIENT;
     return 0;
   }
   std::string bearer = "Bearer " + token;
@@ -71,7 +72,7 @@ int api_get(const std::string &url, const std::string &token, const char *accept
   esp_http_client_cleanup(client);
   bearer.assign(bearer.size(), '\0');  // Kopie des Tokens nicht im Speicher liegen lassen
   if (res != ESP_OK) {
-    *err = std::string("GitHub nicht erreichbar: ") + esp_err_to_name(res);
+    *err = std::string(LBA_T_GH_UNREACHABLE) + esp_err_to_name(res);
     return 0;
   }
   return status;
@@ -93,11 +94,11 @@ bool github_resolve_asset_url(const std::string &token, const std::string &repo,
     return false;
   }
   if (!finder.found()) {
-    *error = finder.assets_seen() ? "Release enthält kein Asset '" + asset_name + "' (" + std::to_string(finder.asset_count()) + " Assets)"
-                                  : "Antwort der GitHub-API unverständlich";
+    *error = finder.assets_seen() ? LBA_T_GH_NO_ASSET_A + asset_name + "' (" + std::to_string(finder.asset_count()) + " Assets)"
+                                  : LBA_T_GH_UNREADABLE;
     return false;
   }
-  ESP_LOGI(TAG, "Asset '%s' hat die ID %llu (%u Byte Metadaten)", asset_name.c_str(), (unsigned long long) finder.asset_id(),
+  ESP_LOGI(TAG, LBA_T_GH_ASSET_ID, asset_name.c_str(), (unsigned long long) finder.asset_id(),
            (unsigned) meta.body_bytes);
 
   // 2. Asset anfordern: GitHub antwortet mit einem Redirect auf eine vorsignierte URL
@@ -106,11 +107,11 @@ bool github_resolve_asset_url(const std::string &token, const std::string &repo,
   if (status == 0)
     return false;
   if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
-    *error = status == 200 ? std::string("GitHub: kein Redirect auf die Download-URL (200)") : github_status_message(status);
+    *error = status == 200 ? std::string(LBA_T_GH_NO_REDIRECT) : github_status_message(status);
     return false;
   }
   if (!github_location_valid(dl.location)) {
-    *error = "GitHub: Redirect-Ziel ungültig oder nicht https";
+    *error = LBA_T_GH_BAD_REDIRECT;
     return false;
   }
   *final_url = dl.location;

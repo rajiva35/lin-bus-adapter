@@ -90,12 +90,12 @@ Zustände: `IDLE`, `RECEIVING`, `FINISHING`, `REBOOTING`, `FAILED`. Bei `FAILED`
 Abbruch durch `ota_cancel()` ist der Zustand `IDLE` mit der Meldung `abgebrochen`. Ein neuer Versuch ist jeweils sofort
 möglich. Es läuft immer höchstens ein Update.
 
-Fehlermeldungen (Auswahl): `falsches Projekt im Image: '…'`, `Image-Header nicht lesbar`,
-`Download konnte nicht gestartet werden: …`, `Übertragung fehlgeschlagen: …`, `Übertragung unvollständig`,
-`Image ungültig (Prüfung fehlgeschlagen)`, `Abschluss fehlgeschlagen: …`.
+Fehlermeldungen (Auswahl): `wrong project in image: '…'`, `Image header not readable`,
+`Download could not be started: …`, `Transfer failed: …`, `Transfer incomplete`,
+`Image invalid (verification failed)`, `Finishing failed: …`.
 
 **Zwei Auslöser gleichzeitig (heute nur RS485, später z. B. zusätzlich MQTT):** Nur der erste Aufruf von `ota_start_url()` startet ein Update.
-Jeder weitere Aufruf gibt sofort `false` zurück, schreibt `Update läuft bereits` ins Log und stört das laufende Update
+Jeder weitere Aufruf gibt sofort `false` zurück, schreibt `Update already running` ins Log und stört das laufende Update
 nicht (Status, Fortschritt und URL bleiben unverändert). Die neue URL geht verloren. `false` bedeutet auch „URL
 ungültig“ (leer oder länger als 512 Zeichen); ein Auslöser, der dem Absender eine genaue Antwort geben will,
 prüft bei `false` zusätzlich `ota_busy()`.
@@ -153,7 +153,7 @@ Welche Quelle `#:CO>#` benutzt, entscheidet **nur** `LBA_GITHUB_OTA_TOKEN` (menu
 3. **Dem Redirect wird nicht automatisch gefolgt.** Die `Location` wird ausgelesen (nur `https://`, keine Steuerzeichen, höchstens 4096 Zeichen), und der eigentliche Download (`esp_https_ota`, CA-Bündel) läuft mit dieser URL **ohne** Authorization-Header. So kann der Header gar nicht an den Speicherdienst gelangen (der würde ihn mit `400 InvalidArgument: Only one auth mechanism allowed` ablehnen). Das ersetzt das Löschen des Headers im `HTTP_EVENT_REDIRECT`-Handler und hängt nicht davon ab, wie ESP-IDF diesen Event behandelt.
 4. Die vorsignierte URL ist nur kurz gültig und wird sofort benutzt. Sie ist lang (> 512 Zeichen möglich), deshalb sind die HTTP-Puffer des Updaters auf 2048 Byte gesetzt.
 
-Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), nie mit dem Token: `401` Token ungültig/abgelaufen · `403` Zugriff verweigert oder Rate-Limit · `404` Release/Asset nicht gefunden (bei privatem Repository oft: Token ohne Zugriff) · `Release enthält kein Asset 'lin_bus_adapter-en.bin' (n Assets)` (der Name zeigt das Asset der eigenen Sprache) · `GitHub nicht erreichbar: …`. Ist die Konfiguration unbrauchbar (Token mit Leerzeichen, Repository nicht `owner/name`), beantwortet RS485 `#:CO>#` mit `07 00 27` und das Log nennt den Grund.
+Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA failed: …`), nie mit dem Token: `401` Token ungültig/abgelaufen · `403` Zugriff verweigert oder Rate-Limit · `404` Release/Asset nicht gefunden (bei privatem Repository oft: Token ohne Zugriff) · `Release contains no asset 'lin_bus_adapter-en.bin' (n Assets)` (der Name zeigt das Asset der eigenen Sprache) · `GitHub not reachable: …`. Ist die Konfiguration unbrauchbar (Token mit Leerzeichen, Repository nicht `owner/name`), beantwortet RS485 `#:CO>#` mit `07 00 27` und das Log nennt den Grund.
 
 **Token:** Fine-grained Personal Access Token, nur dieses Repository, nur *Contents: Read-only*. `releases/latest` liefert das neueste veröffentlichte Release (kein Entwurf, kein Pre-Release); es wird immer das neueste verwendet, die Version wird nicht verglichen. Das Token wird nur gebraucht, solange das Repository privat ist. Danach (öffentliches Repository) bleibt das Token leer, und `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter.bin` ist der Link (entspricht dem abgeleiteten Link bei leerem `LBA_OTA_URL`).
 
@@ -209,7 +209,7 @@ per RS485-Kommando auslösen, also kann es jeder, der den RS485-Bus erreicht. Ko
 dessen Zugang beschränkt werden (Broker-ACL, Authentifizierung). Secure Boot und Flash-Verschlüsselung
 sind nicht aktiviert.
 
-**Speicher.** Der Pull-Download läuft mit TLS in einem Task mit 8 KB Stack. Wie viel Heap dabei neben WLAN und einer
+**Speicher.** Der Pull-download running mit TLS in einem Task mit 8 KB Stack. Wie viel Heap dabei neben WLAN und einer
 ggf. gleichzeitigen TLS-MQTT-Verbindung frei bleibt, habe ich nicht gemessen.
 
 **Grenzen von Rollback.** Das neue Image wird nur zurückgenommen, wenn der Gesundheitscheck scheitert oder die

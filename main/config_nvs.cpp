@@ -4,6 +4,7 @@
 
 #include "esp_log.h"
 #include "nvs.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -36,7 +37,7 @@ bool NvsConfigStore::write(const std::string &key, const std::string &value) {
     err = nvs_commit(h);
   nvs_close(h);
   if (err != ESP_OK)
-    ESP_LOGW(TAG, "Schreiben von '%s' fehlgeschlagen (%d)", key.c_str(), (int) err);
+    ESP_LOGW(TAG, LBA_T_NVS_WRITE_FAILED, key.c_str(), (int) err);
   return err == ESP_OK;
 }
 

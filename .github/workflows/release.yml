@@ -1,9 +1,8 @@
 name: ESP-IDF Build und Release
 
 # Baut je Sprache eine Firmware-Variante und veröffentlicht erst, wenn ALLE Varianten gebaut sind.
-# Neue Sprache: (1) Eintrag in der Kconfig-Auswahl LBA_LANGUAGE (main/Kconfig.projbuild),
-#               (2) Overlay-Datei sdkconfig.defaults.<code> im Projektstamm (setzt CONFIG_LBA_LANGUAGE_<CODE>=y),
-#               (3) der Code in der Liste "lang" unten. Mehr ist im Workflow nicht nötig.
+# Neue Sprache: siehe docs/LANGUAGE.md (fünf Dateien). Hier ist nur der Code in der Liste "lang" unten zu ergänzen; das Overlay
+# sdkconfig.defaults.<code> wird automatisch angehängt.
 # Assets je Sprache:  lin_bus_adapter-<code>.bin       (OTA-Image, Gerät lädt das Image seiner eigenen Sprache)
 #                     lin_bus_adapter-full-<code>.bin  (Gesamtimage für die Erstinstallation per USB, Flash-Adresse 0x0)
 
@@ -27,6 +26,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Sprachtabellen prüfen (gleiche Texte und printf-Platzhalter)
+        run: bash tools/check_texts.sh
 
       - name: Sprach-Overlay anwenden
         shell: bash

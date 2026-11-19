@@ -83,7 +83,8 @@ Gebaut wird weiter mit `idf.py build`.
 ```bash
 host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Uhr, MasterMqtt, GitHub-OTA, OTA
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 0, 3, 5, 6)
-host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs (kein echter Build!)
+host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs, je Sprache (kein echter Build!)
+tools/check_texts.sh             # Sprachtabellen: gleiche Texte und printf-Platzhalter in allen Sprachen (läuft auch in run_tests.sh), siehe LANGUAGE.md
 ```
 
 Der Host-Test der Bridge verwendet die **echte** `TrumaiNetBoxApp` und speist Heater-/Timer-/Aircon-Statusframes ein (Mapping der Topics,

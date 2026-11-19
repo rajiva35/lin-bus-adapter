@@ -1,74 +1,74 @@
 menu "LIN-Master (lin_master)"
 
     config LIN_MASTER_BAUD
-        int "LIN-Baudrate des Masters"
+        int "LIN baud rate of the master"
         range 1200 20000
         default 19200
         help
-            CI-Bus-Geräte (z. B. Dometic-Kühlschränke der 10er-Serie) laufen laut Community-Quellen mit
-            19200 Baud (nicht mit den 9600 Baud des Truma-LIN-Busses). Quelle nicht von Dometic bestätigt,
-            vor dem Einsatz am Gerät prüfen. Wirkt nur in der Master-Rolle.
+            According to community sources, CI bus devices (e.g. Dometic refrigerators of the 10 series) run at
+            19200 baud (not the 9600 baud of the Truma LIN bus). Source not confirmed by Dometic,
+            verify before use on the device. Applies to the master role only.
 
     config LIN_MASTER_STOP_BITS
-        int "Stoppbits des Masters (1 oder 2)"
+        int "Stop bits of the master (1 or 2)"
         range 1 2
         default 1
         help
-            CI-Bus laut Community-Quellen 8N1. Der Truma-Slave nutzt 8N2 (unabhängig von dieser Einstellung).
+            CI bus 8N1 according to community sources. The Truma slave uses 8N2 (independent of this setting).
 
     config LIN_MASTER_BREAK_BITS_X10
-        int "Break-Länge in Bitzeiten x10 (135 = 13,5 Bit)"
+        int "Break length in bit times x10 (135 = 13.5 bit)"
         range 100 300
         default 135
         help
-            Dominante Dauer des Breaks in Bitzeiten der LIN-Baudrate, mal 10. Die LIN-Spezifikation verlangt
-            mindestens 13 Bit (Master); Slaves erkennen den Break ab 11 Bit. Der Wert 135 ist ein Startwert
-            mit etwas Reserve und noch NICHT am Oszilloskop verifiziert. Zur Laufzeit per Debugger änderbar.
+            Dominant duration of the break in bit times of the LIN baud rate, times 10. The LIN specification requires
+            at least 13 bit (master); slaves detect the break from 11 bit. The value 135 is a starting value
+            with some margin and NOT yet verified on an oscilloscope. Changeable at runtime via the debugger.
 
     config LIN_MASTER_DELIMITER_EXTRA_US
-        int "Zusätzliche High-Zeit nach dem Break (µs)"
+        int "Additional high time after the break (µs)"
         range 0 2000
         default 0
         help
-            Das UART-Stoppbit nach dem Break-Byte bildet den Delimiter (bei 2 Stoppbits und 13,5 Bit Break
-            etwa 0,3 ms). Falls Slaves den Delimiter nicht sauber erkennen, hier verlängern.
+            The UART stop bit after the break byte forms the delimiter (with 2 stop bits and 13.5 bit break
+            about 0.3 ms). If slaves do not detect the delimiter cleanly, lengthen it here.
 
     config LIN_MASTER_RESPONSE_FACTOR_X10
-        int "Faktor für Antwort-/Frame-Timeout x10 (14 = 1,4)"
+        int "Factor for response/frame timeout x10 (14 = 1.4)"
         range 10 100
         default 14
         help
-            Die LIN-Spezifikation erlaubt Header und Antwort höchstens das 1,4-Fache der nominalen Zeit.
+            The LIN specification allows header and response at most 1.4 times the nominal time.
             Der Master wartet auf eine Antwort entsprechend lange (plus kleine Reserve).
 
     config LIN_MASTER_FRAME_GAP_MS
-        int "Mindestabstand zwischen zwei Frames (ms), 0 = automatisch (Frame-Maximalzeit)"
+        int "Minimum gap between two frames (ms), 0 = automatic (maximum frame time)"
         range 0 1000
         default 0
 
     config LIN_MASTER_TX_ECHO
-        bool "TX wird auf RX zurückgelesen (Echo prüfen)"
+        bool "TX is read back on RX (check echo)"
         default y
         help
-            Die meisten LIN-Transceiver geben das gesendete Signal auf RX zurück. Der Master prüft damit
-            Sync und PID sowie eigene Daten und erkennt Kollisionen. Ohne Echo-Hardware abschalten.
+            Most LIN transceivers return the transmitted signal on RX. The master uses this to check
+            sync and PID as well as its own data and detects collisions. Switch off without echo hardware.
 
     choice LIN_MASTER_DEFAULT_CHECKSUM
-        prompt "Standard-Prüfsumme (außer Diagnose-IDs 60..63: immer klassisch)"
+        prompt "Default checksum (except diagnostic IDs 60..63: always classic)"
         default LIN_MASTER_CHECKSUM_ENHANCED
         config LIN_MASTER_CHECKSUM_ENHANCED
-            bool "Enhanced nach Spezifikation (PID mit Paritätsbits)"
+            bool "Enhanced according to the specification (PID with parity bits)"
         config LIN_MASTER_CHECKSUM_ENHANCED_NP
-            bool "Enhanced, PID ohne Paritätsbits (Sonderfall, nur für Experimente)"
+            bool "Enhanced, PID without parity bits (special case, experiments only)"
         config LIN_MASTER_CHECKSUM_CLASSIC
-            bool "Classic (nur Daten)"
+            bool "Classic (data only)"
     endchoice
 
     config LIN_MASTER_BREAK_TESTER
-        bool "Break-Testwerkzeug einbauen (Header wiederholt senden, zum Ausmessen)"
+        bool "Include the break test tool (send headers repeatedly, for measuring)"
         default y
         help
-            Kann ganz entfernt werden. Das Werkzeug sendet nur Header (Break, Sync, PID) und kann auf einem
-            anderen ESP32 für Messungen wiederverwendet werden.
+            Can be removed completely. The tool only sends headers (break, sync, PID) and can be reused on another
+            ESP32 for measurements.
 
 endmenu

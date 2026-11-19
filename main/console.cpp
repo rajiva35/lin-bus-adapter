@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -12,8 +13,8 @@ static std::string lower(std::string s) {
 }
 
 Console::Console(Output out, bool echo) : out_(std::move(out)), echo_(echo) {
-  add("help", "Befehle anzeigen", [this](const std::vector<std::string> &) {
-    std::string t = "Befehle:";
+  add("help", LBA_T_CON_HELP_HELP, [this](const std::vector<std::string> &) {
+    std::string t = LBA_T_CON_COMMANDS;
     for (const auto &c : commands_)
       t += "\n  " + c.name + " - " + c.help;
     print(t);
@@ -74,7 +75,7 @@ void Console::execute(const std::string &line) {
       return;
     }
   }
-  print("Unbekannter Befehl '" + name + "' (help zeigt alle Befehle)");
+  print(LBA_T_CON_UNKNOWN_A + name + LBA_T_CON_UNKNOWN_B);
 }
 
 void Console::feed(char c) {
@@ -120,7 +121,7 @@ void Console::feed(char c) {
     return;
   if (line_.size() >= kMaxLine) {
     line_.clear();
-    print("Zeile zu lang (max. " + std::to_string(kMaxLine) + " Zeichen), verworfen");
+    print(LBA_T_CON_LINE_TOO_LONG_A + std::to_string(kMaxLine) + LBA_T_CON_LINE_TOO_LONG_B);
     return;
   }
   line_ += c;

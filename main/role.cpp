@@ -3,6 +3,7 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "nvs.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -31,7 +32,7 @@ bool role_store(LinRole r) {
     err = nvs_commit(h);
   nvs_close(h);
   if (err != ESP_OK)
-    ESP_LOGW(TAG, "Rolle konnte nicht gespeichert werden");
+    ESP_LOGW(TAG, LBA_T_ROLE_SAVE_FAILED);
   return err == ESP_OK;
 }
 

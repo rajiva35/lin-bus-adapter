@@ -1,4 +1,5 @@
 #include "github_asset.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -211,11 +212,11 @@ GithubOtaSource choose_ota_source(const std::string &token, const std::string &o
   if (!token.empty()) {  // Token gesetzt: GitHub-API-Weg
     s.github = true;
     if (!github_token_valid(token))
-      s.error = "Token enthält ungültige Zeichen";
+      s.error = LBA_T_GH_TOKEN_CHARS;
     else if (!github_repo_valid(repo))
-      s.error = "GitHub-Repository ungültig (erwartet owner/name)";
+      s.error = LBA_T_GH_REPO_INVALID;
     else if (!github_asset_name_valid(asset))
-      s.error = "Asset-Name ungültig";
+      s.error = LBA_T_GH_ASSET_INVALID;
     return s;
   }
   if (!ota_url.empty()) {  // ohne Token: direkter Link, auch außerhalb von GitHub
@@ -223,7 +224,7 @@ GithubOtaSource choose_ota_source(const std::string &token, const std::string &o
     return s;
   }
   if (!github_repo_valid(repo) || !github_asset_name_valid(asset)) {
-    s.error = "Keine OTA-URL und kein gültiges GitHub-Repository konfiguriert";
+    s.error = LBA_T_GH_NO_SOURCE;
     return s;
   }
   s.url = github_public_download_url(repo, asset);
@@ -232,11 +233,11 @@ GithubOtaSource choose_ota_source(const std::string &token, const std::string &o
 
 std::string github_status_message(int status) {
   switch (status) {
-    case 401: return "GitHub: Token ungültig oder abgelaufen (401)";
-    case 403: return "GitHub: Zugriff verweigert oder Rate-Limit erreicht (403)";
-    case 404: return "GitHub: Release oder Asset nicht gefunden, bei privatem Repository fehlt dem Token oft der Zugriff (404)";
-    case 429: return "GitHub: zu viele Anfragen (429)";
-    default: return "GitHub: unerwartete HTTP-Antwort " + std::to_string(status);
+    case 401: return LBA_T_GH_401;
+    case 403: return LBA_T_GH_403;
+    case 404: return LBA_T_GH_404;
+    case 429: return LBA_T_GH_429;
+    default: return LBA_T_GH_UNEXPECTED + std::to_string(status);
   }
 }
 

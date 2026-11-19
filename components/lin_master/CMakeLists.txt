@@ -4,6 +4,6 @@
 idf_component_register(
     SRCS "lin_break.cpp" "lin_master.cpp" "lin_diag.cpp" "lin_break_tester.cpp" "lin_scheduled.cpp"
     INCLUDE_DIRS "."
-    REQUIRES driver esp_timer freertos log
+    REQUIRES driver esp_timer freertos log lba_text
 )
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error)

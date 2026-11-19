@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "esp_log.h"
+#include "lba_text.h"
 
 namespace lin {
 
@@ -142,7 +143,7 @@ DiagResult diag_transact(LinMaster &m, uint8_t nad, const std::vector<uint8_t> &
       return res;
     }
     if ((f[1] >> 4) != 2 || (f[1] & 0x0F) != sn) {
-      ESP_LOGW(TAG, "Consecutive Frame: PCI/Sequenznummer unerwartet (PCI %02X, erwartet SN %u)", f[1], sn);
+      ESP_LOGW(TAG, LBA_T_LM_CF_UNEXPECTED, f[1], sn);
       res.status = DiagStatus::PROTOCOL_ERROR;
       return res;
     }

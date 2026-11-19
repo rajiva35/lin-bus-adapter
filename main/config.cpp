@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "sdkconfig.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -29,7 +30,7 @@ bool check_mqtt_uri(const std::string &v, std::string *err) {
   for (const char c : v) {
     if (static_cast<unsigned char>(c) <= ' ') {
       if (err)
-        *err = "URI darf keine Leerzeichen enthalten";
+        *err = LBA_T_CFG_URI_NO_SPACE;
       return false;
     }
   }
@@ -38,7 +39,7 @@ bool check_mqtt_uri(const std::string &v, std::string *err) {
       return true;
   }
   if (err)
-    *err = "URI muss mit mqtt://, mqtts://, ws:// oder wss:// beginnen und einen Rechner enthalten";
+    *err = LBA_T_CFG_URI_SCHEME;
   return false;
 }
 
@@ -137,16 +138,16 @@ bool check_token(const std::string &v, std::string *err) {  // sichtbare ASCII-Z
   for (char c : v) {
     if (c < 0x21 || c > 0x7E) {
       if (err)
-        *err = "nur sichtbare Zeichen ohne Leerzeichen erlaubt";
+        *err = LBA_T_CFG_TOKEN_CHARS;
       return false;
     }
   }
   return true;
 }
 
-const char *const kOtaTokenNote = "gilt beim nächsten Start eines OTA-Updates (#:CO>#)";
-const char *const kWifiNote = "gilt beim nächsten Einschalten von WLAN (cfg set wifi.enable off, dann on)";
-const char *const kMqttNote = "bei laufendem WLAN startet MQTT sofort mit den neuen Daten neu, sonst beim nächsten Einschalten von WLAN";
+const char *const kOtaTokenNote = LBA_T_CFG_NOTE_TOKEN;
+const char *const kWifiNote = LBA_T_CFG_NOTE_WIFI;
+const char *const kMqttNote = LBA_T_CFG_NOTE_MQTT;
 
 }  // namespace
 
@@ -154,36 +155,35 @@ const std::vector<CfgKey> &config_keys() {
   static const std::vector<CfgKey> keys = {
       // name, type, scope, default, min, max, choices, reboot, help, check
       {"wifi.enable", CfgType::BOOL, CFG_BOTH, "0", 0, 1, nullptr, false,
-       "WLAN ein/aus (Standard aus). Wirkt sofort (inkl. MQTT/OTA); cfg save macht es dauerhaft. Einschalten braucht wifi.ssid", nullptr},
-      {"wifi.ssid", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, "WLAN-Name", nullptr, kWifiNote},
-      {"wifi.pass", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, "WLAN-Passwort (leer = offenes Netz, sonst 8..63 Zeichen)", nullptr, kWifiNote},
-      {"wifi.ssid2", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, "Zweites Netz (Rückfall nach 5 Fehlversuchen), leer = keins", nullptr, kWifiNote},
-      {"wifi.pass2", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, "Passwort des zweiten Netzes", nullptr, kWifiNote},
-      {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, false, "Broker, z. B. mqtt://192.168.1.10:1883. Leer = MQTT aus", check_mqtt_uri, kMqttNote},
-      {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Benutzer (leer = anonym)", nullptr, kMqttNote},
-      {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, "MQTT-Passwort", nullptr, kMqttNote},
+       LBA_T_CFG_H_WIFI_ENABLE, nullptr},
+      {"wifi.ssid", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, LBA_T_CFG_H_WIFI_SSID, nullptr, kWifiNote},
+      {"wifi.pass", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, LBA_T_CFG_H_WIFI_PASS, nullptr, kWifiNote},
+      {"wifi.ssid2", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, LBA_T_CFG_H_WIFI_SSID2, nullptr, kWifiNote},
+      {"wifi.pass2", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, LBA_T_CFG_H_WIFI_PASS2, nullptr, kWifiNote},
+      {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, false, LBA_T_CFG_H_MQTT_URI, check_mqtt_uri, kMqttNote},
+      {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, LBA_T_CFG_H_MQTT_USER, nullptr, kMqttNote},
+      {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, LBA_T_CFG_H_MQTT_PASS, nullptr, kMqttNote},
       {"ota.token", CfgType::STR, CFG_BOTH, "", 20, 255, nullptr, false,
-       "GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Token aus menuconfig (LBA_GITHUB_OTA_TOKEN), falls dort gesetzt. "
-       "Wird nie angezeigt",
+       LBA_T_CFG_H_OTA_TOKEN,
        check_token, kOtaTokenNote, true},
-      {"clock.from_cp", CfgType::BOOL, CFG_SLAVE, "0", 0, 1, nullptr, false, "Uhr: der CP Plus stellt die ESP-Uhr (statt SNTP), nur im Slave-Betrieb ohne Observer", nullptr},
-      {"tz", CfgType::STR, CFG_BOTH, def_tz(), 1, 63, nullptr, true, "Zeitzone (POSIX-Format, z. B. CET-1CEST,M3.5.0,M10.5.0/3)", nullptr},
-      {"slave.checksum", CfgType::ENUM, CFG_SLAVE, def_slave_checksum(), 0, 0, "classic|enhanced", true, "Prüfsumme des LIN-Slaves", nullptr},
+      {"clock.from_cp", CfgType::BOOL, CFG_SLAVE, "0", 0, 1, nullptr, false, LBA_T_CFG_H_CLOCK_CP, nullptr},
+      {"tz", CfgType::STR, CFG_BOTH, def_tz(), 1, 63, nullptr, true, LBA_T_CFG_H_TZ, nullptr},
+      {"slave.checksum", CfgType::ENUM, CFG_SLAVE, def_slave_checksum(), 0, 0, "classic|enhanced", true, LBA_T_CFG_H_SLAVE_CS, nullptr},
       {"slave.observer", CfgType::BOOL, CFG_SLAVE, def_observer(), 0, 1, nullptr, true,
-       "Slave: nur mithören (Sniffer), nichts senden. Frames erscheinen als INFO im Log", nullptr},
+       LBA_T_CFG_H_SLAVE_OBSERVER, nullptr},
       {"slave.baud", CfgType::INT, CFG_SLAVE, "9600", 1200, 20000, nullptr, true,
-       "Baudrate des Slaves, nur mit slave.observer an (aus = Truma-Standard 9600)", nullptr},
+       LBA_T_CFG_H_SLAVE_BAUD, nullptr},
       {"slave.stop", CfgType::INT, CFG_SLAVE, "2", 1, 2, nullptr, true,
-       "Stoppbits des Slaves, nur mit slave.observer an (aus = Truma-Standard 2)", nullptr},
-      {"master.baud", CfgType::INT, CFG_MASTER, def_master_baud(), 1200, 20000, nullptr, false, "LIN-Baudrate des Masters", nullptr},
-      {"master.stop", CfgType::INT, CFG_MASTER, def_master_stop(), 1, 2, nullptr, false, "Stoppbits des Masters (1 = 8N1, 2 = 8N2)", nullptr},
+       LBA_T_CFG_H_SLAVE_STOP, nullptr},
+      {"master.baud", CfgType::INT, CFG_MASTER, def_master_baud(), 1200, 20000, nullptr, false, LBA_T_CFG_H_MASTER_BAUD, nullptr},
+      {"master.stop", CfgType::INT, CFG_MASTER, def_master_stop(), 1, 2, nullptr, false, LBA_T_CFG_H_MASTER_STOP, nullptr},
       {"master.checksum", CfgType::ENUM, CFG_MASTER, def_master_checksum(), 0, 0, "classic|enhanced|enhanced-np", false,
-       "Standard-Prüfsumme des Masters (Diagnose-IDs 60..63 immer classic)", nullptr},
-      {"master.brk_bits", CfgType::FLOAT, CFG_MASTER, def_break_bits(), 10, 30, nullptr, false, "Break-Länge in Bitzeiten", nullptr},
-      {"master.delim", CfgType::INT, CFG_MASTER, def_delim(), 0, 2000, nullptr, false, "Zusätzliche High-Zeit nach dem Break in us", nullptr},
-      {"master.echo", CfgType::BOOL, CFG_MASTER, def_echo(), 0, 1, nullptr, false, "Echo der eigenen Sendedaten auf RX prüfen", nullptr},
-      {"master.resp", CfgType::FLOAT, CFG_MASTER, def_resp(), 1, 10, nullptr, false, "Faktor für Antwort-/Frame-Timeout", nullptr},
-      {"master.gap_ms", CfgType::INT, CFG_MASTER, def_gap(), 0, 1000, nullptr, false, "Mindestabstand zwischen Frames in ms (0 = automatisch)", nullptr},
+       LBA_T_CFG_H_MASTER_CS, nullptr},
+      {"master.brk_bits", CfgType::FLOAT, CFG_MASTER, def_break_bits(), 10, 30, nullptr, false, LBA_T_CFG_H_MASTER_BRK, nullptr},
+      {"master.delim", CfgType::INT, CFG_MASTER, def_delim(), 0, 2000, nullptr, false, LBA_T_CFG_H_MASTER_DELIM, nullptr},
+      {"master.echo", CfgType::BOOL, CFG_MASTER, def_echo(), 0, 1, nullptr, false, LBA_T_CFG_H_MASTER_ECHO, nullptr},
+      {"master.resp", CfgType::FLOAT, CFG_MASTER, def_resp(), 1, 10, nullptr, false, LBA_T_CFG_H_MASTER_RESP, nullptr},
+      {"master.gap_ms", CfgType::INT, CFG_MASTER, def_gap(), 0, 1000, nullptr, false, LBA_T_CFG_H_MASTER_GAP, nullptr},
   };
   return keys;
 }
@@ -212,29 +212,29 @@ bool Config::validate(const CfgKey &k, const std::string &in, std::string *norma
   switch (k.type) {
     case CfgType::STR:
       if (!v.empty() && (v.size() < k.min || v.size() > k.max))
-        return fail("Länge " + std::to_string(v.size()) + " ungültig (erlaubt: leer oder " + fmt_double(k.min) + ".." + fmt_double(k.max) + " Zeichen)");
+        return fail(LBA_T_CFG_V_LEN_A + std::to_string(v.size()) + LBA_T_CFG_V_LEN_B + fmt_double(k.min) + ".." + fmt_double(k.max) + LBA_T_CFG_V_LEN_C);
       break;
     case CfgType::INT: {
       char *end = nullptr;
       if (v.empty())
-        return fail("Zahl erwartet");
+        return fail(LBA_T_CFG_V_NUMBER);
       const long n = strtol(v.c_str(), &end, 10);
       if (*end != '\0')
-        return fail("ganze Zahl erwartet");
+        return fail(LBA_T_CFG_V_INTEGER);
       if (n < k.min || n > k.max)
-        return fail("außerhalb " + fmt_double(k.min) + ".." + fmt_double(k.max));
+        return fail(LBA_T_CFG_V_RANGE + fmt_double(k.min) + ".." + fmt_double(k.max));
       v = std::to_string(n);
       break;
     }
     case CfgType::FLOAT: {
       char *end = nullptr;
       if (v.empty())
-        return fail("Zahl erwartet");
+        return fail(LBA_T_CFG_V_NUMBER);
       const double n = strtod(v.c_str(), &end);
       if (*end != '\0' || !std::isfinite(n))
-        return fail("Zahl erwartet");
+        return fail(LBA_T_CFG_V_NUMBER);
       if (n < k.min || n > k.max)
-        return fail("außerhalb " + fmt_double(k.min) + ".." + fmt_double(k.max));
+        return fail(LBA_T_CFG_V_RANGE + fmt_double(k.min) + ".." + fmt_double(k.max));
       v = fmt_double(n);
       break;
     }
@@ -245,14 +245,14 @@ bool Config::validate(const CfgKey &k, const std::string &in, std::string *norma
       else if (l == "off" || l == "0" || l == "false" || l == "aus" || l == "nein")
         v = "0";
       else
-        return fail("on|off erwartet");
+        return fail(LBA_T_CFG_V_ONOFF);
       break;
     }
     case CfgType::ENUM: {
       const std::string l = lower(v);
       const std::string list = std::string("|") + k.choices + "|";
       if (l.empty() || l.find('|') != std::string::npos || list.find("|" + l + "|") == std::string::npos)
-        return fail(std::string("erlaubt: ") + k.choices);
+        return fail(std::string(LBA_T_CFG_V_ALLOWED) + k.choices);
       v = l;
       break;
     }
@@ -275,7 +275,7 @@ Config::LoadReport Config::load() {
         use = norm;
       } else {
         rep.invalid++;
-        rep.messages.push_back(std::string("Konfiguration '") + k.name + "' ungültig (" + err + "), Standardwert wird verwendet");
+        rep.messages.push_back(std::string(LBA_T_CFG_LOAD_INVALID_A) + k.name + LBA_T_CFG_LOAD_INVALID_B + err + LBA_T_CFG_LOAD_INVALID_C);
       }
     }
     value_[k.name] = use;
@@ -287,7 +287,7 @@ Config::LoadReport Config::load() {
     const unsigned long v = strtoul(ver.c_str(), &end, 10);
     if (*end == '\0' && v > kSchemaVersion) {
       rep.newer_schema = true;
-      rep.messages.push_back("Konfiguration stammt von einer neueren Firmware (Schema " + ver + "), unbekannte Schlüssel werden ignoriert");
+      rep.messages.push_back(LBA_T_CFG_LOAD_NEWER_A + ver + LBA_T_CFG_LOAD_NEWER_B);
     }
   }
   return rep;
@@ -308,7 +308,7 @@ bool Config::set(const std::string &name, const std::string &value, std::string 
   const CfgKey *k = find(name);
   if (!k) {
     if (err)
-      *err = "unbekannter Schlüssel";
+      *err = LBA_T_CFG_UNKNOWN_KEY;
     return false;
   }
   std::string norm;
@@ -332,7 +332,7 @@ bool Config::reset(const std::string &name, std::string *err) {
   const CfgKey *k = find(name);
   if (!k) {
     if (err)
-      *err = "unbekannter Schlüssel";
+      *err = LBA_T_CFG_UNKNOWN_KEY;
     return false;
   }
   value_[name] = k->def;
@@ -367,7 +367,7 @@ bool Config::save(std::string *err) {
   std::lock_guard<std::recursive_mutex> lock(mu_);
   if (!store_) {
     if (err)
-      *err = "kein Speicher";
+      *err = LBA_T_CFG_NO_MEMORY;
     return false;
   }
   bool ok = true;
@@ -383,13 +383,13 @@ bool Config::save(std::string *err) {
     } else {
       ok = false;
       if (err)
-        *err = std::string("Speichern von '") + k.name + "' fehlgeschlagen";
+        *err = std::string(LBA_T_CFG_SAVE_KEY_A) + k.name + LBA_T_CFG_SAVE_KEY_B;
     }
   }
   if (wrote && !store_->write(kVersionKey, std::to_string(kSchemaVersion))) {
     ok = false;
     if (err)
-      *err = "Schema-Version konnte nicht gespeichert werden";
+      *err = LBA_T_CFG_SAVE_SCHEMA;
   }
   return ok;
 }
@@ -399,12 +399,12 @@ bool Config::save_key(const std::string &name, std::string *err) {
   const CfgKey *k = find(name);
   if (!k) {
     if (err)
-      *err = "unbekannter Schlüssel";
+      *err = LBA_T_CFG_UNKNOWN_KEY;
     return false;
   }
   if (!store_) {
     if (err)
-      *err = "kein Speicher";
+      *err = LBA_T_CFG_NO_MEMORY;
     return false;
   }
   if (!dirty_nolock_(name))
@@ -412,13 +412,13 @@ bool Config::save_key(const std::string &name, std::string *err) {
   const std::string &v = value_[name];
   if (!((v == k->def) ? store_->remove(name) : store_->write(name, v))) {
     if (err)
-      *err = std::string("Speichern von '") + name + "' fehlgeschlagen";
+      *err = std::string(LBA_T_CFG_SAVE_KEY_A) + name + LBA_T_CFG_SAVE_KEY_B;
     return false;
   }
   saved_[name] = v;
   if (!store_->write(kVersionKey, std::to_string(kSchemaVersion))) {
     if (err)
-      *err = "Schema-Version konnte nicht gespeichert werden";
+      *err = LBA_T_CFG_SAVE_SCHEMA;
     return false;
   }
   return true;

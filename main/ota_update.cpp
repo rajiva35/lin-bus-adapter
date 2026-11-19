@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 #include "status_info.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -62,7 +63,7 @@ static void publish(OtaState st, const std::string &msg) {
 }
 
 static void fail(const std::string &msg) {
-  ESP_LOGE(TAG, "OTA fehlgeschlagen: %s", msg.c_str());
+  ESP_LOGE(TAG, LBA_T_OTA_FAILED, msg.c_str());
   publish(OtaState::FAILED, msg);
   s_active = false;
 }
@@ -73,13 +74,13 @@ static bool cancel_requested() { return s_cancel.load() == 1; }
 static void finish_cancelled(esp_https_ota_handle_t handle) {
   if (handle != nullptr)
     esp_https_ota_abort(handle);
-  ESP_LOGW(TAG, "OTA abgebrochen");
+  ESP_LOGW(TAG, LBA_T_OTA_CANCELLED);
   publish(OtaState::IDLE, "abgebrochen");
   s_active = false;
 }
 
 static void reboot_soon() {
-  publish(OtaState::REBOOTING, "Update ok, Neustart");
+  publish(OtaState::REBOOTING, LBA_T_OTA_OK_RESTART);
   vTaskDelay(pdMS_TO_TICKS(1000));  // Zeit, den Status noch zu melden
   esp_restart();                    // kehrt auf dem Gerät nicht zurück
   s_active = false;                 // nur falls der Neustart ausbleibt: Updater nicht dauerhaft blockieren
@@ -90,10 +91,10 @@ static std::string check_image_desc(const esp_app_desc_t *nd) {
   const esp_partition_t *running = esp_ota_get_running_partition();
   esp_app_desc_t rd;
   if (running != nullptr && esp_ota_get_partition_description(running, &rd) == ESP_OK) {
-    ESP_LOGI(TAG, "Laufend: %s v%s | Neu: %s v%s", rd.project_name, rd.version, nd->project_name, nd->version);
+    ESP_LOGI(TAG, LBA_T_OTA_RUNNING_NEW, rd.project_name, rd.version, nd->project_name, nd->version);
 #ifdef CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME
     if (strncmp(rd.project_name, nd->project_name, sizeof(rd.project_name)) != 0)
-      return std::string("falsches Projekt im Image: '") + nd->project_name + "'";
+      return std::string(LBA_T_OTA_WRONG_PROJECT) + nd->project_name + "'";
 #endif
   }
   return "";
@@ -115,9 +116,9 @@ static void validate_cb(void *) {
   const bool healthy = s_health ? s_health() : true;
   if (healthy) {
     esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
-    ESP_LOGI(TAG, "Neues Image bestätigt (%s)", err == ESP_OK ? "ok" : "Fehler");
+    ESP_LOGI(TAG, LBA_T_OTA_IMAGE_CONFIRMED, err == ESP_OK ? "ok" : LBA_T_OTA_ERROR_WORD);
   } else {
-    ESP_LOGE(TAG, "Gesundheitscheck nach OTA nicht bestanden -> Rollback");
+    ESP_LOGE(TAG, LBA_T_OTA_HEALTH_FAILED);
     esp_ota_mark_app_invalid_rollback_and_reboot();
   }
 }
@@ -133,7 +134,7 @@ void ota_init(OtaHealthCheck health) {
 
   esp_ota_img_states_t state;
   if (esp_ota_get_state_partition(running, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY) {
-    ESP_LOGW(TAG, "Image ist noch unbestätigt, Bestätigung nach %d s", CONFIG_LBA_OTA_VALIDATE_AFTER_S);
+    ESP_LOGW(TAG, LBA_T_OTA_UNCONFIRMED, CONFIG_LBA_OTA_VALIDATE_AFTER_S);
     static esp_timer_handle_t timer = nullptr;
     esp_timer_create_args_t args = {};
     args.callback = validate_cb;
@@ -144,9 +145,9 @@ void ota_init(OtaHealthCheck health) {
 }
 
 void ota_rollback_and_reboot() {
-  ESP_LOGW(TAG, "Rollback angefordert");
+  ESP_LOGW(TAG, LBA_T_OTA_ROLLBACK_REQ);
   esp_ota_mark_app_invalid_rollback_and_reboot();  // kehrt nur zurück, wenn es keinen gültigen Vorgänger gibt
-  ESP_LOGE(TAG, "Rollback nicht möglich (kein gültiger vorheriger Slot)");
+  ESP_LOGE(TAG, LBA_T_OTA_ROLLBACK_IMPOSSIBLE);
 }
 
 // ------------------------------------------------------------------ Status
@@ -183,7 +184,7 @@ static void pull_task(void *arg) {
 
   s_done = 0;
   s_total = 0;
-  publish(OtaState::RECEIVING, resolver ? "Hole Release-Daten" : "Verbinde");
+  publish(OtaState::RECEIVING, resolver ? LBA_T_OTA_FETCH_RELEASE : LBA_T_OTA_CONNECTING);
   if (cancel_requested()) {  // Abbruch kam schon vor dem Start des Tasks
     finish_cancelled(nullptr);
     vTaskDelete(nullptr);
@@ -193,7 +194,7 @@ static void pull_task(void *arg) {
   if (resolver) {  // URL erst jetzt bestimmen (z. B. GitHub-API); blockiert, aber nur dieser Task
     std::string why;
     if (!resolver(&url, &why) || url.empty()) {
-      fail(why.empty() ? std::string("Download-URL konnte nicht bestimmt werden") : why);
+      fail(why.empty() ? std::string(LBA_T_OTA_URL_UNDETERMINED) : why);
       vTaskDelete(nullptr);
       return;
     }
@@ -202,7 +203,7 @@ static void pull_task(void *arg) {
       vTaskDelete(nullptr);
       return;
     }
-    publish(OtaState::RECEIVING, "Verbinde");
+    publish(OtaState::RECEIVING, LBA_T_OTA_CONNECTING);
   }
 
   esp_http_client_config_t http = {};
@@ -218,7 +219,7 @@ static void pull_task(void *arg) {
   esp_https_ota_handle_t handle = nullptr;
   esp_err_t err = esp_https_ota_begin(&cfg, &handle);
   if (err != ESP_OK) {
-    fail(std::string("Download konnte nicht gestartet werden: ") + esp_err_to_name(err));
+    fail(std::string(LBA_T_OTA_DL_NOT_STARTED) + esp_err_to_name(err));
     vTaskDelete(nullptr);
     return;
   }
@@ -231,7 +232,7 @@ static void pull_task(void *arg) {
 
   esp_app_desc_t new_desc;
   err = esp_https_ota_get_img_desc(handle, &new_desc);
-  std::string why = err == ESP_OK ? check_image_desc(&new_desc) : std::string("Image-Header nicht lesbar");
+  std::string why = err == ESP_OK ? check_image_desc(&new_desc) : std::string(LBA_T_OTA_HEADER_UNREADABLE);
   if (!why.empty()) {
     esp_https_ota_abort(handle);
     fail(why);
@@ -259,8 +260,8 @@ static void pull_task(void *arg) {
 
   if (err != ESP_OK || !esp_https_ota_is_complete_data_received(handle)) {
     esp_https_ota_abort(handle);
-    fail(err != ESP_OK ? std::string("Übertragung fehlgeschlagen: ") + esp_err_to_name(err)
-                       : std::string("Übertragung unvollständig"));
+    fail(err != ESP_OK ? std::string(LBA_T_OTA_TRANSFER_FAILED) + esp_err_to_name(err)
+                       : std::string(LBA_T_OTA_TRANSFER_INCOMPLETE));
     vTaskDelete(nullptr);
     return;
   }
@@ -273,11 +274,11 @@ static void pull_task(void *arg) {
     vTaskDelete(nullptr);
     return;
   }
-  publish(OtaState::FINISHING, "Prüfe Image");
+  publish(OtaState::FINISHING, LBA_T_OTA_VERIFYING);
   err = esp_https_ota_finish(handle);  // prüft das Image, schaltet den Boot-Slot um
   if (err != ESP_OK) {
-    fail(err == ESP_ERR_OTA_VALIDATE_FAILED ? std::string("Image ungültig (Prüfung fehlgeschlagen)")
-                                            : std::string("Abschluss fehlgeschlagen: ") + esp_err_to_name(err));
+    fail(err == ESP_ERR_OTA_VALIDATE_FAILED ? std::string(LBA_T_OTA_IMAGE_INVALID)
+                                            : std::string(LBA_T_OTA_FINISH_FAILED) + esp_err_to_name(err));
     vTaskDelete(nullptr);
     return;
   }
@@ -287,7 +288,7 @@ static void pull_task(void *arg) {
 
 static bool start_pull(PullArg *arg) {
   if (!claim()) {
-    ESP_LOGW(TAG, "Update läuft bereits");
+    ESP_LOGW(TAG, LBA_T_OTA_ALREADY_RUNNING);
     delete arg;
     return false;
   }
@@ -295,7 +296,7 @@ static bool start_pull(PullArg *arg) {
   s_stack_free_min = -1;  // neuer Task, neue Messung
   if (xTaskCreatePinnedToCore(pull_task, kTaskOta.name, kTaskOta.stack, arg, 3, nullptr, 1) != pdPASS) {
     delete arg;
-    fail("Task konnte nicht gestartet werden");
+    fail(LBA_T_OTA_TASK_NOT_STARTED);
     s_stack_free_min = -1;  // fail() lief im Aufrufer-Task, dessen Stackwert gehört nicht hierher
     return false;
   }
@@ -304,7 +305,7 @@ static bool start_pull(PullArg *arg) {
 
 bool ota_start_url(const std::string &url) {
   if (url.empty() || url.size() > 512) {
-    ESP_LOGW(TAG, "Ungültige URL");
+    ESP_LOGW(TAG, LBA_T_OTA_INVALID_URL);
     return false;
   }
   auto *arg = new PullArg();
@@ -314,7 +315,7 @@ bool ota_start_url(const std::string &url) {
 
 bool ota_start_resolver(OtaUrlResolver resolver) {
   if (!resolver) {
-    ESP_LOGW(TAG, "Kein Resolver");
+    ESP_LOGW(TAG, LBA_T_OTA_NO_RESOLVER);
     return false;
   }
   auto *arg = new PullArg();
@@ -329,7 +330,7 @@ bool ota_cancel() {
     return false;
   int expected = 0;
   if (s_cancel.compare_exchange_strong(expected, 1)) {
-    ESP_LOGW(TAG, "Abbruch angefordert");
+    ESP_LOGW(TAG, LBA_T_OTA_CANCEL_REQ);
     return true;
   }
   return expected == 1;  // schon angefordert: idempotent; 2 = Punkt ohne Rückkehr erreicht, zu spät

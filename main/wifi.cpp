@@ -12,6 +12,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "sdkconfig.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -65,13 +66,13 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
     // Nach 5 erfolglosen Versuchen zum anderen Netz wechseln (falls konfiguriert).
     if (second_configured() && s_fail_count % 5 == 0)
       s_use_second = !s_use_second;
-    ESP_LOGW(TAG, "WLAN getrennt (Versuch %d), Grund %d: %s, neuer Versuch in 2 s", s_fail_count, reason,
+    ESP_LOGW(TAG, LBA_T_WIFI_DISCONNECTED, s_fail_count, reason,
              wifi_disconnect_reason_text(reason));
     esp_timer_start_once(s_reconnect_timer, 2 * 1000 * 1000);
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     auto *ev = (ip_event_got_ip_t *) data;
     snprintf(s_ip, sizeof(s_ip), IPSTR, IP2STR(&ev->ip_info.ip));
-    ESP_LOGI(TAG, "Verbunden, IP %s", s_ip);
+    ESP_LOGI(TAG, LBA_T_WIFI_CONNECTED, s_ip);
     s_fail_count = 0;
     s_connected = true;
     if (!s_sntp_started && s_sntp_allowed) {
@@ -128,7 +129,7 @@ void wifi_stop() {
   }
   s_connected = false;
   s_ip[0] = '\0';
-  ESP_LOGI(TAG, "WLAN gestoppt");
+  ESP_LOGI(TAG, LBA_T_WIFI_STOPPED);
 }
 
 void wifi_sntp_enable(bool allowed) {

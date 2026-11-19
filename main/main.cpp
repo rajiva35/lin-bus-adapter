@@ -64,6 +64,7 @@
 #include "truma_bridge.h"
 #include "lba_version.h"
 #include "wifi.h"
+#include "lba_text.h"
 
 using namespace esphome;
 using namespace esphome::truma_inetbox;
@@ -143,7 +144,7 @@ static void master_cs_enable() {
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_cs_pin.setup();
   s_cs_pin.digital_write(true);
-  ESP_LOGI(TAG, "Master: CS-Pin IO%d aktiv, warte %d ms auf den Transceiver", CONFIG_LBA_LIN_CS_PIN,
+  ESP_LOGI(TAG, LBA_T_MAIN_MASTER_CS, CONFIG_LBA_LIN_CS_PIN,
            CONFIG_LBA_LIN_CS_WAKE_MS);
   if (CONFIG_LBA_LIN_CS_WAKE_MS > 0)
     vTaskDelay(pdMS_TO_TICKS(CONFIG_LBA_LIN_CS_WAKE_MS));
@@ -165,7 +166,7 @@ static bool start_master() {
   apply_master_config(*s_cfg, mc);  // Baud, Stoppbits, Prüfsumme, Break usw. aus der Konfiguration (Standard = Kconfig)
   s_master = new lin::LinMaster(mc);
   if (s_master->setup() != ESP_OK) {
-    ESP_LOGE(TAG, "Master: UART-Setup fehlgeschlagen -> Slave");
+    ESP_LOGE(TAG, LBA_T_MAIN_MASTER_UART_FAIL);
     delete s_master;
     s_master = nullptr;
     return false;
@@ -176,7 +177,7 @@ static bool start_master() {
   const uint32_t seen = s_master->probe_bus(CONFIG_LBA_MASTER_PROBE_MS);
 #ifndef CONFIG_LBA_MASTER_FORCE
   if (seen > 0) {
-    ESP_LOGE(TAG, "Master abgelehnt: %u Byte(s) in %d ms auf dem LIN-Bus (anderer Master oder Störung?) -> Slave",
+    ESP_LOGE(TAG, LBA_T_MAIN_MASTER_REJECTED,
              (unsigned) seen, CONFIG_LBA_MASTER_PROBE_MS);
     s_master->teardown();
     delete s_master;
@@ -186,7 +187,7 @@ static bool start_master() {
   }
 #else
   if (seen > 0)
-    ESP_LOGW(TAG, "Bus nicht ruhig (%u Byte(s)), Master wird per Kconfig erzwungen", (unsigned) seen);
+    ESP_LOGW(TAG, LBA_T_MAIN_BUS_NOT_QUIET, (unsigned) seen);
 #endif
   role_pin_master(CONFIG_LBA_ROLE_PIN);
 #if CONFIG_LIN_MASTER_BREAK_TESTER
@@ -194,7 +195,7 @@ static bool start_master() {
   s_master->add_device(s_hdr);  // vor start_task(): die Geräteliste wird im Master-Task ohne Sperre gelesen
 #endif
   s_master->start_task(0, 24);
-  ESP_LOGI(TAG, "Rolle MASTER aktiv (IO%d = High)", CONFIG_LBA_ROLE_PIN);
+  ESP_LOGI(TAG, LBA_T_MAIN_ROLE_MASTER, CONFIG_LBA_ROLE_PIN);
   return true;
 }
 
@@ -214,8 +215,8 @@ static void start_slave() {
   if (s_observer) {
     slave_baud = (int) s_cfg->get_int("slave.baud");
     slave_stop = (int) s_cfg->get_int("slave.stop");
-    ESP_LOGW(TAG, "Slave im Observer-Modus: nur mithören, %d Baud, %d Stoppbit(s)", slave_baud, slave_stop);
-    ESP_LOGW(TAG, "Observer: mitgehörte LIN-Frames erscheinen als INFO im Log (Log-Level darunter unterdrückt sie)");
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_MODE, slave_baud, slave_stop);
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
   }
   s_uart->set_baud_rate(slave_baud);
   s_uart->set_stop_bits(slave_stop);
@@ -251,14 +252,14 @@ static void start_slave() {
     h.set_system = [](time_t t) {
       struct timeval tv = {t, 0};
       settimeofday(&tv, nullptr);
-      ESP_LOGI(TAG, "System-Uhr gestellt");
+      ESP_LOGI(TAG, LBA_T_MAIN_CLOCK_SET);
     };
     h.write_cp = []() { return s_app->get_clock()->action_write_time(); };
     h.sntp_enable = [](bool allowed) { wifi_sntp_enable(allowed); };
     h.persist_from_cp = [](bool on) {
       std::string err;
       if (!s_cfg->set("clock.from_cp", on ? "on" : "off", &err) || !s_cfg->save_key("clock.from_cp", &err)) {
-        ESP_LOGE(TAG, "clock.from_cp nicht gespeichert: %s", err.c_str());
+        ESP_LOGE(TAG, LBA_T_MAIN_CLOCK_CP_NOT_SAVED, err.c_str());
         return false;
       }
       return true;
@@ -270,11 +271,11 @@ static void start_slave() {
       s_clock->on_cp_time(f->clock_hour, f->clock_minute, f->clock_second);
     });
     if (s_clock->effective())
-      ESP_LOGI(TAG, "Uhr: der CP Plus stellt die ESP-Uhr (clock.from_cp), SNTP wird nicht benutzt");
+      ESP_LOGI(TAG, LBA_T_MAIN_CLOCK_FROM_CP);
   }
 
   s_app->setup();  // startet die beiden LIN-Tasks (Core 0)
-  ESP_LOGI(TAG, "Rolle SLAVE aktiv: LIN auf UART%d (TX %d / RX %d)", CONFIG_LBA_LIN_UART_NUM, CONFIG_LBA_LIN_TX_PIN,
+  ESP_LOGI(TAG, LBA_T_MAIN_ROLE_SLAVE, CONFIG_LBA_LIN_UART_NUM, CONFIG_LBA_LIN_TX_PIN,
            CONFIG_LBA_LIN_RX_PIN);
 }
 
@@ -296,7 +297,7 @@ static void net_worker_task(void *) {
     xSemaphoreTake(s_net_job_sem, portMAX_DELAY);
     (*s_net_job)();
     // Messwert für die Stack-Größe: kleinster freier Rest seit Start des Workers (in Byte).
-    ESP_LOGD("lba_net", "Network worker stack: at least %u of %u bytes free", (unsigned) uxTaskGetStackHighWaterMark(nullptr),
+    ESP_LOGD("lba_net", LBA_T_MAIN_NETW_STACK, (unsigned) uxTaskGetStackHighWaterMark(nullptr),
              (unsigned) NET_WORKER_STACK);
     xSemaphoreGive(s_net_done_sem);
   }
@@ -308,7 +309,7 @@ static void net_worker_start() {
   if (s_net_job_sem == nullptr || s_net_done_sem == nullptr ||
       xTaskCreatePinnedToCore(net_worker_task, kTaskNetWorker.name, NET_WORKER_STACK, nullptr, 4, &s_net_worker, 1) != pdPASS) {
     s_net_worker = nullptr;
-    ESP_LOGE("lba_net", "Network worker could not be started: WiFi start runs in the calling task (stack overflow risk)");
+    ESP_LOGE("lba_net", LBA_T_MAIN_NETW_START_FAIL);
   }
 }
 
@@ -405,17 +406,17 @@ static std::vector<TaskStackInfo> collect_task_stacks() {
 
 static std::string reset_reason_text() {
   switch (esp_reset_reason()) {
-    case ESP_RST_POWERON: return "Einschalten (Power-on)";
-    case ESP_RST_EXT: return "externer Reset (EN-Pin)";
-    case ESP_RST_SW: return "Software-Neustart (esp_restart, z. B. reboot oder OTA)";
-    case ESP_RST_PANIC: return "ABSTURZ (Panic/Exception, Log vor dem Neustart prüfen)";
-    case ESP_RST_INT_WDT: return "ABSTURZ (Interrupt-Watchdog)";
-    case ESP_RST_TASK_WDT: return "ABSTURZ (Task-Watchdog)";
-    case ESP_RST_WDT: return "ABSTURZ (sonstiger Watchdog)";
-    case ESP_RST_DEEPSLEEP: return "Aufwachen aus Deep Sleep";
-    case ESP_RST_BROWNOUT: return "Unterspannung (Brownout, Stromversorgung prüfen)";
+    case ESP_RST_POWERON: return LBA_T_RST_POWERON;
+    case ESP_RST_EXT: return LBA_T_RST_EXT;
+    case ESP_RST_SW: return LBA_T_RST_SW;
+    case ESP_RST_PANIC: return LBA_T_RST_PANIC;
+    case ESP_RST_INT_WDT: return LBA_T_RST_INT_WDT;
+    case ESP_RST_TASK_WDT: return LBA_T_RST_TASK_WDT;
+    case ESP_RST_WDT: return LBA_T_RST_WDT;
+    case ESP_RST_DEEPSLEEP: return LBA_T_RST_DEEPSLEEP;
+    case ESP_RST_BROWNOUT: return LBA_T_RST_BROWNOUT;
     case ESP_RST_SDIO: return "SDIO-Reset";
-    default: return "unbekannt";
+    default: return LBA_T_RST_UNKNOWN;
   }
 }
 
@@ -430,11 +431,11 @@ static std::string firmware_info_text() {
     esp_ota_img_states_t st;
     if (esp_ota_get_state_partition(run, &st) == ESP_OK) {
       switch (st) {
-        case ESP_OTA_IMG_NEW: s += " (neu, noch nicht gestartet)"; break;
-        case ESP_OTA_IMG_PENDING_VERIFY: s += " (wartet auf Bestätigung, Rollback möglich)"; break;
-        case ESP_OTA_IMG_VALID: s += " (bestätigt)"; break;
-        case ESP_OTA_IMG_INVALID: s += " (ungültig)"; break;
-        case ESP_OTA_IMG_ABORTED: s += " (abgebrochen)"; break;
+        case ESP_OTA_IMG_NEW: s += LBA_T_IMG_NEW; break;
+        case ESP_OTA_IMG_PENDING_VERIFY: s += LBA_T_IMG_PENDING; break;
+        case ESP_OTA_IMG_VALID: s += LBA_T_IMG_VALID; break;
+        case ESP_OTA_IMG_INVALID: s += LBA_T_IMG_INVALID; break;
+        case ESP_OTA_IMG_ABORTED: s += LBA_T_IMG_ABORTED; break;
         default: break;  // UNDEFINED: Image ohne Rollback-Verwaltung (z. B. per USB geflasht), nichts anzeigen
       }
     }
@@ -445,12 +446,12 @@ static std::string firmware_info_text() {
 static std::string ota_text() {
   const OtaStatus o = ota_status();
   switch (o.state) {
-    case OtaState::IDLE: return o.message.empty() ? "bereit" : "bereit (" + o.message + ")";
+    case OtaState::IDLE: return o.message.empty() ? LBA_T_OTAT_READY : LBA_T_OTAT_READY_PAREN + o.message + ")";
     case OtaState::RECEIVING:
-      return o.bytes_total > 0 ? "Download " + std::to_string((unsigned) (o.bytes_done * 100ull / o.bytes_total)) + " %" : "Download läuft";
-    case OtaState::FINISHING: return "prüft Image";
-    case OtaState::REBOOTING: return "Neustart folgt";
-    case OtaState::FAILED: return "letzter Versuch fehlgeschlagen (" + o.message + ")";
+      return o.bytes_total > 0 ? "Download " + std::to_string((unsigned) (o.bytes_done * 100ull / o.bytes_total)) + " %" : LBA_T_OTAT_DOWNLOAD_RUNNING;
+    case OtaState::FINISHING: return LBA_T_OTAT_VERIFYING;
+    case OtaState::REBOOTING: return LBA_T_OTAT_RESTART_FOLLOWS;
+    case OtaState::FAILED: return LBA_T_OTAT_LAST_FAILED + o.message + ")";
   }
   return "";
 }
@@ -610,18 +611,18 @@ extern "C" void app_main(void) {
       return s_net->apply();
     if (key == "clock.from_cp") {
       if (s_clock == nullptr)
-        return "gilt nur im Slave-Betrieb (Master aktiv)";
+        return LBA_T_MAIN_CLOCK_ONLY_SLAVE;
       s_clock->apply_from_cp(s_cfg->get_bool("clock.from_cp"));
-      return s_clock->available() ? "" : "gilt nur ohne Observer-Modus";
+      return s_clock->available() ? "" : LBA_T_MAIN_CLOCK_NO_OBSERVER;
     }
     if (key.compare(0, 7, "master.") != 0)
       return "";
     if (s_master == nullptr)
-      return "Master nicht aktiv: gilt, sobald der Master läuft (role set master, reboot)";
-    return apply_master_live(*s_cfg, *s_master) == ESP_OK ? "" : "Leitung konnte nicht umgestellt werden";
+      return LBA_T_MAIN_MASTER_INACTIVE;
+    return apply_master_live(*s_cfg, *s_master) == ESP_OK ? "" : LBA_T_MAIN_LINE_NOT_RECONFIGURED;
   });
   if (console_start_uart0(*s_console) != ESP_OK)
-    ESP_LOGW(TAG, "USB-Konsole konnte nicht gestartet werden");
+    ESP_LOGW(TAG, LBA_T_MAIN_USB_CONSOLE_FAIL);
 #endif
 
   // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehle: rs485_commands.h (CW = WLAN, CO = OTA) ----
@@ -649,14 +650,14 @@ extern "C" void app_main(void) {
       const OtaToken tok = pick_ota_token(s_cfg->get("ota.token"), CONFIG_LBA_GITHUB_OTA_TOKEN);
       const GithubOtaSource src = choose_ota_source(tok.value, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, ota_asset());
       if (!src.error.empty()) {
-        ESP_LOGE("lba_main", "OTA nicht möglich: %s", src.error.c_str());
+        ESP_LOGE("lba_main", LBA_T_MAIN_OTA_NOT_POSSIBLE, src.error.c_str());
         return false;
       }
       if (!src.github) {
-        ESP_LOGI("lba_main", "OTA-Quelle: direkter Link");
+        ESP_LOGI("lba_main", LBA_T_MAIN_OTA_SRC_DIRECT);
         return ota_start_url(src.url);
       }
-      ESP_LOGI("lba_main", "OTA-Quelle: GitHub-API (%s, Token aus %s)", CONFIG_LBA_GITHUB_REPO, tok.origin);
+      ESP_LOGI("lba_main", LBA_T_MAIN_OTA_SRC_GITHUB, CONFIG_LBA_GITHUB_REPO, tok.origin);
       return ota_start_resolver([token = tok.value](std::string *url, std::string *err) {  // Kopie: unabhängig von späteren cfg-Änderungen
         return github_resolve_asset_url(token, CONFIG_LBA_GITHUB_REPO, ota_asset(), url, err);
       });
@@ -693,7 +694,7 @@ extern "C" void app_main(void) {
   rc.cmd_timeout_ms = CONFIG_LBA_RS485_CMD_TIMEOUT_MS;
   s_rs485 = new Rs485Port(s_rs485_dispatcher, rc);
   if (s_rs485->start() != ESP_OK)
-    ESP_LOGW(TAG, "RS485 konnte nicht gestartet werden");
+    ESP_LOGW(TAG, LBA_T_MAIN_RS485_FAIL);
 #endif
 
   // WLAN, MQTT und OTA laufen nur, wenn wifi.enable gespeichert an ist (und eine SSID gesetzt ist).
@@ -710,6 +711,6 @@ extern "C" void app_main(void) {
       return s_master != nullptr && s_master->is_up();
     return s_uart != nullptr && !s_uart->is_failed() && s_app != nullptr && !s_app->is_failed();
   });
-  ESP_LOGI(TAG, "gestartet: Rolle %s (gewählt %s), MQTT-Basis '%s'", role_name(s_active), role_name(s_requested),
+  ESP_LOGI(TAG, LBA_T_MAIN_STARTED, role_name(s_active), role_name(s_requested),
            cfg.base_topic.c_str());
 }

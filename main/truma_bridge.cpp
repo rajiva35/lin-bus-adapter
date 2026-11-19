@@ -7,6 +7,7 @@
 #include "esphome/core/log.h"
 #include "version.h"
 #include "helpers.h"  // Truma-Helfer (temp_code_to_decimal, ...) aus components/truma_inetbox
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -233,7 +234,7 @@ void TrumaBridge::on_mqtt_message(const std::string &topic, const std::string &p
   if (this->rx_.size() < RX_QUEUE_MAX)
     this->rx_.emplace_back(topic, payload);
   else
-    ESP_LOGW(TAG, "RX queue full, message dropped: %s", topic.c_str());
+    ESP_LOGW(TAG, LBA_T_TB_RX_QUEUE_FULL, topic.c_str());
 }
 
 // ---------------------------------------------------------------- Befehle
@@ -259,7 +260,7 @@ void TrumaBridge::process_command_(const std::string &full_topic, const std::str
     return;
   std::string rel = full_topic.substr(this->t_("").size());
   std::string err = it->second(payload);
-  ESP_LOGI(TAG, "cmd %s = '%s' -> %s", rel.c_str(), payload.c_str(), err.empty() ? "OK" : err.c_str());
+  ESP_LOGI(TAG, LBA_T_TB_CMD, rel.c_str(), payload.c_str(), err.empty() ? "OK" : err.c_str());
   this->result_(rel, err);
 }
 

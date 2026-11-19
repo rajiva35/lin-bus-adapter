@@ -1,6 +1,7 @@
 #include "net_control.h"
 
 #include "esp_log.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -15,12 +16,12 @@ NetControl::NetControl(Config &cfg, NetOps ops) : cfg_(cfg), ops_(std::move(ops)
       return true;
     if (value == "1" && cfg_ptr->get("wifi.ssid").empty()) {
       if (err)
-        *err = "keine SSID gesetzt (erst cfg set wifi.ssid ...)";
+        *err = LBA_T_NET_NO_SSID;
       return false;
     }
     if (value == "0" && ops_ptr->ota_busy && ops_ptr->ota_busy()) {
       if (err)
-        *err = "OTA läuft, erst abbrechen";
+        *err = LBA_T_NET_OTA_RUNNING_CANCEL;
       return false;
     }
     return true;
@@ -32,9 +33,9 @@ void NetControl::boot() {
   if (cfg_.wifi_enabled()) {
     apply_locked_();
   } else if (cfg_.get_bool("wifi.enable")) {
-    ESP_LOGW(TAG, "wifi.enable ist an, aber wifi.ssid ist leer: WLAN, MQTT und OTA bleiben aus");
+    ESP_LOGW(TAG, LBA_T_NET_ENABLED_NO_SSID);
   } else {
-    ESP_LOGI(TAG, "WLAN, MQTT und OTA aus (wifi.enable off; cfg set wifi.ssid ..., cfg set wifi.enable on, cfg save)");
+    ESP_LOGI(TAG, LBA_T_NET_ALL_OFF);
   }
 }
 
@@ -52,7 +53,7 @@ void NetControl::mqtt_sync_locked_() {
     return;
   }
   if (mqtt_running_ && mqtt_key_ != mqtt_key_now_()) {
-    ESP_LOGI(TAG, "MQTT-Zugangsdaten geändert: MQTT wird neu gestartet");
+    ESP_LOGI(TAG, LBA_T_NET_MQTT_CRED_CHANGED);
     ops_.mqtt_stop();
     mqtt_running_ = false;
   }
@@ -73,21 +74,21 @@ void NetControl::poll() {
 std::string NetControl::apply_locked_() {
   const bool want = cfg_.wifi_enabled();
   if (want && !running_) {
-    ESP_LOGI(TAG, "WLAN wird eingeschaltet");
+    ESP_LOGI(TAG, LBA_T_NET_WIFI_ON);
     ops_.wifi_start();
     running_ = true;
     if (cfg_.get("mqtt.uri").empty())
-      ESP_LOGI(TAG, "MQTT aus (mqtt.uri leer; cfg set mqtt.uri ...)");
+      ESP_LOGI(TAG, LBA_T_NET_MQTT_OFF);
     else
-      ESP_LOGI(TAG, "MQTT startet, sobald das WLAN verbunden ist");
+      ESP_LOGI(TAG, LBA_T_NET_MQTT_WAITS);
     mqtt_sync_locked_();
   } else if (!want && running_) {
     if (ops_.ota_busy && ops_.ota_busy()) {  // nicht abschalten; der Schalter springt zurück auf "an"
       std::string e;
       cfg_.set("wifi.enable", "on", &e);
-      return "OTA läuft: WLAN bleibt an (erst abbrechen)";
+      return LBA_T_NET_OTA_KEEPS_WIFI;
     }
-    ESP_LOGI(TAG, "WLAN wird ausgeschaltet");
+    ESP_LOGI(TAG, LBA_T_NET_WIFI_OFF);
     if (mqtt_running_) {
       ops_.mqtt_stop();
       mqtt_running_ = false;
@@ -115,7 +116,7 @@ NetControl::Result NetControl::set_wifi(bool on, bool persist) {
     return on ? Result::NO_SSID : Result::OTA_BUSY;
   apply_locked_();
   if (persist && !cfg_.save_key("wifi.enable", &err)) {
-    ESP_LOGW(TAG, "wifi.enable konnte nicht gespeichert werden: %s", err.c_str());
+    ESP_LOGW(TAG, LBA_T_NET_ENABLE_NOT_SAVED, err.c_str());
     return Result::SAVE_FAILED;
   }
   return Result::OK;

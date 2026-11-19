@@ -5,6 +5,7 @@
 #include <cstdlib>
 
 #include "lin_diag.h"
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -107,7 +108,7 @@ std::string format_lin_result(const lin::Request &rq, const lin::Result &r) {
     }
     if (r.status == lin::Status::CHECKSUM) {
       char c[32];
-      snprintf(c, sizeof(c), " (erwartet 0x%02X)", r.checksum_calc);
+      snprintf(c, sizeof(c), LBA_T_LIN_ERR_EXPECTED, r.checksum_calc);
       s += c;
     }
     if (r.status == lin::Status::TIMEOUT && r.raw_len > 0)
@@ -125,14 +126,14 @@ void lin_status(DebugContext &c) {
   const auto &cfg = m->config();
   const auto st = m->stats();
   char b[200];
-  snprintf(b, sizeof(b), "UART%d TX%d RX%d %u Baud 8N%u, Standard-Prüfsumme %s, Echo %s", cfg.uart_num, cfg.tx_pin,
-           cfg.rx_pin, (unsigned) cfg.baud, cfg.stop_bits, lin::checksum_name(cfg.default_checksum), cfg.tx_echo ? "an" : "aus");
+  snprintf(b, sizeof(b), LBA_T_LIN_CFG_LINE, cfg.uart_num, cfg.tx_pin,
+           cfg.rx_pin, (unsigned) cfg.baud, cfg.stop_bits, lin::checksum_name(cfg.default_checksum), cfg.tx_echo ? LBA_T_ON : LBA_T_OFF);
   std::string t = b;
-  snprintf(b, sizeof(b), "\nBreak %.1f Bit (Baud %u, Low %.0f us, Delimiter %.0f us), Frame max (8 Byte) %.1f ms, Antwort-Timeout %u ms",
+  snprintf(b, sizeof(b), LBA_T_LIN_BREAK_LINE,
            (double) cfg.brk.break_bits, (unsigned) lin::break_baud(cfg.brk), (double) lin::break_dominant_us(cfg.brk),
            (double) lin::break_delimiter_us(cfg.brk), lin::frame_max_us(cfg, 8) / 1000.0, (unsigned) lin::response_timeout_ms(cfg, 8));
   t += b;
-  snprintf(b, sizeof(b), "\nTransaktionen: ok=%lu timeout=%lu checksum=%lu echo=%lu ungueltig=%lu", (unsigned long) st.ok,
+  snprintf(b, sizeof(b), LBA_T_LIN_STATS_LINE, (unsigned long) st.ok,
            (unsigned long) st.timeout, (unsigned long) st.checksum, (unsigned long) st.echo, (unsigned long) st.invalid);
   t += b;
   c.console->print(t);
@@ -141,7 +142,7 @@ void lin_status(DebugContext &c) {
 void lin_tx(DebugContext &c, const std::vector<std::string> &a) {
   unsigned long id;
   if (a.size() < 3 || !parse_num(a[1], 63, &id)) {
-    c.console->print("Aufruf: lin tx <id 0..63> <hex-Byte> [... bis 8] [classic|enhanced|enhanced-np]");
+    c.console->print(LBA_T_LIN_USAGE_TX);
     return;
   }
   lin::Request rq;
@@ -154,12 +155,12 @@ void lin_tx(DebugContext &c, const std::vector<std::string> &a) {
     } else if (rq.len < 8 && parse_hex_byte(a[i], &rq.data[rq.len])) {
       rq.len++;
     } else {
-      c.console->print("Ungültiges Argument '" + a[i] + "' (Datenbytes hexadezimal, höchstens 8)");
+      c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + LBA_T_LIN_BAD_DATA_ARG_B);
       return;
     }
   }
   if (rq.len == 0) {
-    c.console->print("Mindestens ein Datenbyte angeben");
+    c.console->print(LBA_T_LIN_NEED_DATA_BYTE);
     return;
   }
   CmdScope scope;
@@ -169,7 +170,7 @@ void lin_tx(DebugContext &c, const std::vector<std::string> &a) {
 void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
   unsigned long id;
   if (a.size() < 2 || !parse_num(a[1], 63, &id)) {
-    c.console->print("Aufruf: lin rx <id 0..63> [len 0..8, 0=automatisch] [classic|enhanced|enhanced-np]");
+    c.console->print(LBA_T_LIN_USAGE_RX);
     return;
   }
   lin::Request rq;
@@ -184,7 +185,7 @@ void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
     } else if (parse_num(a[i], 8, &len)) {
       rq.len = static_cast<uint8_t>(len);
     } else {
-      c.console->print("Ungültiges Argument '" + a[i] + "'");
+      c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + "'");
       return;
     }
   }
@@ -195,14 +196,14 @@ void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
 void lin_diag(DebugContext &c, const std::vector<std::string> &a) {
   unsigned long nad;
   if (a.size() < 3 || !parse_num(a[1], 0x7F, &nad)) {
-    c.console->print("Aufruf: lin diag <nad 0..127> <sid hex> [hex-Bytes ...]");
+    c.console->print(LBA_T_LIN_USAGE_DIAG);
     return;
   }
   std::vector<uint8_t> req;
   for (size_t i = 2; i < a.size(); i++) {
     uint8_t b;
     if (!parse_hex_byte(a[i], &b)) {
-      c.console->print("Ungültiges Hex-Byte '" + a[i] + "'");
+      c.console->print(LBA_T_LIN_BAD_HEX_BYTE + a[i] + "'");
       return;
     }
     req.push_back(b);
@@ -227,7 +228,7 @@ void lin_brk(DebugContext &c, const std::vector<std::string> &a) {
     t.break_bits = v;
     if (*end != '\0' || !lin::break_config_valid(t)) {
       char b[96];
-      snprintf(b, sizeof(b), "Ungültig: Bereich %.0f..%.0f Bit (Spezifikation: Master mindestens 13)", (double) lin::kBreakBitsMin, (double) lin::kBreakBitsMax);
+      snprintf(b, sizeof(b), LBA_T_LIN_BRK_RANGE, (double) lin::kBreakBitsMin, (double) lin::kBreakBitsMax);
       c.console->print(b);
       return;
     }
@@ -235,16 +236,16 @@ void lin_brk(DebugContext &c, const std::vector<std::string> &a) {
   } else if (a.size() >= 3 && lower(a[1]) == "delim") {
     unsigned long us;
     if (!parse_num(a[2], 2000, &us)) {
-      c.console->print("Ungültig: 0..2000 us");
+      c.console->print(LBA_T_LIN_DELIM_RANGE);
       return;
     }
     bc.delimiter_extra_us = static_cast<uint32_t>(us);
   } else if (a.size() != 1) {
-    c.console->print("Aufruf: lin brk | lin brk bits <10..30> | lin brk delim <us>");
+    c.console->print(LBA_T_LIN_USAGE_BRK);
     return;
   }
   char b[160];
-  snprintf(b, sizeof(b), "Break %.2f Bit -> Baud %u, Low %.1f us, Delimiter %.1f us (davon extra %u us)", (double) bc.break_bits,
+  snprintf(b, sizeof(b), LBA_T_LIN_BRK_LINE, (double) bc.break_bits,
            (unsigned) lin::break_baud(bc), (double) lin::break_dominant_us(bc), (double) lin::break_delimiter_us(bc), (unsigned) bc.delimiter_extra_us);
   c.console->print(b);
 }
@@ -254,22 +255,22 @@ void lin_hdr(DebugContext &c, const std::vector<std::string> &a) {
   unsigned long id, count = 1, period = 20;
   if (a.size() < 2 || !parse_num(a[1], 63, &id) || (a.size() > 2 && !parse_num(a[2], 1000000, &count)) ||
       (a.size() > 3 && (!parse_num(a[3], 10000, &period) || period < 1))) {
-    c.console->print("Aufruf: lin hdr <id> [anzahl, 0=bis 'lin stop'] [abstand_ms 1..10000, Standard 20]");
+    c.console->print(LBA_T_LIN_USAGE_HDR);
     return;
   }
   if (c.hdr == nullptr) {
-    c.console->print("Break-Test nicht verfügbar");
+    c.console->print(LBA_T_LIN_HDR_UNAVAILABLE);
     return;
   }
   lin::Request rq;
   rq.id = static_cast<uint8_t>(id);
   rq.type = lin::ReqType::HEADER_ONLY;
   if (!c.hdr->start(rq, static_cast<uint32_t>(period), static_cast<uint32_t>(count))) {
-    c.console->print("Break-Test läuft bereits (lin stop)");
+    c.console->print(LBA_T_LIN_HDR_RUNNING);
     return;
   }
   char b[96];
-  snprintf(b, sizeof(b), "Header-Test gestartet: id=0x%02X pid=0x%02X anzahl=%lu abstand=%lu ms", (unsigned) id, lin::protected_id((uint8_t) id), count, period);
+  snprintf(b, sizeof(b), LBA_T_LIN_HDR_STARTED, (unsigned) id, lin::protected_id((uint8_t) id), count, period);
   c.console->print(b);
 }
 #endif
@@ -278,7 +279,7 @@ void lin_hdr(DebugContext &c, const std::vector<std::string> &a) {
 // Sendet Daten und liest danach unmittelbar einen Antwort-Frame (beides in einem Bus-Auftrag, ohne Tippverzögerung).
 void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
   static const char *const usage =
-      "Aufruf: lin txrx <id> <hex-Byte> [... bis 8] rx <id> [len 0..8, 0=automatisch] [wait <ms 0..5000>] [classic|enhanced|enhanced-np]";
+      LBA_T_LIN_USAGE_TXRX;
   unsigned long tx_id, rx_id;
   if (a.size() < 5 || !parse_num(a[1], 63, &tx_id)) {
     c.console->print(usage);
@@ -292,7 +293,7 @@ void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
   size_t i = 2;
   for (; i < a.size() && lower(a[i]) != "rx"; i++) {
     if (tx.len >= 8 || !parse_hex_byte(a[i], &tx.data[tx.len])) {
-      c.console->print("Ungültiges Datenbyte '" + a[i] + "' (hexadezimal, höchstens 8)");
+      c.console->print(LBA_T_LIN_BAD_DATA_BYTE_A + a[i] + LBA_T_LIN_BAD_DATA_BYTE_B);
       return;
     }
     tx.len++;
@@ -318,7 +319,7 @@ void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
     } else if (parse_num(a[i], 8, &v)) {
       rx.len = static_cast<uint8_t>(v);
     } else {
-      c.console->print("Ungültiges Argument '" + a[i] + "'");
+      c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + "'");
       return;
     }
   }
@@ -333,23 +334,23 @@ void lin_baud(DebugContext &c, const std::vector<std::string> &a) {
   if (a.size() >= 2) {
     unsigned long rate, stop = cfg.stop_bits;
     if (!parse_num(a[1], 1000000, &rate) || (a.size() > 2 && !parse_num(a[2], 2, &stop)) || a.size() > 3 || stop < 1) {
-      c.console->print("Aufruf: lin baud [<rate 1200..20000> [stoppbits 1|2]]");
+      c.console->print(LBA_T_LIN_USAGE_BAUD);
       return;
     }
     if (c.master->set_line(static_cast<uint32_t>(rate), static_cast<uint8_t>(stop)) != ESP_OK) {
-      c.console->print("Ungültig: Baudrate 1200..20000, Stoppbits 1 oder 2");
+      c.console->print(LBA_T_LIN_BAUD_RANGE);
       return;
     }
   }
   char b[128];
-  snprintf(b, sizeof(b), "Master-Leitung: %u Baud, %u Stoppbit(s) (8N%u), Break-Baudrate %u", (unsigned) cfg.baud, (unsigned) cfg.stop_bits,
+  snprintf(b, sizeof(b), LBA_T_LIN_BAUD_LINE, (unsigned) cfg.baud, (unsigned) cfg.stop_bits,
            (unsigned) cfg.stop_bits, (unsigned) lin::break_baud(cfg.brk));
   c.console->print(b);
 }
 
 void lin_command(DebugContext &c, const std::vector<std::string> &a) {
   if (c.master == nullptr) {
-    c.console->print("lin-Befehle gibt es nur im Master-Betrieb (role set master, danach reboot)");
+    c.console->print(LBA_T_LIN_ONLY_MASTER);
     return;
   }
   const std::string sub = a.empty() ? "status" : lower(a[0]);
@@ -365,7 +366,7 @@ void lin_command(DebugContext &c, const std::vector<std::string> &a) {
   } else if (sub == "trace") {
     bool on;
     if (args.size() < 2 || !parse_onoff(args[1], &on)) {
-      c.console->print("Aufruf: lin trace on|off");
+      c.console->print(LBA_T_LIN_USAGE_TRACE);
       return;
     }
     if (on) {
@@ -377,7 +378,7 @@ void lin_command(DebugContext &c, const std::vector<std::string> &a) {
     } else {
       c.master->set_trace(nullptr);
     }
-    c.console->print(std::string("Trace ") + (on ? "an: jede Transaktion des Masters wird ausgegeben" : "aus"));
+    c.console->print(std::string("Trace ") + (on ? LBA_T_LIN_TRACE_ON : LBA_T_OFF));
   } else if (sub == "tx") {
     lin_tx(c, args);
   } else if (sub == "rx") {
@@ -389,29 +390,29 @@ void lin_command(DebugContext &c, const std::vector<std::string> &a) {
   } else if (sub == "echo") {
     bool on;
     if (args.size() < 2 || !parse_onoff(args[1], &on)) {
-      c.console->print("Aufruf: lin echo on|off (Echo der eigenen Sendedaten auf RX prüfen)");
+      c.console->print(LBA_T_LIN_USAGE_ECHO);
       return;
     }
     c.master->config().tx_echo = on;
-    c.console->print(std::string("Echo-Prüfung ") + (on ? "an" : "aus"));
+    c.console->print(std::string(LBA_T_LIN_ECHO_CHECK) + (on ? LBA_T_ON : LBA_T_OFF));
   } else if (sub == "cs") {
     lin::Checksum cs;
     if (args.size() < 2 || !parse_checksum(args[1], &cs) || cs == lin::Checksum::AUTO) {
-      c.console->print("Aufruf: lin cs classic|enhanced|enhanced-np (Standard für alle Frames außer ID 60..63)");
+      c.console->print(LBA_T_LIN_USAGE_CS);
       return;
     }
     c.master->config().default_checksum = cs;
-    c.console->print(std::string("Standard-Prüfsumme: ") + lin::checksum_name(cs));
+    c.console->print(std::string(LBA_T_LIN_DEFAULT_CS) + lin::checksum_name(cs));
 #if CONFIG_LIN_MASTER_BREAK_TESTER
   } else if (sub == "hdr") {
     lin_hdr(c, args);
   } else if (sub == "stop") {
     if (c.hdr)
       c.hdr->stop();
-    c.console->print("Header-Test wird beendet");
+    c.console->print(LBA_T_LIN_HDR_STOPPING);
 #endif
   } else {
-    c.console->print("Unbekannter lin-Befehl. Mögliche: status trace tx rx txrx diag baud brk echo cs"
+    c.console->print(LBA_T_LIN_UNKNOWN_CMD
 #if CONFIG_LIN_MASTER_BREAK_TESTER
                      " hdr stop"
 #endif
@@ -447,73 +448,73 @@ void register_debug_commands(DebugContext &ctx) {
   DebugContext *c = &ctx;
   Console &con = *ctx.console;
 
-  con.add("status", "Rolle, Laufzeit, Speicher, Netz, freier Stack aller Tasks", [c](const std::vector<std::string> &) {
+  con.add("status", LBA_T_ST_HELP, [c](const std::vector<std::string> &) {
     char b[160];
-    snprintf(b, sizeof(b), "Rolle gewählt=%s aktiv=%s | Laufzeit %us | freier Heap %u Byte", role_name(c->requested), role_name(c->active),
+    snprintf(b, sizeof(b), LBA_T_ST_LINE1, role_name(c->requested), role_name(c->active),
              c->ops.uptime_s ? (unsigned) c->ops.uptime_s() : 0u, c->ops.free_heap ? (unsigned) c->ops.free_heap() : 0u);
     std::string out = b;
     if (c->ops.min_free_heap || c->ops.largest_free_block) {
       out += "\nHeap:";
       if (c->ops.min_free_heap) {
-        snprintf(b, sizeof(b), " Minimum seit Start %u Byte", (unsigned) c->ops.min_free_heap());
+        snprintf(b, sizeof(b), LBA_T_ST_HEAP_MIN, (unsigned) c->ops.min_free_heap());
         out += b;
       }
       if (c->ops.largest_free_block) {
-        snprintf(b, sizeof(b), "%s größter freier Block %u Byte", c->ops.min_free_heap ? "," : "", (unsigned) c->ops.largest_free_block());
+        snprintf(b, sizeof(b), LBA_T_ST_HEAP_BLOCK, c->ops.min_free_heap ? "," : "", (unsigned) c->ops.largest_free_block());
         out += b;
       }
     }
     if (c->ops.firmware_info)
       out += "\nFirmware: " + c->ops.firmware_info();
     if (c->ops.reset_reason)
-      out += "\nLetzter Neustart: " + c->ops.reset_reason();
+      out += LBA_T_ST_LAST_RESTART + c->ops.reset_reason();
     NetStatus ns;
     if (c->ops.net_status && c->ops.net_status(&ns))
       out += "\n" + format_net_status(ns);
     if (c->ops.config_dirty && c->ops.config_dirty())
-      out += "\nKonfiguration: ungespeicherte Änderungen (cfg save speichert, cfg list zeigt sie)";
+      out += LBA_T_ST_CFG_DIRTY;
     if (c->ops.task_stacks)
       out += "\n" + format_task_stacks(c->ops.task_stacks());
     c->console->print(out);
   });
 
-  con.add("role", "role | role set master|slave (gilt nach reboot)", [c](const std::vector<std::string> &a) {
+  con.add("role", LBA_T_ROLE_HELP, [c](const std::vector<std::string> &a) {
     if (a.empty()) {
-      c->console->print(std::string("Gewählt: ") + role_name(c->requested) + ", aktiv: " + role_name(c->active) +
-                        (c->requested != c->active ? " (Abweichung: Bus-Prüfung fehlgeschlagen oder noch nicht neu gestartet)" : ""));
+      c->console->print(std::string(LBA_T_ROLE_REQUESTED) + role_name(c->requested) + LBA_T_ROLE_ACTIVE + role_name(c->active) +
+                        (c->requested != c->active ? LBA_T_ROLE_MISMATCH : ""));
       return;
     }
     LinRole r;
     if (a.size() != 2 || lower(a[0]) != "set" || !role_parse(a[1], &r)) {
-      c->console->print("Aufruf: role | role set master|slave");
+      c->console->print(LBA_T_ROLE_USAGE);
       return;
     }
     if (!c->ops.store_role || !c->ops.store_role(r)) {
-      c->console->print("Rolle konnte nicht gespeichert werden");
+      c->console->print(LBA_T_ROLE_SAVE_FAILED);
       return;
     }
     c->requested = r;
-    c->console->print(std::string("Rolle '") + role_name(r) + "' gespeichert. Wirksam nach Neustart (reboot).");
+    c->console->print(std::string(LBA_T_ROLE_SAVED_A) + role_name(r) + LBA_T_ROLE_SAVED_B);
   });
 
-  con.add("reboot", "Neustart", [c](const std::vector<std::string> &) {
-    c->console->print("Neustart ...");
+  con.add("reboot", LBA_T_REBOOT_HELP, [c](const std::vector<std::string> &) {
+    c->console->print(LBA_T_REBOOT_MSG);
     if (c->ops.reboot)
       c->ops.reboot();
   });
 
-  con.add("factory-reset", "factory-reset confirm: alle gespeicherten Einstellungen löschen (Werkseinstellungen), danach Neustart",
+  con.add("factory-reset", LBA_T_FR_HELP,
           [c](const std::vector<std::string> &a) {
     if (a.size() != 1 || lower(a[0]) != "confirm") {
-      c->console->print("ACHTUNG: löscht Rolle, WLAN/MQTT-Zugangsdaten, Token und alle cfg-Werte dauerhaft.");
-      c->console->print("Zum Ausführen: factory-reset confirm");
+      c->console->print(LBA_T_FR_WARN);
+      c->console->print(LBA_T_FR_TO_EXECUTE);
       return;
     }
     if (!c->ops.factory_reset || !c->ops.factory_reset()) {
-      c->console->print("Werkseinstellungen konnten nicht hergestellt werden (NVS-Löschen fehlgeschlagen), kein Neustart");
+      c->console->print(LBA_T_FR_FAILED);
       return;
     }
-    c->console->print("Alle gespeicherten Einstellungen gelöscht. Neustart ...");
+    c->console->print(LBA_T_FR_DONE);
     if (c->ops.reboot)
       c->ops.reboot();
   });
@@ -523,22 +524,22 @@ void register_debug_commands(DebugContext &ctx) {
       const bool on = lower(a[0]) == "on";
       if (c->ops.set_log_level)
         c->ops.set_log_level(on ? c->default_log_level : 0, "");
-      c->console->print(on ? "Logmeldungen an" : "Logmeldungen aus (Debugger-Ausgabe bleibt)");
+      c->console->print(on ? LBA_T_LOG_ON : LBA_T_LOG_OFF);
     } else if ((a.size() == 2 || a.size() == 3) && lower(a[0]) == "level" && parse_level(a[1]) >= 0) {
       const int lvl = parse_level(a[1]);
       const std::string tag = a.size() == 3 ? resolve_log_tag(a[2]) : "";
       if (c->ops.set_log_level)
         c->ops.set_log_level(lvl, tag);
-      c->console->print("Log-Level " + lower(a[1]) + (tag.empty() ? std::string(" (alle)") : " (" + tag + ")"));
+      c->console->print(LBA_T_LOG_LEVEL + lower(a[1]) + (tag.empty() ? std::string(LBA_T_LOG_ALL) : " (" + tag + ")"));
       // VERBOSE-Meldungen des LIN-Kerns gibt es nur, wenn sie einkompiliert sind (Observer-Frames sind davon unabhängig)
       if (lvl >= 5 && c->core_compile_level < 6 && (tag.empty() || tag == "truma_inetbox.LinBusListener"))
-        c->console->print("Hinweis: Der LIN-Kern enthält VERBOSE-Meldungen nur bei LBA_LIN_CORE_LOG_LEVEL >= 6 (menuconfig). Observer-Frames erscheinen immer als INFO.");
+        c->console->print(LBA_T_LOG_CORE_NOTE);
     } else {
-      c->console->print("Aufruf: log on|off | log level none|error|warn|info|debug|verbose [lin|truma|all|<tag>]");
+      c->console->print(LBA_T_LOG_USAGE);
     }
   });
 
-  con.add("lin", "LIN-Master: status trace tx rx txrx diag baud brk echo cs hdr stop", [c](const std::vector<std::string> &a) { lin_command(*c, a); });
+  con.add("lin", LBA_T_LIN_HELP, [c](const std::vector<std::string> &a) { lin_command(*c, a); });
 }
 
 }  // namespace lin_bus_adapter

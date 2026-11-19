@@ -22,10 +22,10 @@ menu "LIN-Bus-Adapter (lba)"
                 lin_bus_adapter-<code>.bin (OTA) and lin_bus_adapter-full-<code>.bin (first installation via USB).
     endmenu
 
-    menu "WLAN"
-        comment "Zugangsdaten (SSID, Passwort, zweites Netz) und Broker stehen NICHT hier: Konsole \"cfg set wifi.ssid ...\", \"cfg save\"."
+    menu "Wi-Fi"
+        comment "Credentials (SSID, password, second network) and broker are NOT set here: console \"cfg set wifi.ssid ...\", \"cfg save\"."
         config LBA_WIFI_TX_POWER_DBM
-            int "Sendeleistung in dBm"
+            int "Transmit power in dBm"
             range 2 20
             default 17
         config LBA_HOSTNAME
@@ -38,45 +38,45 @@ menu "LIN-Bus-Adapter (lba)"
             string "Client-ID"
             default "lin-bus-adapter"
         config LBA_MQTT_BASE_TOPIC
-            string "Basis-Topic"
+            string "Base topic"
             default "lin_bus_adapter"
             help
-                Wurzel aller Topics, ohne Schrägstrich am Ende. Die Truma-Werte liegen darunter in <Basis>/truma/...
+                Root of all topics, without a trailing slash. The Truma values are below it in <base>/truma/...
         config LBA_HA_DISCOVERY
-            bool "Home-Assistant MQTT-Discovery senden"
+            bool "Send Home Assistant MQTT discovery"
             default y
         config LBA_HA_DISCOVERY_PREFIX
             string "Discovery-Prefix"
             depends on LBA_HA_DISCOVERY
             default "homeassistant"
         config LBA_NODE_ID
-            string "Node-ID (Gerätekennung/unique_id in HA)"
+            string "Node ID (device identifier/unique_id in HA)"
             default "lin_bus_adapter"
             help
-                Kennung des Adapters in Home Assistant. Die Truma erscheint als eigenes Gerät "<Node-ID>_truma".
+                Identifier of the adapter in Home Assistant. The Truma appears as its own device "<node ID>_truma".
         config LBA_DEVICE_NAME
-            string "Gerätename des Adapters in Home Assistant"
+            string "Device name of the adapter in Home Assistant"
             default "LIN-Bus-Adapter"
     endmenu
 
-    menu "Uhrzeit"
+    menu "Time"
         config LBA_NTP_SERVER
-            string "NTP-Server"
+            string "NTP server"
             default "pool.ntp.org"
         config LBA_TIMEZONE
-            string "Zeitzone (POSIX-TZ)"
+            string "Time zone (POSIX TZ)"
             default "CET-1CEST,M3.5.0,M10.5.0/3"
             help
-                Die Uhr des CP Plus wird mit der LOKALEN Zeit gestellt.
+                The clock of the CP Plus is set with the LOCAL time.
     endmenu
 
-    menu "LIN-Bus"
+    menu "LIN bus"
         config LBA_LIN_UART_NUM
-            int "UART-Nummer"
+            int "UART number"
             range 1 2
             default 2
             help
-                UART0 ist die Konsole/USB-Seriell und darf nicht verwendet werden.
+                UART0 is the console/USB serial and must not be used.
         config LBA_LIN_TX_PIN
             int "TX-Pin (GPIO)"
             default 17
@@ -84,149 +84,149 @@ menu "LIN-Bus-Adapter (lba)"
             int "RX-Pin (GPIO)"
             default 16
         config LBA_LIN_CS_PIN
-            int "CS-/SLP-Pin des LIN-Treibers (GPIO, -1 = nicht verbunden)"
+            int "CS/SLP pin of the LIN driver (GPIO, -1 = not connected)"
             range -1 39
             default 4
             help
-                Wird in beiden Rollen genutzt (Master und Slave), z. B. SLP_N des TJA1021.
+                Used in both roles (master and slave), e.g. SLP_N of the TJA1021.
         config LBA_LIN_CS_WAKE_MS
-            int "Wartezeit nach Aktivieren des CS-Pins im Master (ms)"
+            int "Wait time after activating the CS pin in the master (ms)"
             depends on LBA_LIN_CS_PIN >= 0
             range 0 1000
             default 10
             help
-                Zeit, die der Transceiver nach dem Aufwecken (SLP_N) braucht, bevor die Bus-Prüfung startet.
-                Der Wert ist eine vorsichtige Annahme, bitte mit dem Datenblatt/Messung abgleichen.
+                Time the transceiver needs after waking up (SLP_N) before the bus check starts.
+                The value is a cautious assumption, please verify it against the datasheet/measurement.
         config LBA_LIN_CS_PIN_INVERTED
-            bool "CS-Pin invertiert"
+            bool "CS pin inverted"
             default n
         config LBA_LIN_FAULT_PIN
-            int "Fault-Pin des LIN-Treibers (GPIO, -1 = nicht verbunden)"
+            int "Fault pin of the LIN driver (GPIO, -1 = not connected)"
             range -1 39
             default -1
         config LBA_LIN_FAULT_PIN_INVERTED
-            bool "Fault-Pin invertiert"
+            bool "Fault pin inverted"
             default n
     endmenu
 
-    menu "Truma (LIN-Slave)"
+    menu "Truma (LIN slave)"
         choice LBA_TRUMA_LIN_CHECKSUM
-            prompt "LIN-Prüfsumme"
+            prompt "LIN checksum"
             default LBA_TRUMA_LIN_CHECKSUM_V2
             config LBA_TRUMA_LIN_CHECKSUM_V2
-                bool "VERSION_2 (enhanced, Standard)"
+                bool "VERSION_2 (enhanced, default)"
             config LBA_TRUMA_LIN_CHECKSUM_V1
                 bool "VERSION_1 (classic)"
                 help
-                    Nur der Standardwert. Zur Laufzeit: cfg set slave.checksum classic|enhanced, cfg save.
+                    Default value only. At runtime: cfg set slave.checksum classic|enhanced, cfg save.
         endchoice
         config LBA_TRUMA_LIN_OBSERVER_MODE
-            bool "Observer-Modus (nur mithören, nichts senden)"
+            bool "Observer mode (listen only, send nothing)"
             default n
             help
-                Sinnvoll, wenn bereits eine echte iNet Box am Bus hängt.
+                Useful when a real iNet Box is already connected to the bus.
     endmenu
 
-    menu "OTA-Update"
+    menu "OTA update"
         config LBA_OTA_URL
-            string "Direkter Download-Link des Firmware-Images (ohne Token)"
+            string "Direct download link of the firmware image (without token)"
             default ""
             help
-                Wird vom RS485-Befehl #:CO># verwendet, wenn kein GitHub-Token gesetzt ist (LBA_GITHUB_OTA_TOKEN leer). Muss eine
-                https://-URL sein (Zertifikatsprüfung über das CA-Bündel); GitHub-Download-Links (Redirect) und beliebige andere
-                Server gehen. Leer = https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin
-                (nur für öffentliche Repositories). Fest in der Firmware, zur Laufzeit nicht änderbar.
+                Used by the RS485 command #:CO># when no GitHub token is set (LBA_GITHUB_OTA_TOKEN empty). Must be an
+                https:// URL (certificate check via the CA bundle); GitHub download links (redirect) and any other
+                server work. Empty = https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin
+                (public repositories only). Fixed in the firmware, not changeable at runtime.
         config LBA_GITHUB_OTA_TOKEN
-            string "GitHub-Token (PAT) als Standard für ein privates Repository"
+            string "GitHub token (PAT) as default for a private repository"
             default ""
             help
-                Leer (Standard) = direkter Download-Link ohne Authentifizierung (LBA_OTA_URL), ohne GitHub-API.
-                Gesetzt = Download aus den Releases eines PRIVATEN Repositories über die GitHub-API: neuestes Release, Asset
-                <LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin. Empfohlen: Fine-grained Personal Access Token, nur dieses Repository, nur "Contents: Read-only".
-                Gebraucht nur, solange das Repository privat ist; danach leer lassen.
+                Empty (default) = direct download link without authentication (LBA_OTA_URL), without the GitHub API.
+                Set = download from the releases of a PRIVATE repository via the GitHub API: latest release, asset
+                <LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin. Recommended: fine-grained personal access token, this repository only, only "Contents: Read-only".
+                Needed only while the repository is private; leave empty afterwards.
 
-                Dieser Wert ist nur der Standard im Image. Zur Laufzeit hat "cfg set ota.token <token>" (optional mit "cfg save",
-                im NVS, überlebt OTA-Updates) Vorrang; "cfg reset ota.token" geht zurück auf diesen Standard.
+                This value is only the default in the image. At runtime "cfg set ota.token <token>" (optionally with "cfg save",
+                in NVS, survives OTA updates) takes precedence; "cfg reset ota.token" goes back to this default.
 
-                SICHERHEIT: Das Token steht im Klartext im Firmware-Image (Flash, auslesbar) und in der lokalen Datei sdkconfig.
-                * sdkconfig muss in .gitignore stehen; das Token nie in sdkconfig.defaults oder eine andere eingecheckte Datei schreiben.
-                * Ein lokal gebautes Image mit Token niemals als Release-Asset hochladen oder weitergeben (z. B. von Hand an ein Release
-                  hängen). Release-Images entstehen im GitHub-Workflow aus dem Repository ohne sdkconfig, also mit leerem Token.
+                SECURITY: The token is stored in plain text in the firmware image (flash, readable) and in the local file sdkconfig.
+                * sdkconfig must be in .gitignore; never write the token into sdkconfig.defaults or any other committed file.
+                * Never upload or pass on a locally built image containing the token as a release asset (e.g. attaching it to a release
+                  by hand). Release images are built in the GitHub workflow from the repository without sdkconfig, i.e. with an empty token.
         config LBA_GITHUB_REPO
-            string "GitHub-Repository (owner/name)"
+            string "GitHub repository (owner/name)"
             default "rajiva35/lin-bus-adapter"
             help
-                Quelle für die GitHub-API (mit Token) bzw. für den abgeleiteten öffentlichen Link, wenn LBA_OTA_URL leer ist.
+                Source for the GitHub API (with token) or for the derived public link when LBA_OTA_URL is empty.
         config LBA_GITHUB_ASSET_PREFIX
-            string "Dateiname des Firmware-Assets im Release: Präfix"
+            string "File name of the firmware asset in the release: prefix"
             default "lin_bus_adapter"
             help
-                Das Asset im neuesten Release heißt <Präfix>-<Sprachcode>.bin, z. B. lin_bus_adapter-en.bin (Sprachcode siehe
-                LBA_LANGUAGE_CODE; genau, Groß-/Kleinschreibung beachten). Ein Gerät lädt so immer das Image in seiner eigenen Sprache.
+                The asset in the latest release is called <prefix>-<language code>.bin, e.g. lin_bus_adapter-en.bin (language code see
+                LBA_LANGUAGE_CODE; exact, mind the case). This way a device always downloads the image in its own language.
         config LBA_OTA_VALIDATE_AFTER_S
-            int "Neues Image nach X Sekunden Laufzeit bestätigen"
+            int "Confirm the new image after X seconds of runtime"
             range 5 600
             default 30
             help
-                Nach einem OTA-Update startet das neue Image im Zustand "zu prüfen". Läuft es X Sekunden
-                fehlerfrei (Main-Loop lebt, LIN-UART und LIN-Stack ohne Fehler), wird es endgültig
-                übernommen. Besteht der Check nicht oder startet die Firmware vorher neu (Absturz,
-                Watchdog), fällt der Bootloader auf den vorherigen Slot zurück.
+                After an OTA update the new image starts in the state "pending verification". If it runs X seconds
+                without errors (main loop alive, LIN UART and LIN stack without errors), it is finally
+                accepted. If the check fails or the firmware restarts before (crash,
+                watchdog), the bootloader falls back to the previous slot.
         config LBA_OTA_REQUIRE_PROJECT_NAME
-            bool "Nur Images desselben Projekts (project_name) akzeptieren"
+            bool "Accept only images of the same project (project_name)"
             default y
             help
-                Schutz gegen versehentliches Einspielen fremder Firmware. Das Image muss denselben
-                Projektnamen tragen wie die laufende Firmware.
+                Protection against accidentally installing foreign firmware. The image must carry the same
+                project name as the running firmware.
         config LBA_OTA_HTTP_TIMEOUT_MS
-            int "HTTP-Timeout für den Download (ms)"
+            int "HTTP timeout for the download (ms)"
             range 1000 60000
             default 10000
     endmenu
 
-    menu "Rolle (LIN Master / Slave)"
+    menu "Role (LIN master / slave)"
         config LBA_ROLE_PIN
-            int "GPIO zur Rollenumschaltung der LIN-Hardware"
+            int "GPIO for switching the role of the LIN hardware"
             range 0 33
             default 27
             help
-                High = Master, hochohmig (externer Pulldown) = Slave. Der Pin ist beim Start und im Slave-Betrieb
-                hochohmig und geht erst nach erfolgreicher Bus-Prüfung auf High.
+                High = master, high impedance (external pulldown) = slave. The pin is high impedance at startup and in slave mode
+                and goes high only after a successful bus check.
         config LBA_DEFAULT_ROLE_MASTER
-            bool "Standardrolle MASTER (gilt, wenn im NVS keine Rolle gespeichert ist)"
+            bool "Default role MASTER (applies when no role is stored in NVS)"
             default n
             help
-                Die Rolle lässt sich zur Laufzeit über die USB-Konsole ändern (role set master|slave, danach reboot).
+                The role can be changed at runtime via the USB console (role set master|slave, then reboot).
         config LBA_MASTER_PROBE_MS
-            int "Bus-Prüfung vor dem Master-Start (ms)"
+            int "Bus check before the master starts (ms)"
             range 200 30000
             default 2000
             help
-                Vor dem Umschalten auf Master lauscht der Adapter so lange auf dem Bus. Ist Verkehr zu hören (anderer Master,
-                z. B. der CP Plus, oder Störungen), wird der Master abgelehnt und der Adapter läuft als Slave.
+                Before switching to master the adapter listens on the bus for this long. If traffic is heard (another master,
+                e.g. the CP Plus, or disturbances), the master is rejected and the adapter runs as slave.
         config LBA_MASTER_FORCE
-            bool "Master auch bei Verkehr auf dem Bus erzwingen (gefährlich)"
+            bool "Force master even with traffic on the bus (dangerous)"
             default n
     endmenu
 
-    menu "USB-Konsole / Debugger (UART0)"
+    menu "USB console / debugger (UART0)"
         config LBA_ENABLE_CONSOLE
-            bool "Konsole einbauen"
+            bool "Include the console"
             default y
         config LBA_CONSOLE_ECHO
-            bool "Eingetippte Zeichen zurückgeben (Echo)"
+            bool "Echo typed characters"
             depends on LBA_ENABLE_CONSOLE
             default y
     endmenu
 
     menu "RS485 (UART1)"
         config LBA_ENABLE_RS485
-            bool "RS485-Schnittstelle einbauen"
+            bool "Include the RS485 interface"
             default y
             help
-                Eigenes Befehlsprotokoll (#:XXn#), unabhängig von USB und MQTT. Auf diesem Port wird nie geloggt.
+                Own command protocol (#:XXn#), independent of USB and MQTT. Nothing is ever logged on this port.
         config LBA_RS485_UART_NUM
-            int "UART-Nummer"
+            int "UART number"
             depends on LBA_ENABLE_RS485
             range 1 2
             default 1
@@ -239,32 +239,32 @@ menu "LIN-Bus-Adapter (lba)"
             depends on LBA_ENABLE_RS485
             default 26
         config LBA_RS485_BAUD
-            int "Baudrate (8N1)"
+            int "Baud rate (8N1)"
             depends on LBA_ENABLE_RS485
             default 9600
         config LBA_RS485_CMD_TIMEOUT_MS
-            int "Unvollständigen Befehl nach X ms ohne Zeichen verwerfen"
+            int "Discard an incomplete command after X ms without characters"
             depends on LBA_ENABLE_RS485
             range 50 10000
             default 1000
     endmenu
 
     config LBA_LOG_DEFAULT_LEVEL
-        int "Log-Level beim Start (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE)"
+        int "Log level at startup (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE)"
         range 0 5
         default 3
         help
-            Laufzeit-Log-Level nach dem Start, in der Skala von ESP-IDF. Zur Laufzeit änderbar: log level <stufe> [lin|truma|all|<tag>]
-            (USB-Konsole). Der Netzwerk-Stack bleibt bei INFO, solange er nicht mit seinem Tag angesprochen wird.
+            Runtime log level after startup, on the ESP-IDF scale. Changeable at runtime: log level <level> [lin|truma|all|<tag>]
+            (USB console). The network stack stays at INFO as long as it is not addressed with its tag.
 
     config LBA_LIN_CORE_LOG_LEVEL
-        int "Meldungen des LIN-Kerns einkompilieren bis (3=INFO, 5=DEBUG, 6=VERBOSE, 7=VERY_VERBOSE)"
+        int "Compile in LIN core messages up to (3=INFO, 5=DEBUG, 6=VERBOSE, 7=VERY_VERBOSE)"
         range 1 7
         default 5
         help
-            Übersetzungszeit (ESPHome-Skala): welche Meldungen der unveränderte LIN-Kern enthält. Was davon gedruckt wird, entscheidet der
-            Laufzeit-Log-Level (LBA_LOG_DEFAULT_LEVEL bzw. log level). Stufe 6 und 7 enthalten sehr viele Meldungen; Stufe 7 zusätzlich
-            die Heizungs-Statusframes (zur Laufzeit erscheinen sie bei VERBOSE). Der Observer-Modus (Sniffer) ist davon unabhängig:
-            er gibt die mitgehörten LIN-Frames immer als INFO aus (ein kleinerer Laufzeit-Log-Level unterdrückt sie).
+            Compile time (ESPHome scale): which messages the unmodified LIN core contains. What is printed is decided by the
+            runtime log level (LBA_LOG_DEFAULT_LEVEL or log level). Levels 6 and 7 contain very many messages; level 7 additionally
+            the heater status frames (at runtime they appear at VERBOSE). Observer mode (sniffer) is independent of this:
+            it always prints the overheard LIN frames as INFO (a lower runtime log level suppresses them).
 
 endmenu

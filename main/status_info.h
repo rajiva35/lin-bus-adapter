@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "lba_text.h"
 
 namespace lin_bus_adapter {
 
@@ -34,23 +35,23 @@ struct TaskStackInfo {
 inline std::string format_task_stack(const TaskStackInfo &t) {
   char b[128];
   if (t.free_min < 0) {
-    snprintf(b, sizeof(b), "  %-16s %s", t.name.c_str(), t.running ? "läuft, Stack nicht gemessen" : "nicht aktiv (noch nicht gelaufen)");
+    snprintf(b, sizeof(b), "  %-16s %s", t.name.c_str(), t.running ? LBA_T_SI_RUNNING_UNMEASURED : LBA_T_SI_NOT_RUN);
     return b;
   }
   const uint32_t free_b = t.free_min > (int64_t) t.total ? t.total : (uint32_t) t.free_min;  // gegen unplausible Werte absichern
   const unsigned used_pct = t.total > 0 ? (unsigned) (((uint64_t) (t.total - free_b) * 100 + t.total / 2) / t.total) : 0u;
   if (t.running)
-    snprintf(b, sizeof(b), "  %-16s mind. %5u von %5u Byte frei (Spitze %u %% belegt)%s", t.name.c_str(), (unsigned) free_b, (unsigned) t.total, used_pct,
-             free_b < kStackLowBytes ? "  <-- KNAPP" : "");
+    snprintf(b, sizeof(b), LBA_T_SI_STACK_RUNNING, t.name.c_str(), (unsigned) free_b, (unsigned) t.total, used_pct,
+             free_b < kStackLowBytes ? LBA_T_SI_LOW : "");
   else
-    snprintf(b, sizeof(b), "  %-16s nicht aktiv, letzter Lauf: mind. %5u von %5u Byte frei (Spitze %u %% belegt)%s", t.name.c_str(), (unsigned) free_b,
-             (unsigned) t.total, used_pct, free_b < kStackLowBytes ? "  <-- KNAPP" : "");
+    snprintf(b, sizeof(b), LBA_T_SI_STACK_LAST, t.name.c_str(), (unsigned) free_b,
+             (unsigned) t.total, used_pct, free_b < kStackLowBytes ? LBA_T_SI_LOW : "");
   return b;
 }
 
 // Mehrzeiliger Text: Überschrift + eine Zeile je Task (Console::print setzt das Präfix je Zeile).
 inline std::string format_task_stacks(const std::vector<TaskStackInfo> &tasks) {
-  std::string s = "Stack je Task (kleinster freier Rest seit Start des Tasks):";
+  std::string s = LBA_T_SI_STACK_HEADER;
   for (const auto &t : tasks)
     s += "\n" + format_task_stack(t);
   return s;
@@ -65,13 +66,13 @@ struct NetStatus {
 };
 
 inline std::string format_net_status(const NetStatus &n) {
-  std::string s = "Netz: WLAN ";
+  std::string s = LBA_T_SI_NET_PREFIX;
   if (n.wifi_state == 0)
-    return s + "aus";
+    return s + LBA_T_OFF;
   if (n.wifi_state == 1) {
-    s += "an, nicht verbunden";
+    s += LBA_T_SI_WIFI_ON_DISCONNECTED;
   } else {
-    s += "verbunden";
+    s += LBA_T_SI_CONNECTED;
     if (!n.ip.empty() || n.rssi != 0) {
       s += " (";
       if (!n.ip.empty())
@@ -81,7 +82,7 @@ inline std::string format_net_status(const NetStatus &n) {
       s += ")";
     }
   }
-  s += std::string(" | MQTT ") + (n.mqtt_connected ? "verbunden" : "nicht verbunden");
+  s += std::string(" | MQTT ") + (n.mqtt_connected ? LBA_T_SI_CONNECTED : LBA_T_SI_NOT_CONNECTED);
   if (!n.ota.empty())
     s += " | OTA " + n.ota;
   return s;

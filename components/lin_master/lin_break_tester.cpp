@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lin_master.h"
+#include "lba_text.h"
 
 namespace lin {
 
@@ -32,7 +33,7 @@ uint32_t LinBreakTester::run_blocking(const Params &p) {
 void LinBreakTester::task_entry(void *arg) {
   auto *self = static_cast<LinBreakTester *>(arg);
   self->run_blocking(self->params_);
-  ESP_LOGI(TAG, "Break-Test beendet: %u gesendet, %u fehlgeschlagen", (unsigned) self->sent_.load(),
+  ESP_LOGI(TAG, LBA_T_LM_BREAK_TEST_DONE, (unsigned) self->sent_.load(),
            (unsigned) self->failed_.load());
   vTaskDelete(nullptr);
 }
