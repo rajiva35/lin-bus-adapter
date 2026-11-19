@@ -189,6 +189,7 @@
 #define LBA_T_RST_DEEPSLEEP "wake-up from deep sleep"
 #define LBA_T_RST_BROWNOUT "undervoltage (brownout, check the power supply)"
 #define LBA_T_RST_UNKNOWN "unknown"
+#define LBA_T_FW_LANGUAGE " | language "
 #define LBA_T_IMG_NEW " (new, not started yet)"
 #define LBA_T_IMG_PENDING " (awaiting confirmation, rollback possible)"
 #define LBA_T_IMG_VALID " (confirmed)"

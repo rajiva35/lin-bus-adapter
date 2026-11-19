@@ -189,6 +189,7 @@
 #define LBA_T_RST_DEEPSLEEP "Aufwachen aus Deep Sleep"
 #define LBA_T_RST_BROWNOUT "Unterspannung (Brownout, Stromversorgung prüfen)"
 #define LBA_T_RST_UNKNOWN "unbekannt"
+#define LBA_T_FW_LANGUAGE " | Sprache "
 #define LBA_T_IMG_NEW " (neu, noch nicht gestartet)"
 #define LBA_T_IMG_PENDING " (wartet auf Bestätigung, Rollback möglich)"
 #define LBA_T_IMG_VALID " (bestätigt)"

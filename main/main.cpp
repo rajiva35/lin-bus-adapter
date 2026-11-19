@@ -440,6 +440,7 @@ static std::string firmware_info_text() {
       }
     }
   }
+  s += std::string(LBA_T_FW_LANGUAGE) + CONFIG_LBA_LANGUAGE_CODE;
   return s;
 }
 
@@ -549,26 +550,7 @@ extern "C" void app_main(void) {
     ops.ota_busy = []() { return ota_busy(); };
     s_net = new NetControl(*s_cfg, ops);
   }
-  // Image version (running partition), Adapter version remains the firmware version.
-  const esp_partition_t *run = esp_ota_get_running_partition();
-  esp_app_desc_t d{};
-  if (run != nullptr && esp_ota_get_partition_description(run, &d) == ESP_OK) {
-    s_set_info("version", d.version);
-    s_set_info("slot", run->label);
-    esp_ota_img_states_t st;
-    if (esp_ota_get_state_partition(run, &st) == ESP_OK) {
-      switch (st) {
-        case ESP_OTA_IMG_NEW: s_set_info("fw_status", "new"); break;
-        case ESP_OTA_IMG_PENDING_VERIFY: s_set_info("fw_status", "pending_verify"); break;
-        case ESP_OTA_IMG_VALID: s_set_info("fw_status", "confirmed"); break;
-        case ESP_OTA_IMG_INVALID: s_set_info("fw_status", "invalid"); break;
-        case ESP_OTA_IMG_ABORTED: s_set_info("fw_status", "aborted"); break;
-        default: break;
-      }
-    }
-  } else {
   s_set_info("version", LBA_ADAPTER_VERSION);
-  }
   s_set_info("role", role_name(s_active));
   s_set_info("role_requested", role_name(s_requested));
 

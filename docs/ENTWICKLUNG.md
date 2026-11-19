@@ -69,6 +69,7 @@ Gebaut wird weiter mit `idf.py build`.
   `esptool.py --chip esp32 -p COM3 -b 460800 write_flash "@flash_args"`. Die Datei `flash_args` erzeugt der Build mit den richtigen Adressen und
   Flash-Parametern. Der NVS-Bereich steht nicht darin, die gespeicherte Konfiguration bleibt also erhalten. Nach jeder Änderung an `partitions.csv` oder den
   Bootloader-Optionen vollständig flashen (und vorher `rm sdkconfig`, siehe [OTA.md](OTA.md)).
+* **Ohne Overlay-Datei wird Englisch gebaut** (Kconfig-Vorgabe; das Build-Log zeigt „Firmware language: …“, `status` die Zeile `Firmware: … | Sprache …`).
 * **Sprachvariante lokal bauen:** `sdkconfig` löschen und mit der Overlay-Datei der Sprache bauen, z. B. Deutsch: `idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.de" build`
   (Einstellung `LBA_LANGUAGE` im menuconfig). Release-Builds je Sprache macht der Workflow (`.github/workflows/release.yml`, Liste `lang`).
   Das Gesamtimage der Releases (`lin_bus_adapter-full-<code>.bin`) ist nur für die Erstinstallation durch Endnutzer; beim Entwickeln wird wie hier selektiv geflasht.

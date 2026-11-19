@@ -14,7 +14,7 @@ Die Firmware gibt ihre Laufzeittexte (Konsole, `help`, Fehlermeldungen, Log) in 
 | Release | `.github/workflows/release.yml` | baut je Sprache ein OTA-Image und ein Gesamtimage (Matrix `lang`) |
 | Prüfung | `tools/check_texts.sh` | prüft alle Tabellen gegeneinander (läuft auch in `host_test/run_tests.sh`) |
 
-Die `choice` in Kconfig braucht technisch einen Vorgabewert (`LBA_LANGUAGE_EN`). Er gilt nur für einen lokalen Build ganz ohne Overlay und ist keine Standardsprache der Releases.
+Die `choice` in Kconfig braucht technisch einen Vorgabewert (`LBA_LANGUAGE_EN`). Er gilt nur für einen lokalen Build ganz ohne Overlay und ist keine Standardsprache der Releases. Welche Sprache gebaut wurde, zeigen das Build-Log („Firmware language: …“) und der Befehl `status` (Zeile `Firmware`).
 
 Texte sind Makros mit Stringliteral. Dadurch kennt der Compiler die printf-Formate weiter (`-Wformat`), und es kostet keinen Speicher für Sprachen, die nicht gebaut werden.
 

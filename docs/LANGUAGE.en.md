@@ -14,7 +14,7 @@ The firmware prints its runtime texts (console, `help`, error messages, log) in 
 | Release | `.github/workflows/release.yml` | builds an OTA image and a complete image per language (matrix `lang`) |
 | Check | `tools/check_texts.sh` | compares all tables with each other (also runs in `host_test/run_tests.sh`) |
 
-The `choice` in Kconfig technically needs a preset value (`LBA_LANGUAGE_EN`). It only applies to a local build without any overlay and is not a default language of the releases.
+The `choice` in Kconfig technically needs a preset value (`LBA_LANGUAGE_EN`). It only applies to a local build without any overlay and is not a default language of the releases. The language that was built is shown by the build log ("Firmware language: …") and the `status` command (`Firmware` line).
 
 Texts are macros containing a string literal. The compiler therefore still knows the printf formats (`-Wformat`), and languages that are not built cost no memory.
 

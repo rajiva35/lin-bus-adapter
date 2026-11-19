@@ -7,3 +7,6 @@ idf_component_register(
 )
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE PROJECT_VER="${PROJECT_VER}")
+
+# Firmware-Sprache im Build-Log sichtbar machen (ohne Overlay-Datei gilt die Kconfig-Vorgabe, siehe docs/LANGUAGE.md)
+message(STATUS "Firmware language: ${CONFIG_LBA_LANGUAGE_CODE} (change: sdkconfig.defaults.<code> overlay or menuconfig, see docs/LANGUAGE.md)")
