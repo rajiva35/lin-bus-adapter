@@ -234,7 +234,7 @@ Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) füh
 * Auslöser per RS485: `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in [RS485.md](RS485.md)). Testwerkzeug: `tools/rs485_test.py <port> ota`.
 * Quelle: direkter https-Link oder GitHub-API mit Token (Abschnitt 6). Sie steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`), nur das Token lässt sich zur Laufzeit setzen (`cfg set ota.token`).
 * WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist persistent (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
-* Die Adapter-Version steht über MQTT unter `<base>/info/version` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)).
+* Die Adapter-Version ist über MQTT unter `<base>/info/version` verfügbar ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)).
 
 **Offen:**
 

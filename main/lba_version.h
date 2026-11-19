@@ -6,6 +6,6 @@
 
 namespace lin_bus_adapter {
 
-static constexpr const char *LBA_ADAPTER_VERSION = "0.1.0";
+static constexpr const char *LBA_ADAPTER_VERSION = "0.9.0";
 
 }  // namespace lin_bus_adapter

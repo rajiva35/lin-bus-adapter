@@ -49,13 +49,14 @@ void TrumaBridge::disc_base_(Json &j, const std::string &key, const std::string 
     dev.s("name", this->cfg_.device_name)
         .s("manufacturer", "Rajiva Stevenson")
         .s("model", "ESP32 LIN-Bus-Adapter")
-        .s("sw_version", LBA_ADAPTER_VERSION)
+        .s("sw_version", PROJECT_VER)   // Image version (from CMakeLists.txt, matches esp_app_desc_t.version)
+        .s("hw_version", LBA_ADAPTER_VERSION)   // Adapter version
         .s("configuration_url", "https://github.com/rajiva35/lin-bus-adapter");
   } else {
     dev.s("name", this->cfg_.truma_device_name)
         .s("manufacturer", "Truma")
         .s("model", "iNet Box (ESP32-Emulation, CP Plus)")
-        .s("sw_version", TRUMA_INETBOX_VERSION)
+        .s("sw_version", TRUMA_INETBOX_VERSION)  // Truma device version
         .s("via_device", this->cfg_.node_id);
   }
   j.obj("device", dev);
@@ -156,6 +157,8 @@ void TrumaBridge::build_adapter_discovery_() {
   this->disc_adapter_ = true;
   // Keine Firmware-Entität: die Adapter-Version steht schon im Gerät (sw_version). Das Topic <base>/info/version bleibt.
   this->disc_sensor_("info/role", "Role", "", "", true);
+  this->disc_sensor_("info/slot", "Boot Slot", "", "", true);
+  this->disc_sensor_("info/fw_status", "Firmware Status", "", "", true);
   this->disc_sensor_("info/ip", "IP Address", "", "", true);
   this->disc_sensor_("info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength", true);
   this->disc_sensor_("info/uptime", "Uptime", "s", "duration", true);

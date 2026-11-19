@@ -53,8 +53,10 @@ Die RS485-Befehle `Ct` rufen die Uhr-Steuerung aus dem RS485-Task auf (die Truma
 `TRUMA_DEVICE` und alle `Truma*`-Klassen. Der Name `lin_bus_adapter` ist ein **Arbeitstitel** und bewusst vom späteren Produktnamen getrennt.
 Markenrechtlich geprüft ist nichts.
 
-**Versionen:** Adapter `LBA_ADAPTER_VERSION` in `main/lba_version.h` (MQTT: `<Basis>/info/version`), Truma-Anwendungsschicht `TRUMA_INETBOX_VERSION`
-(MQTT: `<Basis>/truma/info/version`).
+**Versionen:**
+- **Image-Version** (laufendes Binary): `PROJECT_VER` aus `CMakeLists.txt` → `esp_app_desc_t.version`, MQTT: `<Basis>/info/version`, Home Assistant `sw_version`.
+- **Adapter-Version** (Hardware-Version): `LBA_ADAPTER_VERSION` in `main/lba_version.h`, MQTT: `<Basis>/info/version` (Alias), Home Assistant `hw_version`.
+- **Truma-Anwendungsschicht**: `TRUMA_INETBOX_VERSION` (MQTT: `<Basis>/truma/info/version`).
 
 ## Flashen beim Entwickeln (esptool.py)
 

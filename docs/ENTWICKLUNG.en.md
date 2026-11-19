@@ -53,8 +53,10 @@ control from the RS485 task (the Truma action only sets an atomic flag).
 the ESPHome project. The name `lin_bus_adapter` is a **working title** and deliberately separate from the later product name. Nothing has been checked
 for trademark issues.
 
-**Versions:** adapter `LBA_ADAPTER_VERSION` in `main/lba_version.h` (MQTT: `<base>/info/version`), Truma application layer `TRUMA_INETBOX_VERSION` (MQTT:
-`<base>/truma/info/version`).
+**Versions:**
+- **Image version** (running binary): `PROJECT_VER` from `CMakeLists.txt` → `esp_app_desc_t.version`, MQTT: `<base>/info/version`, Home Assistant `sw_version`.
+- **Adapter version** (hardware version): `LBA_ADAPTER_VERSION` in `main/lba_version.h`, MQTT: `<base>/info/version` (alias), Home Assistant `hw_version`.
+- **Truma application layer**: `TRUMA_INETBOX_VERSION` (MQTT: `<base>/truma/info/version`).
 
 ## Flashing during development (esptool.py)
 

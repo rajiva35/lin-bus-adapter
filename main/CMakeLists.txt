@@ -6,3 +6,4 @@ idf_component_register(
     REQUIRES truma_inetbox esphome_compat lin_master lba_text esp_wifi esp_netif esp_event nvs_flash mqtt esp-tls esp_timer driver app_update esp_https_ota esp_http_client
 )
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE PROJECT_VER="${PROJECT_VER}")

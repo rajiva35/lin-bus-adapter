@@ -57,7 +57,9 @@ The heater, timer and clock entities are only published once the CP Plus has del
 | Topic | Values | Description |
 |---|---|---|
 | `<base>/status` | `online`, `offline` | Connection status of the adapter (last will), QoS 1. Counts as availability for **all** HA entities. |
-| `<base>/info/version` | text | Version of the LIN bus adapter (SemVer, `LBA_ADAPTER_VERSION`), e.g. `0.1.0`. |
+| `<base>/info/version` | text | Version of the running **image** (from `esp_app_desc_t.version`, SemVer; set from `PROJECT_VER` at build time, e.g. `0.1.5`). |
+| `<base>/info/slot` | text | Current boot slot (`ota_0`, `ota_1`) from the OTA rollback context. |
+| `<base>/info/fw_status` | text | Status of the running image: `new`, `pending_verify`, `confirmed`, `invalid` or `aborted`. |
 | `<base>/info/role` | `slave`, `master` | Role actually running on the LIN bus. |
 | `<base>/info/role_requested` | `slave`, `master` | Selected role. If it differs from `info/role`, the master was rejected (bus check) or a reboot is pending. |
 | `<base>/info/ip` | text | IP address (checked every 10 s). |
@@ -253,9 +255,9 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
 
 * **Topic:** `<discovery-prefix>/<component>/<node_id>/<object_id>/config`, retained, QoS 1. `object_id` is the topic path with `_` instead of `/`, e.g.
   `homeassistant/climate/lin_bus_adapter_truma/heater_room/config`.
-* **Devices:** Two devices in Home Assistant. The **adapter** (`identifiers` = node id, name = *device name*, `sw_version` = adapter version,
-  fixed: `manufacturer` = `Rajiva Stevenson`, `configuration_url` = `https://github.com/rajiva35/lin-bus-adapter`) carries
-  `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The adapter version has no entity of its own (it is in `sw_version`); the topic `<base>/info/version` stays. The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
+* **Devices:** Two devices in Home Assistant. The **adapter** (`identifiers` = node id, name = *device name*, `sw_version` = image version,
+  `hw_version` = adapter version, fixed: `manufacturer` = `Rajiva Stevenson`, `configuration_url` = `https://github.com/rajiva35/lin-bus-adapter`) carries
+  `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The image version is in `sw_version`, the adapter version in `hw_version`. The topic `<base>/info/version` remains as an alias for the image version. The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
   `sw_version` = Truma version) carries all other entities. `unique_id` = `<node_id>_<object_id>` (adapter) or `<node_id>_truma_<object_id>` (Truma). The
   topic segment `<node_id>` is also `<node_id>_truma` for the Truma device.
 * **Availability:** `<base>/status` (`online`/`offline`), the same topic for both devices.
