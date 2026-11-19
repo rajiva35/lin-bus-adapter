@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "TrumaiNetBoxApp.h"
+#include "adapter_discovery.h"
 #include "json.h"
 #include "mqtt_transport.h"
 
@@ -144,9 +145,7 @@ class TrumaBridge : public MqttListener {
   void disc_push_(const std::string &component, const std::string &key, const std::string &json);
   void build_adapter_discovery_();
   void build_common_discovery_();
-  // Gültigkeitsbereich der disc_*_-Aufrufe: false = Truma-Gerät, true = Adapter-Gerät.
-  bool disc_adapter_{false};
-  std::string disc_node_() const { return this->disc_adapter_ ? this->cfg_.node_id : this->cfg_.node_id + "_truma"; }
+  std::string disc_node_() const { return this->cfg_.node_id + "_truma"; }  // Truma-Gerät; das Adapter-Gerät steht in adapter_discovery.cpp
   void build_heater_discovery_();
   void build_aircon_discovery_();
 

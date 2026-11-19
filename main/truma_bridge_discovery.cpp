@@ -2,7 +2,7 @@
 #include <cmath>
 
 #include "truma_bridge.h"
-#include "lba_version.h"
+#include "adapter_discovery.h"
 #include "version.h"  // TRUMA_INETBOX_VERSION (components/truma_inetbox)
 
 namespace lin_bus_adapter {
@@ -34,7 +34,7 @@ void TrumaBridge::disc_base_(Json &j, const std::string &key, const std::string 
                              bool diagnostic, bool disabled) {
   j.s("name", name).s("unique_id", this->disc_node_() + "_" + object_id(key));
   if (has_state)
-    j.s("state_topic", this->disc_adapter_ ? this->ta_(key) : this->t_(key));
+    j.s("state_topic", this->t_(key));
   if (has_cmd)
     j.s("command_topic", this->t_(key + "/set"));  // Befehle gibt es nur für die Truma
   j.s("availability_topic", this->ta_("status")).s("payload_available", "online").s("payload_not_available", "offline");
@@ -44,21 +44,11 @@ void TrumaBridge::disc_base_(Json &j, const std::string &key, const std::string 
     j.b("enabled_by_default", false);
   Json dev;
   dev.arr("identifiers", {this->disc_node_()});
-  if (this->disc_adapter_) {
-    // manufacturer und configuration_url sind feste Herkunftsangaben (Zusatzbedingung zur GPL-3.0, siehe README, Abschnitt Lizenz): nicht ändern.
-    dev.s("name", this->cfg_.device_name)
-        .s("manufacturer", "Rajiva Stevenson")
-        .s("model", "ESP32 LIN-Bus-Adapter")
-        .s("sw_version", PROJECT_VER)   // Image version (from CMakeLists.txt, matches esp_app_desc_t.version)
-        .s("hw_version", LBA_ADAPTER_VERSION)   // Adapter version
-        .s("configuration_url", "https://github.com/rajiva35/lin-bus-adapter");
-  } else {
-    dev.s("name", this->cfg_.truma_device_name)
-        .s("manufacturer", "Truma")
-        .s("model", "iNet Box (ESP32-Emulation, CP Plus)")
-        .s("sw_version", TRUMA_INETBOX_VERSION)  // Truma device version
-        .s("via_device", this->cfg_.node_id);
-  }
+  dev.s("name", this->cfg_.truma_device_name)
+      .s("manufacturer", "Truma")
+      .s("model", "iNet Box (ESP32-Emulation, CP Plus)")
+      .s("sw_version", TRUMA_INETBOX_VERSION)  // Truma device version
+      .s("via_device", this->cfg_.node_id);
   j.obj("device", dev);
 }
 
@@ -152,17 +142,21 @@ void TrumaBridge::disc_climate_(const ClimateDef &c) {
 }
 
 // ------------------------------------------------------------------ Gruppen
-// Adapter-Gerät: rollenunabhängige Diagnose (<base>/info/...). Die Werte setzt main über set_info().
+// Adapter-Gerät: rollenunabhängige Diagnose (<base>/info/...), Aufbau in adapter_discovery.cpp (auch für den Master-Betrieb).
+// Die Werte setzt main über set_info().
 void TrumaBridge::build_adapter_discovery_() {
-  this->disc_adapter_ = true;
-  // Keine Firmware-Entität: die Adapter-Version steht schon im Gerät (sw_version). Das Topic <base>/info/version bleibt.
-  // Keine Firmware-Entität für Slot und Status: Das Topic <base>/info/slot und <base>/info/fw_status werden aber publiziert.
- 
-  this->disc_sensor_("info/role", "Role", "", "", true);
-  this->disc_sensor_("info/ip", "IP Address", "", "", true);
-  this->disc_sensor_("info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength", true);
-  this->disc_sensor_("info/uptime", "Uptime", "s", "duration", true);
-  this->disc_adapter_ = false;
+  AdapterDiscoveryConfig ac;
+  ac.base_topic = this->cfg_.base_topic;
+  ac.discovery_prefix = this->cfg_.discovery_prefix;
+  ac.node_id = this->cfg_.node_id;
+  ac.device_name = this->cfg_.device_name;
+  ac.enabled = this->cfg_.discovery_enabled;
+  for (auto &d : build_adapter_discovery(ac)) {
+    Msg m{Msg::PUBLISH, d.topic, d.payload, 1, true};
+    this->discovery_.push_back(m);
+    if (this->synced_)
+      this->queue_(m);
+  }
 }
 
 // Truma-Gerät (<base>/<truma_topic>/...).

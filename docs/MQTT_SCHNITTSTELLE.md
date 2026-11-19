@@ -269,6 +269,10 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
   `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
   `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
   Truma-Gerät ebenfalls `<node_id>_truma`.
+* **Master-Betrieb:** Das **Adapter-Gerät** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`) wird in beiden Rollen angelegt, auch
+  wenn noch kein Master-Gerät existiert. Im Master-Betrieb abonniert der Adapter dafür `<discovery-prefix>/status` und sendet nach jedem
+  (Re)Connect und bei der „online“-Nachricht von Home Assistant erneut: zuerst `<base>/status`, dann die Discovery, dann die `info/…`-Werte.
+  Die **Truma**-Entities gibt es nur im Slave-Betrieb, die Entities der Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu.
 * **Verfügbarkeit:** `<base>/status` (`online`/`offline`), für beide Geräte dasselbe Topic.
 * **Unbekannte Werte:** Zahlen-Sensoren und Klima-Ist-Temperaturen haben ein `value_template`, das den Payload
   `unknown` als „unbekannt“ darstellt.
@@ -281,7 +285,8 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
 
 | Gruppe | Zeitpunkt |
 |---|---|
-| Bus-/Systemstatus (`lin/…`, `info/…`) | sofort nach dem Verbinden |
+| Adapter-Gerät (`info/…`) | sofort nach dem Verbinden, in beiden Rollen |
+| Bus-Status der Truma (`lin/…`, `info/version`, …) | sofort nach dem Verbinden (nur Slave-Betrieb) |
 | Heizung, Timer, Uhr | sobald der CP Plus die Geräteliste geliefert hat (Heizungstyp bekannt) |
 | Klimaanlage | sobald der CP Plus eine Klimaanlage meldet |
 

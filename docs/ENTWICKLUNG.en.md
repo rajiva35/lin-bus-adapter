@@ -10,7 +10,8 @@ Project name (CMake): `lin_bus_adapter`, the build result is `build/lin_bus_adap
 main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant discovery, roles, console, RS485
   main.cpp                    app_main: LIN first, then Wi-Fi/MQTT, main loop task (core 1)
   truma_bridge.*              states ↔ topics, commands ↔ Truma actions (no ESP-IDF needed, host-testable)
-  truma_bridge_discovery.cpp  HA discovery (adapter device and Truma device separate)
+  truma_bridge_discovery.cpp  HA discovery of the Truma device (slave)
+  adapter_discovery.*         HA discovery of the adapter device, shared by slave (TrumaBridge) and master (MasterMqtt)
   lba_version.h               LBA_ADAPTER_VERSION (adapter version)
   mqtt_esp.*, wifi.*          connection to esp-mqtt / Wi-Fi+SNTP (restartable, SNTP can be blocked)
   net_control.*               Wi-Fi/MQTT on/off at runtime (wifi.enable), host-testable

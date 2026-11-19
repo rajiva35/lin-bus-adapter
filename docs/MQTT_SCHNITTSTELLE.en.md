@@ -260,6 +260,10 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
   `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The image version is in `sw_version`, the adapter version in `hw_version`. The topic `<base>/info/version` remains as an alias for the image version. The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
   `sw_version` = Truma version) carries all other entities. `unique_id` = `<node_id>_<object_id>` (adapter) or `<node_id>_truma_<object_id>` (Truma). The
   topic segment `<node_id>` is also `<node_id>_truma` for the Truma device.
+* **Master operation:** the **adapter device** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`) is created in both roles, even if no master device
+  exists yet. In master operation the adapter subscribes to `<discovery-prefix>/status` for this and resends after every (re)connect and on Home Assistant's
+  "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation; the entities
+  of master devices (e.g. Dometic) are added together with the devices.
 * **Availability:** `<base>/status` (`online`/`offline`), the same topic for both devices.
 * **Unknown values:** numeric sensors and climate actual temperatures have a `value_template` that displays the payload `unknown` as "unknown".
 * **Resending:** after every (re)connect and when Home Assistant sends its "online" message on `<discovery-prefix>/status`.

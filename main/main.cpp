@@ -518,7 +518,13 @@ extern "C" void app_main(void) {
     s_set_info = [](const std::string &k, const std::string &v) { s_bridge->set_info(k, v); };
     listener = &bridge;
   } else {
-    s_master_mqtt = new MasterMqtt(&s_transport, cfg.base_topic);
+    AdapterDiscoveryConfig ac;  // Adapter-Gerät in Home Assistant, auch im Master-Betrieb und ohne Master-Geräte
+    ac.base_topic = cfg.base_topic;
+    ac.discovery_prefix = cfg.discovery_prefix;
+    ac.node_id = cfg.node_id;
+    ac.device_name = cfg.device_name;
+    ac.enabled = cfg.discovery_enabled;
+    s_master_mqtt = new MasterMqtt(&s_transport, ac);
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
     listener = s_master_mqtt;
   }
@@ -550,7 +556,7 @@ extern "C" void app_main(void) {
     ops.ota_busy = []() { return ota_busy(); };
     s_net = new NetControl(*s_cfg, ops);
   }
-  s_set_info("version", LBA_ADAPTER_VERSION);
+  s_set_info("version", PROJECT_VER);
   s_set_info("role", role_name(s_active));
   s_set_info("role_requested", role_name(s_requested));
 
