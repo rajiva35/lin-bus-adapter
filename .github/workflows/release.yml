@@ -33,11 +33,9 @@ jobs:
       - name: Sprach-Overlay anwenden
         shell: bash
         run: |
-          # Englisch ist der Kconfig-Standard (kein Overlay). Jede andere Sprache hängt ihre Overlay-Datei an sdkconfig.defaults an.
-          if [ "${{ matrix.lang }}" != "en" ]; then
-            test -f "sdkconfig.defaults.${{ matrix.lang }}" || { echo "Fehlt: sdkconfig.defaults.${{ matrix.lang }}"; exit 1; }
-            cat "sdkconfig.defaults.${{ matrix.lang }}" >> sdkconfig.defaults
-          fi
+          # Jede Sprache hat ihre Overlay-Datei sdkconfig.defaults.<code>; sie wird an sdkconfig.defaults angehängt.
+          test -f "sdkconfig.defaults.${{ matrix.lang }}" || { echo "Fehlt: sdkconfig.defaults.${{ matrix.lang }}"; exit 1; }
+          cat "sdkconfig.defaults.${{ matrix.lang }}" >> sdkconfig.defaults
 
       - name: Firmware mit ESP-IDF bauen
         uses: espressif/esp-idf-ci-action@v1

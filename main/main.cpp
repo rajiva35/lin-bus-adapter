@@ -567,7 +567,7 @@ extern "C" void app_main(void) {
       }
     }
   } else {
-    s_set_info("version", LBA_ADAPTER_VERSION);
+  s_set_info("version", LBA_ADAPTER_VERSION);
   }
   s_set_info("role", role_name(s_active));
   s_set_info("role_requested", role_name(s_requested));

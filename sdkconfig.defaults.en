@@ -1,0 +1,3 @@
+# Overlay für die englische Firmware-Variante (siehe .github/workflows/release.yml und docs/LANGUAGE.md). Lokal bauen:
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.en" build   (vorher sdkconfig löschen)
+CONFIG_LBA_LANGUAGE_EN=y

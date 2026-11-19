@@ -1,6 +1,6 @@
 # Firmware languages
 
-The firmware prints its runtime texts (console, `help`, error messages, log) in the language chosen at build time. Available: **English (`en`, default)** and **German (`de`)**. This page explains how it is built and how to add a **new language** (section 3). German version: [LANGUAGE.md](LANGUAGE.md).
+The firmware prints its runtime texts (console, `help`, error messages, log) in the language chosen at build time. Available: **English (`en`)** and **German (`de`)**. There is no default language: you choose the language at the first installation (matching file from the release) and the device keeps it during OTA updates. This page explains how it is built and how to add a **new language** (section 3). German version: [LANGUAGE.md](LANGUAGE.md).
 
 ## 1. How it works
 
@@ -10,9 +10,11 @@ The firmware prints its runtime texts (console, `help`, error messages, log) in 
 | Text tables | `components/lba_text/include/lba_text_<code>.h` | one file per language, containing `#define LBA_T_<NAME> "..."` for every text |
 | Selection at compile time | `components/lba_text/include/lba_text.h` | includes the matching table depending on `CONFIG_LBA_LANGUAGE_<CODE>` |
 | Use in code | `main/`, `components/lin_master/` | instead of a string literal the code contains `LBA_T_<NAME>`, e.g. `ESP_LOGW(TAG, LBA_T_WIFI_STOPPED)` or `con.print(LBA_T_ROLE_SAVE_FAILED)` |
-| Build overlay | `sdkconfig.defaults.<code>` | sets `CONFIG_LBA_LANGUAGE_<CODE>=y` for that language (English needs none, it is the Kconfig default) |
+| Build overlay | `sdkconfig.defaults.<code>` | sets `CONFIG_LBA_LANGUAGE_<CODE>=y` for that language (one file per language, English included) |
 | Release | `.github/workflows/release.yml` | builds an OTA image and a complete image per language (matrix `lang`) |
 | Check | `tools/check_texts.sh` | compares all tables with each other (also runs in `host_test/run_tests.sh`) |
+
+The `choice` in Kconfig technically needs a preset value (`LBA_LANGUAGE_EN`). It only applies to a local build without any overlay and is not a default language of the releases.
 
 Texts are macros containing a string literal. The compiler therefore still knows the printf formats (`-Wformat`), and languages that are not built cost no memory.
 
@@ -67,7 +69,7 @@ Example: French, code `fr`. The code is the ISO 639-1 language code in lower cas
 #include "lba_text_fr.h"
 ```
 
-**Step 4: overlay.** Create `sdkconfig.defaults.fr` in the project root containing `CONFIG_LBA_LANGUAGE_FR=y` (template: `sdkconfig.defaults.de`).
+**Step 4: overlay.** Create `sdkconfig.defaults.fr` in the project root containing `CONFIG_LBA_LANGUAGE_FR=y` (template: `sdkconfig.defaults.de`; every language has its own file).
 
 **Step 5: release workflow.** Add the code to the matrix list in `.github/workflows/release.yml`: `lang: [en, de, fr]`. The workflow appends the overlay itself (`sdkconfig.defaults.<code>`), checks the language code after the build and publishes `lin_bus_adapter-fr.bin` and `lin_bus_adapter-full-fr.bin` together with the other languages. Important: the release is only created once **all** languages have been built.
 
@@ -101,4 +103,4 @@ Then look at `status`, `help`, `cfg list` and an error message (e.g. `cfg set wi
 
 ## 5. Translating the documentation
 
-The documents in `docs/` exist in German (`NAME.md`) and English (`NAME.en.md`). Both quote firmware output in the **English** version of the texts because that is the default variant. Further languages of the documentation are independent of the firmware language and not planned at the moment.
+The documents in `docs/` exist in German (`NAME.md`) and English (`NAME.en.md`). In the German documents everything the German firmware prints is in German (messages, example output), in the English documents in English, each exactly as the firmware prints it. When a text in `lba_text_<code>.h` changes, it has to be updated in the documents of that language too (search `docs/` for the old text). Further languages of the documentation are independent of the firmware language and not planned at the moment.

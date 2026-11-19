@@ -151,7 +151,7 @@ Besides role and heap, `status` shows the **smallest free stack since start** of
 
 Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave: `uart_event_task`, `lin_event_task`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
 
-Example (layout; the numbers are made-up examples). The firmware prints these texts in English; the German variant prints German (see [LANGUAGE.en.md](LANGUAGE.en.md)):
+Example (layout; the numbers are made-up examples):
 
 ```
 role requested=slave active=slave | uptime 812s | free heap 142288 bytes

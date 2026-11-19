@@ -1,6 +1,6 @@
 # Sprachen der Firmware
 
-Die Firmware gibt ihre Laufzeittexte (Konsole, `help`, Fehlermeldungen, Log) in der Sprache aus, die beim Bauen gewählt wurde. Verfügbar: **Englisch (`en`, Standard)** und **Deutsch (`de`)**. Diese Seite erklärt, wie das aufgebaut ist und wie man eine **neue Sprache** hinzufügt (Abschnitt 3). Englische Fassung: [LANGUAGE.en.md](LANGUAGE.en.md).
+Die Firmware gibt ihre Laufzeittexte (Konsole, `help`, Fehlermeldungen, Log) in der Sprache aus, die beim Bauen gewählt wurde. Verfügbar: **Englisch (`en`)** und **Deutsch (`de`)**. Es gibt keine Standardsprache: Man wählt die Sprache bei der Erstinstallation (passende Datei aus dem Release) und das Gerät bleibt bei OTA-Updates dabei. Diese Seite erklärt, wie das aufgebaut ist und wie man eine **neue Sprache** hinzufügt (Abschnitt 3). Englische Fassung: [LANGUAGE.en.md](LANGUAGE.en.md).
 
 ## 1. Wie es funktioniert
 
@@ -10,9 +10,11 @@ Die Firmware gibt ihre Laufzeittexte (Konsole, `help`, Fehlermeldungen, Log) in 
 | Texttabellen | `components/lba_text/include/lba_text_<code>.h` | je Sprache eine Datei, darin für jeden Text `#define LBA_T_<NAME> "..."` |
 | Auswahl beim Übersetzen | `components/lba_text/include/lba_text.h` | bindet je nach `CONFIG_LBA_LANGUAGE_<CODE>` die passende Tabelle ein |
 | Benutzung im Code | `main/`, `components/lin_master/` | statt eines Stringliterals steht `LBA_T_<NAME>`, z. B. `ESP_LOGW(TAG, LBA_T_WIFI_STOPPED)` oder `con.print(LBA_T_ROLE_SAVE_FAILED)` |
-| Build-Overlay | `sdkconfig.defaults.<code>` | setzt `CONFIG_LBA_LANGUAGE_<CODE>=y` für diese Sprache (Englisch braucht keins, es ist der Kconfig-Standard) |
+| Build-Overlay | `sdkconfig.defaults.<code>` | setzt `CONFIG_LBA_LANGUAGE_<CODE>=y` für diese Sprache (eine Datei je Sprache, auch für Englisch) |
 | Release | `.github/workflows/release.yml` | baut je Sprache ein OTA-Image und ein Gesamtimage (Matrix `lang`) |
 | Prüfung | `tools/check_texts.sh` | prüft alle Tabellen gegeneinander (läuft auch in `host_test/run_tests.sh`) |
+
+Die `choice` in Kconfig braucht technisch einen Vorgabewert (`LBA_LANGUAGE_EN`). Er gilt nur für einen lokalen Build ganz ohne Overlay und ist keine Standardsprache der Releases.
 
 Texte sind Makros mit Stringliteral. Dadurch kennt der Compiler die printf-Formate weiter (`-Wformat`), und es kostet keinen Speicher für Sprachen, die nicht gebaut werden.
 
@@ -67,7 +69,7 @@ Beispiel: Französisch, Code `fr`. Der Code ist das Sprachkürzel nach ISO 639-1
 #include "lba_text_fr.h"
 ```
 
-**Schritt 4: Overlay.** Datei `sdkconfig.defaults.fr` im Projektstamm mit dem Inhalt `CONFIG_LBA_LANGUAGE_FR=y` (Vorlage: `sdkconfig.defaults.de`).
+**Schritt 4: Overlay.** Datei `sdkconfig.defaults.fr` im Projektstamm mit dem Inhalt `CONFIG_LBA_LANGUAGE_FR=y` (Vorlage: `sdkconfig.defaults.de`; jede Sprache hat ihre eigene Datei).
 
 **Schritt 5: Release-Workflow.** In `.github/workflows/release.yml` den Code in die Liste der Matrix aufnehmen: `lang: [en, de, fr]`. Der Workflow hängt das Overlay selbst an (`sdkconfig.defaults.<code>`), prüft nach dem Build den Sprachcode und veröffentlicht `lin_bus_adapter-fr.bin` und `lin_bus_adapter-full-fr.bin` zusammen mit den anderen Sprachen. Wichtig: das Release entsteht erst, wenn **alle** Sprachen gebaut wurden.
 
@@ -101,4 +103,4 @@ Danach auf dem Gerät `status`, `help`, `cfg list` und eine Fehlermeldung (z. B.
 
 ## 5. Übersetzung der Dokumentation
 
-Die Dokumente in `docs/` gibt es als Deutsch (`NAME.md`) und Englisch (`NAME.en.md`). In beiden stehen zitierte Firmware-Ausgaben in der **englischen** Fassung der Texte, weil das die Standard-Variante ist. Weitere Sprachen der Dokumentation sind unabhängig von der Firmware-Sprache und derzeit nicht vorgesehen.
+Die Dokumente in `docs/` gibt es als Deutsch (`NAME.md`) und Englisch (`NAME.en.md`). In den deutschen Dokumenten steht alles, was die deutsche Firmware ausgibt, auf Deutsch (Meldungen, Beispielausgaben), in den englischen Dokumenten auf Englisch, jeweils so, wie die Firmware es ausgibt. Ändert sich ein Text in `lba_text_<code>.h`, muss er auch in den Dokumenten der betreffenden Sprache nachgezogen werden (im Ordner `docs/` nach dem alten Text suchen). Weitere Sprachen der Dokumentation sind unabhängig von der Firmware-Sprache und derzeit nicht vorgesehen.

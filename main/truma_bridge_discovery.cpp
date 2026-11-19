@@ -156,9 +156,9 @@ void TrumaBridge::disc_climate_(const ClimateDef &c) {
 void TrumaBridge::build_adapter_discovery_() {
   this->disc_adapter_ = true;
   // Keine Firmware-Entität: die Adapter-Version steht schon im Gerät (sw_version). Das Topic <base>/info/version bleibt.
+  // Keine Firmware-Entität für Slot und Status: Das Topic <base>/info/slot und <base>/info/fw_status werden aber publiziert.
+ 
   this->disc_sensor_("info/role", "Role", "", "", true);
-  this->disc_sensor_("info/slot", "Boot Slot", "", "", true);
-  this->disc_sensor_("info/fw_status", "Firmware Status", "", "", true);
   this->disc_sensor_("info/ip", "IP Address", "", "", true);
   this->disc_sensor_("info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength", true);
   this->disc_sensor_("info/uptime", "Uptime", "s", "duration", true);

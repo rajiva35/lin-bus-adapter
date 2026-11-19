@@ -95,12 +95,12 @@ Für die Erstinstallation auf einem neuen ESP32 benötigst du keine installierte
 
 **Unter Windows:**
 ```bash
-esptool.py --chip esp32 -p COM3 -b 460800 --before default_reset --after hard_reset write_flash 0x0 lin_bus_adapter-full-en.bin
+esptool.py --chip esp32 -p COM3 -b 460800 --before default_reset --after hard_reset write_flash 0x0 lin_bus_adapter-full-de.bin
 ```
 
 **Unter Linux / macOS:**
 ```bash
-esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after hard_reset write_flash 0x0 lin_bus_adapter-full-en.bin
+esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after hard_reset write_flash 0x0 lin_bus_adapter-full-de.bin
 ```
 
 > **Hinweise:** Das Gesamtimage überschreibt auch den Konfigurationsspeicher (NVS) und `otadata`: Das Gerät ist danach im Werkszustand (gespeicherte Konfiguration weg, Start aus `ota_0`). Für ein Update mit Erhalt der Konfiguration ist OTA gedacht ([OTA.md](docs/OTA.md)). Das Gerät bleibt bei OTA-Updates in seiner Sprache; ein Sprachwechsel geht nur per USB-Flash. Neuere esptool-Versionen (ab 5) heißen `esptool` und schreiben `write-flash` (der Unterstrich-Name wird noch akzeptiert); die Syntax steht im Hilfetext `esptool --help`.

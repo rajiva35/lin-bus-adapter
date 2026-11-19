@@ -130,7 +130,7 @@ Which source `#:CO>#` uses is decided **only** by `LBA_GITHUB_OTA_TOKEN` (menuco
 | empty (default) | direct link | `LBA_OTA_URL` (https), empty = `https://github.com/<LBA_GITHUB_REPO>/releases/latest/download/<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin` (public repositories only). No auth header, no API query. Works with any https server. |
 | set | GitHub API | see below |
 
-**GitHub API path** (repository `LBA_GITHUB_REPO`, default `rajiva35/lin-bus-adapter`, asset `<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin`, default e.g. `lin_bus_adapter-en.bin`; see "Languages and asset names" below), everything in
+**GitHub API path** (repository `LBA_GITHUB_REPO`, default `rajiva35/lin-bus-adapter`, asset `<LBA_GITHUB_ASSET_PREFIX>-<LBA_LANGUAGE_CODE>.bin`, e.g. `lin_bus_adapter-en.bin`; see "Languages and asset names" below), everything in
 the update task:
 
 1. `GET https://api.github.com/repos/<repo>/releases/latest` with `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `User-Agent: ESP32-OTA`.
@@ -151,7 +151,7 @@ reachable: …`. If the configuration is unusable (token with spaces, repository
 
 **Token:** fine-grained personal access token, only this repository, only *Contents: Read-only*. `releases/latest` returns the latest published release (no draft,
 no pre-release); the latest is always used, the version is not compared. The token is only needed while the repository is private. Afterwards (public repository)
-the token stays empty, and `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter-en.bin` is the link (for the English firmware) (corresponds to the derived link
+the token stays empty, and `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter-en.bin` is the link (corresponds to the derived link
 for an empty `LBA_OTA_URL`).
 
 **Where the token comes from** (highest priority first):
@@ -180,7 +180,7 @@ menuconfig`).
 
 ### Languages and asset names
 
-The firmware exists in several languages (console and log texts; chosen at build time via Kconfig `LBA_LANGUAGE`, default English). Every release contains two files per language, **always with a language code** (`en`, `de`, more later):
+The firmware exists in several languages (console and log texts; chosen at build time via Kconfig `LBA_LANGUAGE`). Every release contains two files per language, **always with a language code** (`en`, `de`, more later):
 
 | Asset | Purpose |
 |---|---|
