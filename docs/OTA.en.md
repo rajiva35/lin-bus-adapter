@@ -199,7 +199,7 @@ menuconfig`).
   other committed file.
 * **Release images are built in the GitHub workflow** (`.github/workflows/release.yml`). The workflow builds from the repository, in which there is no `sdkconfig`, i.e.
   with an **empty** token. The token therefore reaches neither the repository nor a release. Prerequisite: do not give the token to the workflow as a secret or
-  variable. A locally built image with a token must never be attached to a release by hand. Checking an image: `strings build/lin_bus_adapter.bin | grep -c "<first 10
+  variable. A locally built image with a token must never be attached to a release by hand. **Trigger and release title:** the workflow starts on a tag `v*`, e.g. `git tag -a v1.0.0 -m "text"` and `git push origin v1.0.0`. The release title becomes `<tag> - <first line of the tag text>`, e.g. `v1.0.0 - Release Version OTA`. This only works with an **annotated** tag (`-a`); with a lightweight tag (without `-a`) the title stays the tag name. No description is generated. Checking an image: `strings build/lin_bus_adapter.bin | grep -c "<first 10
   characters of the token>"` must return `0`.
 * **Update chain:** An image installed via OTA from a release has no menuconfig token. So that the device can continue to update from the private repository, store
   the token once via `cfg set ota.token …` and `cfg save` in NVS (NVS is preserved during OTA). If the repository is public none of this is needed.

@@ -83,6 +83,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Repository auschecken (für den Tag-Text)
+        uses: actions/checkout@v4
+
+      - name: Release-Titel aus dem Tag-Text bilden
+        id: title
+        shell: bash
+        run: |
+          # Titel: "<Tag> - <erste Zeile des Tag-Texts>", z. B. "v1.0.0 - Release Version OTA" bei
+          # git tag -a v1.0.0 -m "Release Version OTA". Ohne Tag-Text (leichter Tag, ohne -a) bleibt der Titel der Tag-Name.
+          TAG="${GITHUB_REF_NAME}"
+          # actions/checkout legt einen annotierten Tag teils nur als leichten Tag an (ohne Text): Tag-Objekt neu holen.
+          git fetch --force --tags origin
+          SUBJECT=""
+          if [ "$(git cat-file -t "refs/tags/${TAG}")" = "tag" ]; then
+            SUBJECT="$(git for-each-ref --format='%(contents:subject)' "refs/tags/${TAG}" | tr -d '\r')"
+          fi
+          if [ -n "${SUBJECT}" ]; then
+            TITLE="${TAG} - ${SUBJECT}"
+          else
+            echo "Der Tag ${TAG} hat keinen Text (leichter Tag). Mit 'git tag -a ${TAG} -m \"Text\"' erscheint der Text im Titel."
+            TITLE="${TAG}"
+          fi
+          echo "Release-Titel: ${TITLE}"
+          echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
+
       - name: Artefakte aller Sprachen laden
         uses: actions/download-artifact@v4
         with:
@@ -98,3 +123,4 @@ jobs:
         with:
           files: dist/*.bin
           fail_on_unmatched_files: true
+          name: ${{ steps.title.outputs.title }}
