@@ -6,7 +6,7 @@
 
 | Area | Original | Here |
 |---|---|---|
-| Flash layout | – | 4 MB, two OTA slots of 2 MB, rollback (`partitions.csv`, see [OTA.en.md](OTA.en.md)) |
+| Flash layout | – | 4 MB, two OTA slots of 0x1F0000 (1984 KB), rollback (`partitions.csv`, see [OTA.en.md](OTA.en.md)) |
 | Target hardware | ESP32-S3 (examples also for `esp32dev`) | ESP32-WROOM-32 (`CONFIG_IDF_TARGET="esp32"`) |
 | Framework | ESPHome (ESP-IDF underneath) | plain ESP-IDF ≥ 5.2, CMake project |
 | Interface | ESPHome entities (sensor, climate, number, select, …), API, YAML | MQTT: one topic per value, commands on `…/set`, HA discovery |
@@ -125,10 +125,9 @@ did **not** change:
 | LIN byte stream test (break/sync/PID, heartbeat, response + CRC, faulty frame, wrong parity) | ok (`host_test/run_tests.sh`), including observer frame output |
 | OTA logic (`ota_update.cpp`, pull only) against fakes of the IDF API | ok (mutation tests passed) |
 | Syntax check `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` against **own** API stubs | ok — checks typos/types, **not** the actual ESP-IDF API |
-| Build with a real ESP-IDF | performed locally by the author (image 1,265,001 bytes), not possible here |
+| Build with a real ESP-IDF | performed locally by the author (last reported: image 1,291,537 bytes), not possible here |
 | Test on ESP32 / CP Plus / heater, real OTA, real rollback | **not performed** |
 | Test against a real Home Assistant instance | **not performed** (discovery JSON is checked structurally: well-formedness, unique `unique_id`, largest message 990 bytes) |
 
 Most likely to be adapted in a real build: signatures of the `esp-mqtt`/`esp_netif_sntp` calls in `mqtt_esp.cpp` and `wifi.cpp` as well as the
-`esp_https_ota`/`esp_ota_*` calls in `ota_update.cpp`, if an IDF version differs. (The author's local build with the state before OTA ran through; it thereby confirms the
-remaining files against a real IDF.)
+`esp_https_ota`/`esp_ota_*` calls in `ota_update.cpp`, if an IDF version differs. (The author's last local build, with OTA, MQTT button and ID suffix, ran through; so these files have also been compiled against a real IDF, but nothing of it has been tested on the device yet.)

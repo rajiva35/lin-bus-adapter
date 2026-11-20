@@ -9,7 +9,7 @@ credentials via `cfg`, see [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)). Two areas 
 
 | Area | Topic | Content |
 |---|---|---|
-| Adapter | `<base>/status`, `<base>/info/…` | availability, adapter version, role, Wi-Fi, uptime. Role independent, also present in master operation. |
+| Adapter | `<base>/status`, `<base>/info/…`, `<base>/ota/…` | availability, image version, role, Wi-Fi, uptime, OTA (only with `ota.mqtt`). Role independent, also present in master operation. |
 | Truma | `<base>/truma/…` | all values and commands of the Truma application (heater, air conditioner, timer, clock). Device components of other devices get their own sub-topic, e.g. later `<base>/dometic_rc10/…`. |
 
 All topics in sections 2 to 6 are given **relative to the Truma area**, so `heater/room/mode` means `lin_bus_adapter/truma/heater/room/mode`. The adapter topics
@@ -48,7 +48,7 @@ The heater, timer and clock entities are only published once the CP Plus has del
 | `command_result` | `OK <topic>` or `ERROR <topic>: <reason>` | **Not retained.** Acknowledgement of the last command. `<topic>` is the command path without base, e.g. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON` if the CP Plus made a request in the last 90 s and no LIN bus fault is present. |
 | `lin/bus_fault` | `ON`/`OFF` | The LIN driver's fault pin reports an error (only with a configured fault pin, otherwise always `OFF`). |
-| `info/version` | text | Version of the Truma application layer (`TRUMA_INETBOX_VERSION`), e.g. `1.0.52`. The adapter version is at `<base>/info/version`. |
+| `info/version` | text | Version of the Truma application layer (`TRUMA_INETBOX_VERSION`), e.g. `1.0.52`. The image version is at `<base>/info/version` (adapter topics, see below). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Heater type reported by the CP Plus. `combi6d` = Combi D (diesel). |
 | `info/aircon_present` | `ON`/`OFF` | The CP Plus reports an air conditioner (Aventa). |
 
@@ -259,7 +259,7 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
   `homeassistant/climate/lin_bus_adapter_truma/heater_room/config`.
 * **Devices:** Two devices in Home Assistant. The **adapter** (`identifiers` = node id, name = *device name*, `sw_version` = image version,
   `hw_version` = adapter version, fixed: `manufacturer` = `Rajiva Stevenson`, `configuration_url` = `https://github.com/rajiva35/lin-bus-adapter`) carries
-  `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The image version is in `sw_version`, the adapter version in `hw_version`. The topic `<base>/info/version` remains as an alias for the image version. The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
+  `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The image version is in `sw_version`, the adapter version in `hw_version`. The topic `<base>/info/version` also contains the image version (the adapter version is only available as `hw_version` in the device). The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
   `sw_version` = Truma version) carries all other entities. `unique_id` = `<node_id>_<object_id>` (adapter) or `<node_id>_truma_<object_id>` (Truma). The
   topic segment `<node_id>` is also `<node_id>_truma` for the Truma device.
 * **OTA via MQTT (`ota.mqtt`):** Only when enabled, the buttons *Firmware Update* and *Cancel Firmware Update* (`button`, diagnostic, `command_topic`
@@ -286,7 +286,8 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
 
 | Group | Time |
 |---|---|
-| Bus/system status (`lin/…`, `info/…`) | immediately after connecting |
+| Adapter device (`info/…`) | immediately after connecting, in both roles |
+| Bus status of the Truma (`lin/…`, `info/version`, …) | immediately after connecting (slave operation only) |
 | Heater, timer, clock | as soon as the CP Plus has delivered the device list (heater type known) |
 | Air conditioner | as soon as the CP Plus reports an air conditioner |
 

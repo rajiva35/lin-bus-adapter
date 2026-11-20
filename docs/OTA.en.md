@@ -7,7 +7,7 @@ The firmware can update itself over Wi-Fi, exclusively by **pull**: the firmware
 (only with `ota.mqtt`), see section 3.1. Without a trigger the updater does nothing during normal operation. An existing Wi-Fi connection is required; Wi-Fi can be enabled with `wifi.enable` (USB
 console) or via RS485 (`#:CW>#`).
 
-> **Test status:** The updater logic is tested on the host with fakes of the ESP-IDF API (updater: 95 checks, GitHub source: 102 checks; success path, wrong project, download error paths, failing image
+> **Test status:** The updater logic is tested on the host with fakes of the ESP-IDF API (updater: 102 checks, GitHub source: 106 checks, OTA control for console and MQTT: part of `test_adapter`; success path, wrong project, download error paths, failing image
 > verification, busy flag, cancellation, rollback decision). Mutation tests with deliberately introduced errors (image verification, cancel logic) were detected
 > by the test. **Not tested:** real flashing/OTA, actual rollback in the bootloader, behaviour of the LIN communication during an update.
 
@@ -26,7 +26,7 @@ console) or via RS485 (`#:CW>#`).
 | `ota_1` | app | `0x210000` | `0x1F0000` (2,031,616 bytes) | app slot B |
 
 The table ends exactly at 4 MB and has **no reserve** for further partitions. More NVS or an additional configuration partition come at the expense of
-**both** slots. Space: the reported image (1,129,241 bytes) uses 55.6 % of a slot, about 902 KB are free.
+**both** slots. Space (last reported build, 19 Nov 2026): the image (1,291,537 bytes) uses 63.6 % of a slot, 740,079 bytes (about 723 KiB) are free. The size of the `.bin` file is what counts; it can be a few dozen bytes above the reported value.
 
 ## 2. Prerequisite: partition table and bootloader (once, via USB)
 
@@ -111,7 +111,7 @@ Error messages (selection): `wrong project in image: '…'`, `Image header not r
 `Download could not be started: …`, `Transfer failed: …`, `Transfer incomplete`, `Image invalid (verification failed)`,
 `Finishing failed: …`.
 
-**Two triggers at the same time (today only RS485, later e.g. MQTT as well):** only the first call of `ota_start_url()` starts an update. Every further call returns `false`
+**Several triggers at the same time (RS485, console, MQTT, section 3.1):** only the first call of `ota_start_url()` (or `ota_start_resolver()` for GitHub with a token) starts an update. Every further call returns `false`
 immediately, writes `Update already running` to the log and does not disturb the running update (status, progress and URL stay
 unchanged). The new URL is lost. `false` also means "URL invalid" (empty or longer than 512 characters); a trigger that wants to give the sender a precise
 answer additionally checks `ota_busy()` on `false`.
@@ -130,8 +130,8 @@ cancel arrives exactly with the last read cycle but before this lock it still co
 can therefore take up to one HTTP timeout (`LBA_OTA_HTTP_TIMEOUT_MS`, default 10 s). A reboot or power loss in the middle of the download is also uncritical as
 long as the boot slot has not been switched (per IDF design, not verified on hardware).
 
-The status callback runs in the task that performs the update (the download task) and must not block. An RS485 (or future MQTT) handler only calls `ota_start_url()` and
-reads progress via status or callback.
+The status callback runs in the task that performs the update (the download task) and must not block. The triggers (RS485, console, MQTT) only call `ota_start_url()` or `ota_start_resolver()` through `start_ota()` in `main.cpp` and
+read progress via the status (`main.cpp` polls it every 500 ms for the MQTT status topics; the callback is not used for that).
 
 ## 5. Creating the update file
 
@@ -265,6 +265,8 @@ them apart A and B differ in `PROJECT_VER` (`CMakeLists.txt`, visible as MQTT `i
 **Implemented:**
 
 * Trigger via RS485: `#:CO>#` starts the update, `#:CO<#` cancels, `#:CO#` reports status and progress (encoding in [RS485.en.md](RS485.en.md)). Test tool: `tools/rs485_test.py <port> ota`.
+* Trigger via USB console: `ota`, `ota start`, `ota cancel` (section 3.1).
+* Trigger via MQTT (only with `ota.mqtt`): buttons and status sensors in Home Assistant, topics `<base>/ota/start`, `<base>/ota/cancel`, `<base>/info/ota*` (section 3.1).
 * Source: direct https link or GitHub API with token (section 6). It is fixed in the firmware (`LBA_OTA_URL` or `LBA_GITHUB_*`), only the token can be set at runtime (`cfg set ota.token`).
 * Wi-Fi (and with it OTA) can be switched on/off at runtime, also without USB via `#:CW>#`/`#:CW<#`; `wifi.enable` is persistent (see [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)). Switching off is not possible while OTA runs, cancel first.
 * The image version (`PROJECT_VER`) is available via MQTT at `<base>/info/version` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md)), the adapter version (`LBA_ADAPTER_VERSION`) as `hw_version` in Home Assistant.
@@ -272,5 +274,5 @@ them apart A and B differ in `PROJECT_VER` (`CMakeLists.txt`, visible as MQTT `i
 
 **Open:**
 
-* Trigger via MQTT and progress status messages (`ota/…` topics or similar).
+* An `update` entity in Home Assistant with "new version available" (the adapter would have to query the latest version).
 * Version/downgrade protection, signing of images.

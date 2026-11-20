@@ -21,11 +21,15 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   clock_ctl.*                 clock: set time, direction CP Plus → ESP (clock.from_cp), host-testable
   rs485_commands.*            RS485 commands CW (Wi-Fi), CO (OTA), Ct (clock)
   ota_update.*                OTA updater (pull only via HTTPS, rollback confirmation)
+  github_asset.*, github_resolve.*  OTA source: direct link or GitHub API with token (selection host-testable, HTTP calls in github_resolve.cpp)
+  status_info.h               formatting for "status" (task stacks, network line, IDF version), host-testable
+  json.h, mqtt_transport.h,   small helper modules: JSON builder for the discovery, MQTT interface (fake in the host test),
+  mqtt_backoff.h, wifi_reason.h  wait time/plain text for a rejected MQTT login, plain text for the Wi-Fi disconnect reason
   config*.cpp                 runtime configuration (NVS), cfg commands
   role.*, console*.cpp,       role selection (NVS, IO27), USB console, debug commands, RS485 parser and port,
   debug_commands.*, rs485*,   MQTT in master operation
   master_mqtt.*
-partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (2 MB each)
+partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (0x1F0000 = 1984 KB each)
 components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (update-external.sh), three files patched
 patches/                      truma_observer_log.patch (observer log, see PORTIERUNG.en.md)
 update-external.sh            load upstream, apply patches (--check, --make-patch)

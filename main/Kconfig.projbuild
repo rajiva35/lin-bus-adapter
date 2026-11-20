@@ -37,6 +37,9 @@ menu "LIN-Bus-Adapter (lba)"
         config LBA_MQTT_CLIENT_ID
             string "Client-ID"
             default "lin-bus-adapter"
+            help
+                Default. With several adapters on one broker the client ID (and base topic, node ID, hostname) must differ: set a
+                suffix at runtime with "cfg set id.suffix <name>" instead of building different firmware (see docs/MQTT_SCHNITTSTELLE.md).
         config LBA_MQTT_BASE_TOPIC
             string "Base topic"
             default "lin_bus_adapter"

@@ -169,9 +169,9 @@ einen Neustart.
 | Ändern | USB-Konsole: `role set master` bzw. `role set slave`, dann `reboot` |
 | IO27 (`LBA_ROLE_PIN`) | Ausgang des ESP. High = Master, hochohmig = Slave (externer Pulldown). Beim Start sofort hochohmig; High erst nach bestandener Bus-Prüfung |
 | Bus-Prüfung | Vor dem Master-Start lauscht der Adapter `LBA_MASTER_PROBE_MS` (Standard 2 s) bei hochohmigem IO27. Hört er Verkehr, läuft bereits ein Master (z. B. der CP Plus) oder es gibt Störungen: Master wird **abgelehnt**, der Adapter läuft als Slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` erzwingt den Master trotzdem |
-| Rollenunabhängig | WLAN, MQTT, OTA, USB-Konsole, RS485, CS-Pin |
-| Nur Slave | Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), HA-Discovery, Uhr-Funktionen (`Ct`), Observer-/Sniffer-Betrieb |
-| Nur Master | `lin …`-Befehle, MQTT nur `status` und `info/…` (Gerätetopics folgen mit den Geräten) |
+| Rollenunabhängig | WLAN, MQTT, OTA, USB-Konsole, RS485, CS-Pin, HA-Discovery des Adapter-Geräts |
+| Nur Slave | Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), HA-Discovery der Truma, Uhr-Funktionen (`Ct`), Observer-/Sniffer-Betrieb |
+| Nur Master | `lin …`-Befehle, MQTT nur `status`, `info/…` und die HA-Discovery des Adapter-Geräts (Gerätetopics und -entities folgen mit den Geräten) |
 
 ### Slave
 
@@ -189,7 +189,7 @@ ignoriert. Die mitgehörten Frames erscheinen **als INFO im Log** (ein kleinerer
 
 Siehe [LIN_MASTER.md](LIN_MASTER.md). Der Master hat nichts mit dem Truma-Slave-Code zu tun: Er steuert Geräte am CI-Bus (zuerst der
 Dometic-Kühlschrank, siehe [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Im Master-Betrieb gibt es über MQTT nur `<base>/status` (`online`, Last-Will
-`offline`) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`). Befehle werden noch ignoriert.
+`offline`) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`) sowie die Home-Assistant-Discovery des Adapter-Geräts, damit der Adapter auch ohne Master-Gerät in HA erscheint. Befehle an Geräte gibt es noch nicht; nur mit `ota.mqtt` kommen die OTA-Befehle ([OTA.md](OTA.md)) und ihre Status-Topics dazu.
 
 ## 5. Kconfig (Hardware und Rolle)
 

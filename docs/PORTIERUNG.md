@@ -6,7 +6,7 @@
 
 | Bereich | Original | Hier |
 |---|---|---|
-| Flash-Aufteilung | – | 4 MB, zwei OTA-Slots à 2 MB, Rollback (`partitions.csv`, siehe [OTA.md](OTA.md)) |
+| Flash-Aufteilung | – | 4 MB, zwei OTA-Slots à 0x1F0000 (1984 KB), Rollback (`partitions.csv`, siehe [OTA.md](OTA.md)) |
 | Ziel-Hardware | ESP32-S3 (Beispiele auch für `esp32dev`) | ESP32-WROOM-32 (`CONFIG_IDF_TARGET="esp32"`) |
 | Framework | ESPHome (ESP-IDF darunter) | reines ESP-IDF ≥ 5.2, CMake-Projekt |
 | Schnittstelle | ESPHome-Entities (sensor, climate, number, select, …), API, YAML | MQTT: ein Topic je Wert, Befehle auf `…/set`, HA-Discovery |
@@ -130,10 +130,10 @@ nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchles
 | LIN-Bytestrom-Test (Break/Sync/PID, Heartbeat, Antwort + CRC, defekter Frame, falsche Parität) | ok (`host_test/run_tests.sh`), inklusive Observer-Frame-Ausgabe |
 | OTA-Logik (`ota_update.cpp`, nur Pull) gegen Fakes der IDF-API | ok (Mutationstests bestanden) |
 | Syntaxcheck `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` gegen **eigene** API-Stubs | ok — prüft Tippfehler/Typen, **nicht** die tatsächliche ESP-IDF-API |
-| Build mit echtem ESP-IDF | lokal vom Autor durchgeführt (Image 1.265.001 Byte), hier nicht möglich |
+| Build mit echtem ESP-IDF | lokal vom Autor durchgeführt (zuletzt gemeldet: Image 1.291.537 Byte), hier nicht möglich |
 | Test an ESP32 / CP Plus / Heizung, echtes OTA, echter Rollback | **nicht durchgeführt** |
 | Test gegen echte Home-Assistant-Instanz | **nicht durchgeführt** (Discovery-JSON ist strukturell geprüft: Wohlgeformtheit, eindeutige `unique_id`, größte Nachricht 990 Byte) |
 
 Am ehesten bei einem echten Build anzupassen: Signaturen der `esp-mqtt`-/`esp_netif_sntp`-Aufrufe in `mqtt_esp.cpp`
 und `wifi.cpp` sowie der `esp_https_ota`-/`esp_ota_*`-Aufrufe in `ota_update.cpp`, falls eine IDF-Version abweicht.
-(Der lokale Build des Autors mit dem Stand vor OTA lief durch; er bestätigt damit die übrigen Dateien gegen eine echte IDF.)
+(Der lokale Build des Autors lief zuletzt mit OTA, MQTT-Button und ID-Suffix durch; damit sind auch diese Dateien gegen eine echte IDF übersetzt, getestet ist am Gerät noch nichts davon.)

@@ -8,7 +8,7 @@ in [RS485.md](RS485.md)), per USB-Konsole (`ota start`) oder per MQTT-Button in 
 Auslöser tut der Updater im laufenden Betrieb nichts. Voraussetzung ist eine bestehende WLAN-Verbindung; WLAN lässt sich per
 `wifi.enable` (USB-Konsole) oder per RS485 (`#:CW>#`) einschalten.
 
-> **Teststand:** Die Logik des Updaters ist auf dem Host mit Fakes der ESP-IDF-API getestet (Updater: 95 Prüfungen, GitHub-Quelle: 102 Prüfungen:
+> **Teststand:** Die Logik des Updaters ist auf dem Host mit Fakes der ESP-IDF-API getestet (Updater: 102 Prüfungen, GitHub-Quelle: 106 Prüfungen, OTA-Steuerung für Konsole und MQTT: Teil von `test_adapter`:
 > Erfolgsablauf, falsches Projekt, Fehlerpfade des Downloads, fehlschlagende Image-Prüfung, Busy-Flag, Abbruch,
 > Rollback-Entscheidung). Mutationstests mit absichtlich eingebauten Fehlern (Image-Prüfung, Abbruchlogik) wurden vom
 > Test erkannt.
@@ -32,7 +32,7 @@ Auslöser tut der Updater im laufenden Betrieb nichts. Voraussetzung ist eine be
 Die Tabelle endet exakt bei 4 MB und hat **keine Reserve** für weitere Partitionen. Mehr NVS oder eine zusätzliche
 Konfigurationspartition gehen zulasten **beider** Slots.
 
-Platz: Das gemeldete Image (1.129.241 Byte) belegt 55,6 % eines Slots, rund 902 KB sind frei.
+Platz (letzter gemeldeter Build, 19.11.2026): Das Image (1.291.537 Byte) belegt 63,6 % eines Slots, 740.079 Byte (rund 723 KiB) sind frei. Maßgeblich ist die Größe der `.bin`-Datei, die ein paar Dutzend Byte über dem gemeldeten Wert liegen kann.
 
 ## 2. Voraussetzung: Partitionstabelle und Bootloader (einmalig per USB)
 
@@ -125,7 +125,7 @@ Fehlermeldungen (Auswahl): `falsches Projekt im Image: '…'`, `Image-Header nic
 `Download konnte nicht gestartet werden: …`, `Übertragung fehlgeschlagen: …`, `Übertragung unvollständig`,
 `Image ungültig (Prüfung fehlgeschlagen)`, `Abschluss fehlgeschlagen: …`.
 
-**Zwei Auslöser gleichzeitig (heute nur RS485, später z. B. zusätzlich MQTT):** Nur der erste Aufruf von `ota_start_url()` startet ein Update.
+**Mehrere Auslöser gleichzeitig (RS485, Konsole, MQTT, Abschnitt 3.1):** Nur der erste Aufruf von `ota_start_url()` (bzw. `ota_start_resolver()` bei GitHub mit Token) startet ein Update.
 Jeder weitere Aufruf gibt sofort `false` zurück, schreibt `Update läuft bereits` ins Log und stört das laufende Update
 nicht (Status, Fortschritt und URL bleiben unverändert). Die neue URL geht verloren. `false` bedeutet auch „URL
 ungültig“ (leer oder länger als 512 Zeichen); ein Auslöser, der dem Absender eine genaue Antwort geben will,
@@ -148,7 +148,7 @@ Download ist ebenfalls unkritisch, solange der Boot-Slot noch nicht umgeschaltet
 Hardware geprüft).
 
 Der Statuscallback läuft in dem Task, der das Update ausführt (dem Download-Task), und darf nicht blockieren.
-Ein RS485- (oder künftiger MQTT-) Handler ruft nur `ota_start_url()` auf und liest den Fortschritt über Status bzw. Callback.
+Die Auslöser (RS485, Konsole, MQTT) rufen über `start_ota()` in `main.cpp` nur `ota_start_url()` bzw. `ota_start_resolver()` auf und lesen den Fortschritt über den Status (die MQTT-Statustopics fragt `main.cpp` alle 500 ms ab, der Callback wird dafür nicht benutzt).
 
 ## 5. Update-Datei erzeugen
 
@@ -186,7 +186,7 @@ Welche Quelle `#:CO>#` benutzt, entscheidet **nur** `LBA_GITHUB_OTA_TOKEN` (menu
 
 Fehler erscheinen als `FAILED` mit Text (Konsole, `OTA fehlgeschlagen: …`), nie mit dem Token: `401` Token ungültig/abgelaufen · `403` Zugriff verweigert oder Rate-Limit · `404` Release/Asset nicht gefunden (bei privatem Repository oft: Token ohne Zugriff) · `Release enthält kein Asset 'lin_bus_adapter-de.bin' (n Assets)` (der Name zeigt das Asset der eigenen Sprache) · `GitHub nicht erreichbar: …`. Ist die Konfiguration unbrauchbar (Token mit Leerzeichen, Repository nicht `owner/name`), beantwortet RS485 `#:CO>#` mit `07 00 27` und das Log nennt den Grund.
 
-**Token:** Fine-grained Personal Access Token, nur dieses Repository, nur *Contents: Read-only*. `releases/latest` liefert das neueste veröffentlichte Release (kein Entwurf, kein Pre-Release); es wird immer das neueste verwendet, die Version wird nicht verglichen. Das Token wird nur gebraucht, solange das Repository privat ist. Danach (öffentliches Repository) bleibt das Token leer, und `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter.bin` ist der Link (entspricht dem abgeleiteten Link bei leerem `LBA_OTA_URL`).
+**Token:** Fine-grained Personal Access Token, nur dieses Repository, nur *Contents: Read-only*. `releases/latest` liefert das neueste veröffentlichte Release (kein Entwurf, kein Pre-Release); es wird immer das neueste verwendet, die Version wird nicht verglichen. Das Token wird nur gebraucht, solange das Repository privat ist. Danach (öffentliches Repository) bleibt das Token leer, und `https://github.com/rajiva35/lin-bus-adapter/releases/latest/download/lin_bus_adapter-de.bin` (für die englische Firmware `…-en.bin`) ist der Link (entspricht dem abgeleiteten Link bei leerem `LBA_OTA_URL`).
 
 **Wo das Token herkommt** (höchste Priorität zuerst):
 
@@ -263,6 +263,8 @@ Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) füh
 **Umgesetzt:**
 
 * Auslöser per RS485: `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in [RS485.md](RS485.md)). Testwerkzeug: `tools/rs485_test.py <port> ota`.
+* Auslöser per USB-Konsole: `ota`, `ota start`, `ota cancel` (Abschnitt 3.1).
+* Auslöser per MQTT (nur mit `ota.mqtt`): Buttons und Status-Sensoren in Home Assistant, Topics `<base>/ota/start`, `<base>/ota/cancel`, `<base>/info/ota*` (Abschnitt 3.1).
 * Quelle: direkter https-Link oder GitHub-API mit Token (Abschnitt 6). Sie steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`), nur das Token lässt sich zur Laufzeit setzen (`cfg set ota.token`).
 * WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist persistent (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
 * Die Image-Version (`PROJECT_VER`) steht über MQTT unter `<base>/info/version` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)), die Adapter-Version (`LBA_ADAPTER_VERSION`) als `hw_version` in Home Assistant.
@@ -270,5 +272,5 @@ Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) füh
 
 **Offen:**
 
-* Auslöser per MQTT und Statusmeldungen zum Fortschritt (`ota/…`-Topics o. ä.).
+* Eine `update`-Entity in Home Assistant mit „neue Version verfügbar“ (der Adapter müsste dafür die neueste Version abfragen).
 * Versions-/Downgrade-Schutz, Signierung der Images.

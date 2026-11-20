@@ -9,7 +9,7 @@ Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Da
 
 | Bereich | Topic | Inhalt |
 |---|---|---|
-| Adapter | `<base>/status`, `<base>/info/…` | Verfügbarkeit, Adapter-Version, Rolle, WLAN, Laufzeit. Rollenunabhängig, gibt es auch im Master-Betrieb. |
+| Adapter | `<base>/status`, `<base>/info/…`, `<base>/ota/…` | Verfügbarkeit, Image-Version, Rolle, WLAN, Laufzeit, OTA (nur mit `ota.mqtt`). Rollenunabhängig, gibt es auch im Master-Betrieb. |
 | Truma | `<base>/truma/…` | Alle Werte und Befehle der Truma-Anwendung (Heizung, Klima, Timer, Uhr). Gerätekomponenten weiterer Geräte bekommen ein eigenes Unterthema, z. B. später `<base>/dometic_rc10/…`. |
 
 Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angegeben, `heater/room/mode` bedeutet also
@@ -49,7 +49,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
 | `lin/bus_fault` | `ON`/`OFF` | Fault-Pin des LIN-Treibers meldet einen Fehler (nur mit konfiguriertem Fault-Pin, sonst immer `OFF`). |
-| `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Adapter-Version steht unter `<base>/info/version`. |
+| `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
 
@@ -267,7 +267,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
   `object_id` ist der Topic-Pfad mit `_` statt `/`, z. B. `homeassistant/climate/lin_bus_adapter_truma/heater_room/config`.
 * **Geräte:** Zwei Geräte in Home Assistant. Der **Adapter** (`identifiers` = Node-ID, Name = *Gerätename*, `sw_version` = Image-Version,
   `hw_version` = Adapter-Version, fest: `manufacturer` = `Rajiva Stevenson`, `configuration_url` = `https://github.com/rajiva35/lin-bus-adapter`)
-  trägt `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. Die Image-Version steht in `sw_version`, die Adapter-Version in `hw_version`. Das Topic `<base>/info/version` bleibt als Alias für die Image-Version verfügbar. Die **Truma** (`identifiers` = `<node_id>_truma`,
+  trägt `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. Die Image-Version steht in `sw_version`, die Adapter-Version in `hw_version`. Das Topic `<base>/info/version` enthält ebenfalls die Image-Version (die Adapter-Version steht nur als `hw_version` im Gerät). Die **Truma** (`identifiers` = `<node_id>_truma`,
   `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
   `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
   Truma-Gerät ebenfalls `<node_id>_truma`.

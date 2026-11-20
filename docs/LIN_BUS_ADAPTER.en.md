@@ -167,9 +167,9 @@ The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **
 | Changing | USB console: `role set master` or `role set slave`, then `reboot` |
 | IO27 (`LBA_ROLE_PIN`) | ESP output. High = master, high impedance = slave (external pull-down). High impedance right at startup; high only after a successful bus check |
 | Bus check | Before starting as master the adapter listens for `LBA_MASTER_PROBE_MS` (default 2 s) with IO27 high impedance. If it hears traffic, a master (e.g. the CP Plus) is already running or there is interference: the master is **rejected** and the adapter runs as slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` forces the master anyway |
-| Role independent | Wi-Fi, MQTT, OTA, USB console, RS485, CS pin |
-| Slave only | Truma bridge and its topics (`heater/…`, `timer/…`, `clock/…`), HA discovery, clock functions (`Ct`), observer/sniffer operation |
-| Master only | `lin …` commands, MQTT only `status` and `info/…` (device topics will follow with the devices) |
+| Role independent | Wi-Fi, MQTT, OTA, USB console, RS485, CS pin, HA discovery of the adapter device |
+| Slave only | Truma bridge and its topics (`heater/…`, `timer/…`, `clock/…`), HA discovery of the Truma, clock functions (`Ct`), observer/sniffer operation |
+| Master only | `lin …` commands, MQTT only `status`, `info/…` and the HA discovery of the adapter device (device topics and entities will follow with the devices) |
 
 ### Slave
 
@@ -187,7 +187,7 @@ available in observer operation.
 
 See [LIN_MASTER.en.md](LIN_MASTER.en.md). The master has nothing to do with the Truma slave code: it controls devices on the CI bus (first the Dometic
 refrigerator, see [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). In master operation MQTT only provides `<base>/status` (`online`, last will `offline`) and
-`<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`). Commands are still ignored.
+`<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`) and the Home Assistant discovery of the adapter device, so the adapter also shows up in HA without a master device. There are no device commands yet; only with `ota.mqtt` the OTA commands ([OTA.en.md](OTA.en.md)) and their status topics are added.
 
 ## 5. Kconfig (hardware and role)
 

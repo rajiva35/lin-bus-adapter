@@ -21,11 +21,15 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   clock_ctl.*                 Uhr: Zeit setzen, Richtung CP Plus → ESP (clock.from_cp), host-testbar
   rs485_commands.*            RS485-Befehle CW (WLAN), CO (OTA), Ct (Uhr)
   ota_update.*                OTA-Updater (nur Pull per HTTPS, Rollback-Bestätigung)
+  github_asset.*, github_resolve.*  OTA-Quelle: direkter Link oder GitHub-API mit Token (Auswahl host-testbar, HTTP-Aufrufe in github_resolve.cpp)
+  status_info.h               Formatierung für "status" (Task-Stacks, Netzzeile, IDF-Version), host-testbar
+  json.h, mqtt_transport.h,   kleine Hilfsmodule: JSON-Builder für die Discovery, MQTT-Schnittstelle (Fake im Host-Test),
+  mqtt_backoff.h, wifi_reason.h  Wartezeit/Klartext bei abgelehnter MQTT-Anmeldung, Klartext zum WLAN-Trennungsgrund
   config*.cpp                 Laufzeit-Konfiguration (NVS), cfg-Befehle
   role.*, console*.cpp,       Rollenwahl (NVS, IO27), USB-Konsole, Debug-Befehle, RS485-Parser und -Port,
   debug_commands.*, rs485*,   MQTT im Master-Betrieb
   master_mqtt.*
-partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 2 MB)
+partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 0x1F0000 = 1984 KB)
 components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (update-external.sh), drei Dateien gepatcht
 patches/                      truma_observer_log.patch (Observer-Log, siehe PORTIERUNG.md)
 update-external.sh            Upstream laden, Patches anwenden (--check, --make-patch)
