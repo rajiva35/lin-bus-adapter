@@ -9,6 +9,7 @@
 #include "console.h"
 #include "lin_master.h"
 #include "lin_scheduled.h"
+#include "ota_control.h"
 #include "role.h"
 #include "sdkconfig.h"
 #include "status_info.h"
@@ -32,6 +33,10 @@ struct SystemOps {
   std::function<bool(NetStatus *)> net_status;            // false = Netzwerk-Teil nicht vorhanden
   std::function<bool()> config_dirty;                     // ungespeicherte cfg-Änderungen vorhanden
   std::function<std::vector<TaskStackInfo>()> task_stacks;  // freier Stack aller eigenen Tasks
+  // OTA-Update per Konsole (Befehl "ota"). Alle drei müssen gesetzt sein, sonst gibt es den Befehl nicht.
+  std::function<std::string()> ota_status;  // Klartext des Zustands
+  std::function<OtaTrigger()> ota_start;
+  std::function<OtaCancel()> ota_cancel;
 };
 
 struct DebugContext {
@@ -48,7 +53,7 @@ struct DebugContext {
   std::function<void()> master_changed;  // nach lin brk/cs/echo/baud: Stand des Masters in die Konfiguration übernehmen (ungespeichert)
 };
 
-// Registriert help-ergänzende Befehle: status, role, reboot, factory-reset, log, lin.
+// Registriert help-ergänzende Befehle: status, role, reboot, ota (nur mit ops.ota_*), factory-reset, log, lin.
 void register_debug_commands(DebugContext &ctx);
 
 // Eine Zeile pro Transaktion, z. B.:  LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] crc=0xAB -> OK 12.3 ms

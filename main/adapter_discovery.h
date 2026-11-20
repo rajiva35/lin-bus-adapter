@@ -13,12 +13,19 @@ struct AdapterDiscoveryConfig {
   std::string node_id = "lin_bus_adapter";         // Gerätekennung in HA (identifiers, unique_id-Präfix)
   std::string device_name = "LIN-Bus-Adapter";     // Gerätename in HA
   bool enabled = true;                             // false: keine Discovery-Nachrichten
+  // OTA über MQTT (Konfiguration ota.mqtt): an = Buttons "Firmware Update"/"Cancel Firmware Update" + Sensoren OTA State/Progress/Message,
+  // aus = diese Entitäten werden mit leerer retained Nachricht aus Home Assistant entfernt (falls früher angelegt), sonst nichts.
+  bool ota_mqtt = false;
 };
 
 struct DiscoveryMessage {
   std::string topic;    // <prefix>/<komponente>/<node_id>/<objekt>/config
-  std::string payload;  // JSON
+  std::string payload;  // JSON; leer = Entität in Home Assistant entfernen
 };
+
+// MQTT-Topics der OTA-Befehle (Nutzlast "PRESS"), unterhalb von base_topic.
+inline std::string ota_start_topic(const std::string &base) { return base + "/ota/start"; }
+inline std::string ota_cancel_topic(const std::string &base) { return base + "/ota/cancel"; }
 
 // Alle Discovery-Nachrichten des Adapter-Geräts (leer, wenn cfg.enabled == false). Publish: QoS 1, retained.
 std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConfig &cfg);

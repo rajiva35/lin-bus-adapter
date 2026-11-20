@@ -20,6 +20,7 @@ Everything that can be operated and configured through the USB console (UART0) i
 | `status` | role, uptime, heap (free, minimum, largest block), firmware (version, slot, confirmation), reason of the last restart, Wi-Fi/MQTT/OTA, unsaved `cfg` changes, **free stack of all own tasks** (see below) |
 | `role` / `role set master\|slave` | show/store the role (effective after `reboot`) |
 | `reboot` | restart |
+| `ota` / `ota start` / `ota cancel` | **OTA update over Wi-Fi** (from GitHub or the fixed URL, see [OTA.en.md](OTA.en.md)): show status, start, cancel. Needs Wi-Fi (`wifi.enable`), but neither RS485 nor MQTT. It cannot install an image by hand via USB (deliberately) |
 | `factory-reset` / `factory-reset confirm` | **Factory settings:** erases the entire NVS storage (role, all `cfg` values, Wi-Fi/MQTT credentials, `ota.token`) and restarts. Without `confirm` only a warning is shown. Afterwards the adapter behaves like freshly flashed (role per Kconfig, Wi-Fi off). Firmware and OTA slots are kept. USB only, not available via RS485 |
 | `log on\|off` | log messages on/off (debugger output stays). `on` returns to the startup level `LBA_LOG_DEFAULT_LEVEL` |
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | set the runtime log level (ESP-IDF scale). Without a tag for all components (the network stack stays at INFO), otherwise only for the tag: `lin` = LIN core, `truma` = Truma application layer, or any tag. What the LIN core reports at all is fixed at compile time by `LBA_LIN_CORE_LOG_LEVEL` ([CONFIG.en.md](CONFIG.en.md)). The observer's frames appear as INFO, a lower level deliberately suppresses them |
@@ -82,6 +83,8 @@ via USB; `ota.token` is never shown.
 | `mqtt.uri` | immediately (MQTT restarts) | empty | broker address **including the port**, e.g. `mqtt://192.168.1.10:1883` or `mqtts://broker.example:8883`. Scheme `mqtt://`, `mqtts://`, `ws://` or `wss://`. There is no separate port key. Without a port the scheme's default port applies (per `esp-mqtt`: 1883, 8883, 80, 443). Empty = MQTT off |
 | `mqtt.user`, `mqtt.pass` | immediately (MQTT restarts) | empty | broker user name and password (do not put them in the URI). Empty = no login |
 | `ota.token` | next OTA start | empty | GitHub token (PAT) for OTA from a private repository. Empty = default from menuconfig. Never shown; `cfg save` stores it in NVS (survives OTA). Details: [OTA.en.md](OTA.en.md) |
+| `ota.mqtt` | reboot | `off` | OTA via MQTT: Home Assistant buttons *Firmware Update* / *Cancel Firmware Update* and status sensors. Off = none of this is published. Details: [OTA.en.md](OTA.en.md), section 3.1 |
+| `id.suffix` | reboot | empty | Suffix for several adapters on one broker (1..16 characters: letters, digits, `-`, `_`, start/end with a letter or digit, no spaces). Appends `_<suffix>` to base topic and node id, `-<suffix>` to client id and hostname, the suffix to the HA device name. Stored in NVS with `cfg save`, survives OTA, only applies after `reboot`. Details: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 7 |
 | `tz` | reboot | Kconfig (CET/CEST) | POSIX time zone, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Not in observer operation and not in master. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
 | `slave.checksum` | reboot | `enhanced` | Slave: checksum `classic` or `enhanced` |
@@ -151,12 +154,14 @@ Besides role and heap, `status` shows the **smallest free stack since start** of
 
 Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave: `uart_event_task`, `lin_event_task`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
 
+The IDF version comes from the IDF version macros. If the image carries a different description as well (e.g. only a commit hash when the IDF directory has no git tags), it follows: `IDF 5.5.6, 3ea97e75`.
+
 Example (layout; the numbers are made-up examples):
 
 ```
 role requested=slave active=slave | uptime 812s | free heap 142288 bytes
 Heap: minimum since start 120000 bytes, largest free block 90000 bytes
-Firmware: Adapter 0.1.0 | Image v0.1.0 (IDF v5.5.6) | Slot ota_0 (confirmed)
+Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (confirmed)
 Last restart: power-on
 Network: Wi-Fi connected (192.168.1.7, -61 dBm) | MQTT connected | OTA ready
 Stack per task (smallest free remainder since the task started):

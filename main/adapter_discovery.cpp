@@ -15,14 +15,11 @@ std::string object_id(const std::string &key) {
   return o;
 }
 
-// Ein Diagnose-Sensor des Adapters. Reihenfolge der JSON-Felder wie bisher in der TrumaBridge (disc_base_ + disc_sensor_).
-DiscoveryMessage sensor(const AdapterDiscoveryConfig &cfg, const std::string &key, const std::string &name,
-                        const char *unit, const char *dev_class) {
-  Json j;
-  j.s("name", name).s("unique_id", cfg.node_id + "_" + object_id(key));
-  j.s("state_topic", cfg.base_topic + "/" + key);
-  j.s("availability_topic", cfg.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
-  j.s("entity_category", "diagnostic");
+std::string config_topic(const AdapterDiscoveryConfig &cfg, const char *component, const std::string &object) {
+  return cfg.discovery_prefix + "/" + component + "/" + cfg.node_id + "/" + object + "/config";
+}
+
+Json device_block(const AdapterDiscoveryConfig &cfg) {
   Json dev;
   dev.arr("identifiers", {cfg.node_id});
   // manufacturer und configuration_url sind feste Herkunftsangaben (Zusatzbedingung zur GPL-3.0, siehe README, Abschnitt Lizenz): nicht ändern.
@@ -32,6 +29,18 @@ DiscoveryMessage sensor(const AdapterDiscoveryConfig &cfg, const std::string &ke
       .s("sw_version", PROJECT_VER)          // Image version (from CMakeLists.txt, matches esp_app_desc_t.version)
       .s("hw_version", LBA_ADAPTER_VERSION)  // Adapter version
       .s("configuration_url", "https://github.com/rajiva35/lin-bus-adapter");
+  return dev;
+}
+
+// Ein Diagnose-Sensor des Adapters. Reihenfolge der JSON-Felder wie bisher in der TrumaBridge (disc_base_ + disc_sensor_).
+DiscoveryMessage sensor(const AdapterDiscoveryConfig &cfg, const std::string &key, const std::string &name, const char *unit,
+                        const char *dev_class) {
+  Json j;
+  j.s("name", name).s("unique_id", cfg.node_id + "_" + object_id(key));
+  j.s("state_topic", cfg.base_topic + "/" + key);
+  j.s("availability_topic", cfg.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
+  j.s("entity_category", "diagnostic");
+  Json dev = device_block(cfg);
   j.obj("device", dev);
   if (unit && *unit) {
     j.s("unit_of_measurement", unit);
@@ -39,7 +48,21 @@ DiscoveryMessage sensor(const AdapterDiscoveryConfig &cfg, const std::string &ke
   }
   if (dev_class && *dev_class)
     j.s("device_class", dev_class);
-  return DiscoveryMessage{cfg.discovery_prefix + "/sensor/" + cfg.node_id + "/" + object_id(key) + "/config", j.str()};
+  return DiscoveryMessage{config_topic(cfg, "sensor", object_id(key)), j.str()};
+}
+
+// Ein Button des Adapters (Diagnose). Home Assistant sendet bei Druck "PRESS" an command_topic.
+DiscoveryMessage button(const AdapterDiscoveryConfig &cfg, const std::string &object, const std::string &name,
+                        const std::string &command_topic) {
+  Json j;
+  j.s("name", name).s("unique_id", cfg.node_id + "_" + object);
+  j.s("command_topic", command_topic).s("payload_press", "PRESS");
+  j.s("availability_topic", cfg.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
+  j.s("entity_category", "diagnostic");
+  Json dev = device_block(cfg);
+  j.obj("device", dev);
+  j.s("device_class", "update");
+  return DiscoveryMessage{config_topic(cfg, "button", object), j.str()};
 }
 
 }  // namespace
@@ -54,6 +77,20 @@ std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConf
   out.push_back(sensor(cfg, "info/ip", "IP Address", "", ""));
   out.push_back(sensor(cfg, "info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength"));
   out.push_back(sensor(cfg, "info/uptime", "Uptime", "s", "duration"));
+
+  // OTA über MQTT: nur mit ota.mqtt. Ohne: leere retained Nachricht entfernt Entitäten, die früher angelegt wurden (sonst bliebe ein
+  // toter Button in Home Assistant stehen, der nichts mehr auslöst).
+  std::vector<DiscoveryMessage> ota;
+  ota.push_back(button(cfg, "ota_start", "Firmware Update", ota_start_topic(cfg.base_topic)));
+  ota.push_back(button(cfg, "ota_cancel", "Cancel Firmware Update", ota_cancel_topic(cfg.base_topic)));
+  ota.push_back(sensor(cfg, "info/ota", "OTA State", "", ""));
+  ota.push_back(sensor(cfg, "info/ota_progress", "OTA Progress", "%", ""));
+  ota.push_back(sensor(cfg, "info/ota_message", "OTA Message", "", ""));
+  for (auto &m : ota) {
+    if (!cfg.ota_mqtt)
+      m.payload.clear();
+    out.push_back(m);
+  }
   return out;
 }
 

@@ -92,7 +92,7 @@ void wifi_start(const WifiCredentials &creds) {
 
   if (!s_inited) {  // einmalige Initialisierung; danach nur noch Start/Stopp
     s_netif = esp_netif_create_default_wifi_sta();
-    esp_netif_set_hostname(s_netif, CONFIG_LBA_HOSTNAME);
+    esp_netif_set_hostname(s_netif, creds.hostname.empty() ? CONFIG_LBA_HOSTNAME : creds.hostname.c_str());
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init));

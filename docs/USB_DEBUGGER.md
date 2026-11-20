@@ -20,6 +20,7 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | `status` | Rolle, Laufzeit, Heap (frei, Minimum, größter Block), Firmware (Version, Slot, Bestätigung), Grund des letzten Neustarts, WLAN/MQTT/OTA, ungespeicherte `cfg`-Änderungen, **freier Stack aller eigenen Tasks** (siehe unten) |
 | `role` / `role set master\|slave` | Rolle anzeigen/speichern (wirksam nach `reboot`) |
 | `reboot` | Neustart |
+| `ota` / `ota start` / `ota cancel` | **OTA-Update über WLAN** (von GitHub bzw. der festen URL, siehe [OTA.md](OTA.md)): Status anzeigen, starten, abbrechen. Braucht WLAN (`wifi.enable`), aber weder RS485 noch MQTT. Ein Image von Hand per USB einspielen geht damit nicht (bewusst) |
 | `factory-reset` / `factory-reset confirm` | **Werkseinstellungen:** löscht den gesamten NVS-Speicher (Rolle, alle `cfg`-Werte, WLAN-/MQTT-Zugangsdaten, `ota.token`) und startet neu. Ohne `confirm` erscheint nur eine Warnung. Danach verhält sich der Adapter wie frisch geflasht (Rolle laut Kconfig, WLAN aus). Firmware und OTA-Slots bleiben erhalten. Nur über USB, nicht über RS485 |
 | `log on\|off` | Logmeldungen ein/aus (Debugger-Ausgabe bleibt). `on` kehrt zum Start-Level `LBA_LOG_DEFAULT_LEVEL` zurück |
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | Laufzeit-Log-Level setzen (Skala von ESP-IDF). Ohne Tag für alle Komponenten (der Netzwerk-Stack bleibt bei INFO), sonst nur für den Tag: `lin` = LIN-Kern, `truma` = Truma-Anwendungsschicht, oder ein beliebiger Tag. Was der LIN-Kern überhaupt meldet, legt `LBA_LIN_CORE_LOG_LEVEL` zur Übersetzungszeit fest ([CONFIG.md](CONFIG.md)). Die Frames des Observers erscheinen als INFO, ein kleinerer Level unterdrückt sie bewusst |
@@ -82,6 +83,8 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `mqtt.uri` | sofort (MQTT startet neu) | leer | Broker-Adresse **inklusive Port**, z. B. `mqtt://192.168.1.10:1883` oder `mqtts://broker.example:8883`. Schema `mqtt://`, `mqtts://`, `ws://` oder `wss://`. Einen eigenen Port-Schlüssel gibt es nicht. Ohne Port gilt der Standardport des Schemas (nach `esp-mqtt`: 1883, 8883, 80, 443). Leer = MQTT aus |
 | `mqtt.user`, `mqtt.pass` | sofort (MQTT startet neu) | leer | Benutzername und Passwort des Brokers (nicht in die URI schreiben). Leer = ohne Anmeldung |
 | `ota.token` | beim nächsten OTA-Start | leer | GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Standard aus menuconfig. Wird nie angezeigt; `cfg save` legt es im NVS ab (überlebt OTA). Details: [OTA.md](OTA.md) |
+| `ota.mqtt` | Neustart | `off` | OTA über MQTT: Home-Assistant-Buttons *Firmware Update* / *Cancel Firmware Update* und Status-Sensoren. Aus = nichts davon wird veröffentlicht. Details: [OTA.md](OTA.md), Abschnitt 3.1 |
+| `id.suffix` | Neustart | leer | Suffix für mehrere Adapter an einem Broker (1..16 Zeichen: Buchstaben, Ziffern, `-`, `_`, Anfang/Ende Buchstabe oder Ziffer, keine Leerzeichen). Hängt `_<suffix>` an Base-Topic und Node-ID, `-<suffix>` an Client-ID und Hostname, den Suffix an den HA-Gerätenamen. Mit `cfg save` im NVS, überlebt OTA, gilt erst nach `reboot`. Details: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 7 |
 | `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone, z. B. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nicht im Observer-Betrieb und nicht im Master. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
 | `slave.checksum` | Neustart | `enhanced` | Slave: Prüfsumme `classic` oder `enhanced` |
@@ -154,12 +157,14 @@ WLAN und ohne NTP).
 
 Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Netzwerk-Worker: WLAN/MQTT ein/aus), `ota_pull` (nur während eines Updates; danach der Wert des letzten Laufs, davor „noch nicht gelaufen“) und die LIN-Tasks der aktiven Rolle (Slave: `uart_event_task`, `lin_event_task`; Master: `lin_master`). Tasks der ESP-IDF selbst (WLAN, MQTT, Timer) gehören nicht dazu.
 
+Die IDF-Version stammt aus den Versionsmakros der IDF. Steht im Image zusätzlich eine abweichende Beschreibung (z. B. nur ein Commit-Hash, wenn das IDF-Verzeichnis keine Git-Tags hat), folgt sie dahinter: `IDF 5.5.6, 3ea97e75`.
+
 Beispiel (Aufbau; die Werte sind erfundene Beispielzahlen):
 
 ```
 Rolle gewählt=slave aktiv=slave | Laufzeit 812s | freier Heap 142288 Byte
 Heap: Minimum seit Start 120000 Byte, größter freier Block 90000 Byte
-Firmware: Adapter 0.1.0 | Image v0.1.0 (IDF v5.5.6) | Slot ota_0 (bestätigt)
+Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (bestätigt)
 Letzter Neustart: Einschalten (Power-on)
 Netz: WLAN verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit
 Stack je Task (kleinster freier Rest seit Start des Tasks):

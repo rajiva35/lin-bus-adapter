@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "TrumaiNetBoxApp.h"
+#include "adapter_commands.h"
 #include "adapter_discovery.h"
 #include "json.h"
 #include "mqtt_transport.h"
@@ -33,6 +34,7 @@ struct BridgeConfig {
   std::string device_name = "LIN-Bus-Adapter"; // Gerätename des Adapters in HA
   std::string truma_device_name = "Truma";     // Gerätename der Truma in HA
   bool discovery_enabled = true;
+  bool ota_mqtt = false;  // OTA-Entitäten des Adapters (Buttons, Sensoren), siehe adapter_discovery.h
 };
 
 class TrumaBridge : public MqttListener {
@@ -54,6 +56,8 @@ class TrumaBridge : public MqttListener {
 
   // Uhr-Steuerung (clock/set_time/set, clock/from_cp/set). Optional, vor setup() setzen.
   void set_clock_control(ClockControl *c) { this->clock_ = c; }
+  // Befehle an den Adapter selbst (z. B. OTA, <base>/ota/start): vor dem Start des Netzwerks setzen, die Bridge abonniert die Topics und führt die Befehle aus.
+  void set_adapter_commands(AdapterCommands *c) { this->adapter_commands_ = c; }
 
   const std::string &base() const { return this->cfg_.base_topic; }
 
@@ -168,6 +172,7 @@ class TrumaBridge : public MqttListener {
   std::deque<std::pair<std::string, std::string>> rx_;
 
   ClockControl *clock_{nullptr};
+  AdapterCommands *adapter_commands_{nullptr};
   int clock_from_cp_pub_{-1};  // zuletzt veröffentlichter Zustand von clock/from_cp (-1 = noch nicht)
   bool heater_disc_done_{false};
   bool aircon_disc_done_{false};

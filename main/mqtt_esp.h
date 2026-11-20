@@ -14,6 +14,7 @@ struct MqttCredentials {
   std::string uri;   // mqtt://host:1883 oder mqtts://host:8883
   std::string user;  // leer = anonym
   std::string pass;
+  std::string client_id;  // MQTT-Client-ID (Standard + id.suffix), leer = Standard aus der Kconfig
 };
 
 class EspMqttTransport : public MqttTransport {

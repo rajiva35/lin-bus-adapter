@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "adapter_identity.h"
 #include "sdkconfig.h"
 #include "lba_text.h"
 
@@ -166,6 +167,8 @@ const std::vector<CfgKey> &config_keys() {
       {"ota.token", CfgType::STR, CFG_BOTH, "", 20, 255, nullptr, false,
        LBA_T_CFG_H_OTA_TOKEN,
        check_token, kOtaTokenNote, true},
+      {"ota.mqtt", CfgType::BOOL, CFG_BOTH, "0", 0, 1, nullptr, true, LBA_T_CFG_H_OTA_MQTT, nullptr},
+      {"id.suffix", CfgType::STR, CFG_BOTH, "", 1, 16, nullptr, true, LBA_T_CFG_H_ID_SUFFIX, check_id_suffix},
       {"clock.from_cp", CfgType::BOOL, CFG_SLAVE, "0", 0, 1, nullptr, false, LBA_T_CFG_H_CLOCK_CP, nullptr},
       {"tz", CfgType::STR, CFG_BOTH, def_tz(), 1, 63, nullptr, true, LBA_T_CFG_H_TZ, nullptr},
       {"slave.checksum", CfgType::ENUM, CFG_SLAVE, def_slave_checksum(), 0, 0, "classic|enhanced", true, LBA_T_CFG_H_SLAVE_CS, nullptr},

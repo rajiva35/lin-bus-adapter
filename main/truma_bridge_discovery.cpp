@@ -151,6 +151,7 @@ void TrumaBridge::build_adapter_discovery_() {
   ac.node_id = this->cfg_.node_id;
   ac.device_name = this->cfg_.device_name;
   ac.enabled = this->cfg_.discovery_enabled;
+  ac.ota_mqtt = this->cfg_.ota_mqtt;
   for (auto &d : build_adapter_discovery(ac)) {
     Msg m{Msg::PUBLISH, d.topic, d.payload, 1, true};
     this->discovery_.push_back(m);

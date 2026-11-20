@@ -5,6 +5,7 @@ namespace lin_bus_adapter {
 struct WifiCredentials {
   std::string ssid, pass;    // primäres Netz (Pflicht)
   std::string ssid2, pass2;  // zweites Netz, leer = keins
+  std::string hostname;      // DHCP-Hostname (Standard + id.suffix), leer = Standard aus der Kconfig; gilt nur beim ersten Start nach dem Booten
 };
 
 // Startet WLAN (STA) mit automatischem Reconnect und startet SNTP, sobald eine IP vorliegt. Nur aufrufen, wenn eine SSID gesetzt ist.

@@ -11,7 +11,10 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   main.cpp                    app_main: LIN zuerst, dann WLAN/MQTT, Main-Loop-Task (Core 1)
   truma_bridge.*              Zustände ↔ Topics, Befehle ↔ Truma-Actions (kein ESP-IDF nötig, host-testbar)
   truma_bridge_discovery.cpp  HA-Discovery des Truma-Geräts (Slave)
-  adapter_discovery.*         HA-Discovery des Adapter-Geräts, gemeinsam für Slave (TrumaBridge) und Master (MasterMqtt)
+  adapter_discovery.*         HA-Discovery des Adapter-Geräts (inkl. OTA-Entities mit ota.mqtt), gemeinsam für Slave (TrumaBridge) und Master (MasterMqtt)
+  adapter_identity.*          Kennung mit id.suffix (Base-Topic, Node-ID, Gerätename, Client-ID, Hostname), Suffix-Prüfung, host-testbar
+  adapter_commands.h          Befehle an den Adapter selbst über MQTT (OTA-Button): nur "PRESS", nie retained, Ausführung in der Main-Loop
+  ota_control.*               OTA starten/abbrechen für Konsole und MQTT (Vorbedingungen, Texte, Zustandswörter), host-testbar
   lba_version.h               LBA_ADAPTER_VERSION (Version des Adapters)
   mqtt_esp.*, wifi.*          Anbindung an esp-mqtt / WLAN+SNTP (wiederholt start-/stoppbar, SNTP sperrbar)
   net_control.*               WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), host-testbar
@@ -47,8 +50,8 @@ Die RS485-Befehle `Ct` rufen die Uhr-Steuerung aus dem RS485-Task auf (die Truma
 | Kconfig und Makros | `LBA_` | `CONFIG_LBA_RS485_BAUD` |
 | Truma-spezifische Kconfig | `LBA_TRUMA_` | `CONFIG_LBA_TRUMA_LIN_CHECKSUM_V2` |
 | Log-Tags, Task-Namen, NVS-Namespaces | `lba_<modul>` | `lba_main`, `lba_wifi`, `lba_cfg` |
-| Config-Schlüssel | `wifi.*`, `mqtt.*`, `slave.*`, `master.*`, `clock.*`, `ota.*`, `tz` | `slave.observer`, `master.baud` |
-| MQTT-Basis, Hostname | `lin_bus_adapter`, `lin-bus-adapter` | `lin_bus_adapter/info/version` |
+| Config-Schlüssel | `wifi.*`, `mqtt.*`, `slave.*`, `master.*`, `clock.*`, `ota.*`, `id.*`, `tz` | `slave.observer`, `master.baud` |
+| MQTT-Basis, Hostname (Standard; mit `id.suffix` `_<suffix>`/`-<suffix>`) | `lin_bus_adapter`, `lin-bus-adapter` | `lin_bus_adapter/info/version` |
 
 `lba` ist die Kurzform von `lin_bus_adapter`. Unverändert aus dem ESPHome-Projekt bleiben `namespace esphome::truma_inetbox`, `TRUMA_INETBOX_VERSION`,
 `TRUMA_DEVICE` und alle `Truma*`-Klassen. Der Name `lin_bus_adapter` ist ein **Arbeitstitel** und bewusst vom späteren Produktnamen getrennt.
@@ -56,7 +59,7 @@ Markenrechtlich geprüft ist nichts.
 
 **Versionen:**
 - **Image-Version** (laufendes Binary): `PROJECT_VER` aus `CMakeLists.txt` → `esp_app_desc_t.version`, MQTT: `<Basis>/info/version`, Home Assistant `sw_version`.
-- **Adapter-Version** (Hardware-Version): `LBA_ADAPTER_VERSION` in `main/lba_version.h`, MQTT: `<Basis>/info/version` (Alias), Home Assistant `hw_version`.
+- **Adapter-Version** (Hardware-Version): `LBA_ADAPTER_VERSION` in `main/lba_version.h`, Home Assistant `hw_version` (nicht auf MQTT).
 - **Truma-Anwendungsschicht**: `TRUMA_INETBOX_VERSION` (MQTT: `<Basis>/truma/info/version`).
 
 ## Flashen beim Entwickeln (esptool.py)
@@ -85,7 +88,7 @@ Gebaut wird weiter mit `idf.py build`.
 ## Tests (ohne ESP32)
 
 ```bash
-host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Uhr, MasterMqtt, GitHub-OTA, OTA
+host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Uhr, MasterMqtt, Adapter-Kennung/OTA-Steuerung, GitHub-OTA, OTA
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 0, 3, 5, 6)
 host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs, je Sprache (kein echter Build!)
 tools/check_texts.sh             # Sprachtabellen: gleiche Texte und printf-Platzhalter in allen Sprachen (läuft auch in run_tests.sh), siehe LANGUAGE.md

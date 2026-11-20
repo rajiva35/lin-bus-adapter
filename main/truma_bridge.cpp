@@ -173,6 +173,9 @@ void TrumaBridge::resync_() {
   this->synced_ = true;
   for (auto &c : this->commands_)
     this->queue_(Msg{Msg::SUBSCRIBE, c.first, "", 1, false});
+  if (this->adapter_commands_ != nullptr)
+    for (const auto &t : this->adapter_commands_->topics())
+      this->queue_(Msg{Msg::SUBSCRIBE, t, "", 1, false});
   if (this->cfg_.discovery_enabled)
     this->queue_(Msg{Msg::SUBSCRIBE, this->cfg_.discovery_prefix + "/status", "", 1, false});
   this->queue_(Msg{Msg::PUBLISH, this->ta_("status"), "online", 1, true});
@@ -211,6 +214,8 @@ void TrumaBridge::loop(uint32_t now_ms) {
   }
   for (auto &m : rx)
     this->process_command_(m.first, m.second);
+  if (this->adapter_commands_ != nullptr)
+    this->adapter_commands_->dispatch();
 
   if (this->clock_) {  // Zustand von clock/from_cp bei Änderung veröffentlichen (auch durch RS485/cfg), nur im Slave-Betrieb
     const int cur = this->clock_->available() ? (this->clock_->from_cp() ? 1 : 0) : -1;
@@ -228,6 +233,10 @@ void TrumaBridge::loop(uint32_t now_ms) {
 }
 
 void TrumaBridge::on_mqtt_message(const std::string &topic, const std::string &payload, bool retained) {
+  if (this->adapter_commands_ != nullptr && this->adapter_commands_->handles(topic)) {
+    this->adapter_commands_->on_message(topic, payload, retained);  // ignoriert retained Nachrichten selbst
+    return;
+  }
   if (retained)
     return;  // retained Befehle würden bei jedem Reconnect erneut ausgeführt -> ignorieren
   std::lock_guard<std::mutex> lock(this->rx_mutex_);

@@ -63,6 +63,8 @@ The heater, timer and clock entities are only published once the CP Plus has del
 | `<base>/info/role` | `slave`, `master` | Role actually running on the LIN bus. |
 | `<base>/info/role_requested` | `slave`, `master` | Selected role. If it differs from `info/role`, the master was rejected (bus check) or a reboot is pending. |
 | `<base>/info/ip` | text | IP address (checked every 10 s). |
+| `<base>/ota/start`, `<base>/ota/cancel` | write | Only with `ota.mqtt`: start/cancel an OTA update, payload exactly `PRESS`, retained is ignored, no URL in the command. See [OTA.en.md](OTA.en.md), section 3.1. |
+| `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | read | Only with `ota.mqtt`: state (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), progress 0..100 (5 % steps), failure reason/refusal. |
 | `<base>/info/wifi_rssi` | number, dBm | Wi-Fi reception. |
 | `<base>/info/uptime` | number, seconds | Uptime. |
 
@@ -260,6 +262,16 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
   `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The image version is in `sw_version`, the adapter version in `hw_version`. The topic `<base>/info/version` remains as an alias for the image version. The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
   `sw_version` = Truma version) carries all other entities. `unique_id` = `<node_id>_<object_id>` (adapter) or `<node_id>_truma_<object_id>` (Truma). The
   topic segment `<node_id>` is also `<node_id>_truma` for the Truma device.
+* **OTA via MQTT (`ota.mqtt`):** Only when enabled, the buttons *Firmware Update* and *Cancel Firmware Update* (`button`, diagnostic, `command_topic`
+  `<base>/ota/start` or `/cancel`, `payload_press` `PRESS`) and the sensors *OTA State*, *OTA Progress*, *OTA Message* are added to the adapter device.
+  If `ota.mqtt` is off, none of this is published; entities created earlier are removed with an empty retained message on their discovery topic.
+* **Several adapters (`id.suffix`):** With `cfg set id.suffix <name>`, `cfg save`, `reboot` each adapter gets its own identifiers without rebuilding the
+  firmware; the value is stored in NVS and survives OTA. With a suffix set, these change: base topic `lin_bus_adapter_<name>`, node id
+  `lin_bus_adapter_<name>` (Truma: `lin_bus_adapter_<name>_truma`), device name `LIN-Bus-Adapter <name>`, MQTT client id and hostname
+  `lin-bus-adapter-<name>` (`_` becomes `-` in the hostname). Allowed are letters, digits, `-` and `_` (1 to 16 characters, start and end with a letter or
+  digit, no spaces). Without a suffix (default) everything stays as in Kconfig. The client id must be unique per broker, otherwise two adapters
+  knock each other off the connection. After a change the retained discovery entries of the **old** identifiers stay in the broker (entities "unavailable")
+  until they are deleted (`mosquitto_pub -r -n -t <topic>`).
 * **Master operation:** the **adapter device** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`) is created in both roles, even if no master device
   exists yet. In master operation the adapter subscribes to `<discovery-prefix>/status` for this and resends after every (re)connect and on Home Assistant's
   "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation; the entities

@@ -113,7 +113,7 @@ did **not** change:
   additionally be set without NTP via MQTT, and without Wi-Fi via RS485.
 * ESPHome automations/triggers (`on_heater_message`) and everything that only appears in the example YAMLs (scripts, `api`, `ota`, `logger`, web server, status
   LED, …).
-* **OTA trigger via MQTT:** the OTA updater (see [OTA.en.md](OTA.en.md)) is so far only triggered via RS485 (`#:CO>#`), an MQTT command is still missing.
+* **OTA trigger:** the OTA updater (see [OTA.en.md](OTA.en.md), section 3.1) can be triggered via RS485 (`#:CO>#`), USB console (`ota start`) and an MQTT button (only with `ota.mqtt`). Open: an `update` entity in Home Assistant with "new version available" (the adapter would have to query the latest version).
 * TLS client certificates (server verification via the CA bundle only).
 
 ## 8. Test status

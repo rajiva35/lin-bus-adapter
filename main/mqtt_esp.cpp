@@ -20,7 +20,7 @@ void EspMqttTransport::start(MqttListener *listener, const std::string &base_top
   this->creds_ = creds;
   this->listener_ = listener;
   this->status_topic_ = base_topic + "/status";
-  this->client_id_ = CONFIG_LBA_MQTT_CLIENT_ID;
+  this->client_id_ = creds.client_id.empty() ? std::string(CONFIG_LBA_MQTT_CLIENT_ID) : creds.client_id;
   this->refused_count_ = 0;
   this->retry_phase_ = RETRY_NONE;
   if (this->retry_timer_ == nullptr) {

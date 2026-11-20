@@ -3,8 +3,8 @@
 [🇩🇪 Deutsch](OTA.md) | [🇬🇧 English](OTA.en.md)
 
 The firmware can update itself over Wi-Fi, exclusively by **pull**: the firmware downloads the image from a URL. There is no push (upload to the ESP).
-**The update is triggered via RS485** (`#:CO>#`, encoding in [RS485.en.md](RS485.en.md)); the command calls the function `ota_start_url()`. **There is no MQTT trigger
-yet.** Without a trigger the updater does nothing during normal operation. An existing Wi-Fi connection is required; Wi-Fi can be enabled with `wifi.enable` (USB
+**The update is triggered** via RS485 (`#:CO>#`, encoding in [RS485.en.md](RS485.en.md)), via the USB console (`ota start`) or via an MQTT button in Home Assistant
+(only with `ota.mqtt`), see section 3.1. Without a trigger the updater does nothing during normal operation. An existing Wi-Fi connection is required; Wi-Fi can be enabled with `wifi.enable` (USB
 console) or via RS485 (`#:CW>#`).
 
 > **Test status:** The updater logic is tested on the host with fakes of the ESP-IDF API (updater: 95 checks, GitHub source: 102 checks; success path, wrong project, download error paths, failing image
@@ -45,7 +45,7 @@ same; if in doubt `esptool.py -p <port> erase_flash` before flashing (this also 
 
 ## 3. How an update works
 
-1. A trigger (e.g. MQTT command or RS485 command) calls `ota_start_url(url)`. The call returns immediately, the download runs in its own task and may be called
+1. A trigger (RS485 command, console command or MQTT button, section 3.1) calls `ota_start_url(url)`. The call returns immediately, the download runs in its own task and may be called
    from any task.
 2. The new image is written to the **inactive** slot. The running slot stays untouched.
 3. As soon as the image header is read it is checked **before payload data is loaded**: `project_name` must match the running firmware (can be disabled with
@@ -63,6 +63,34 @@ handles LIN communication correctly (whether the CP Plus queries depends on the 
 
 The confirmation only concerns OTA updates. An image flashed via USB does, according to my assumption, not count as "pending verification" (not verified on
 hardware); the code only confirms if the IDF reports the state "pending verification".
+
+### 3.1 Triggers
+
+| Way | Command | Requirement |
+|---|---|---|
+| USB console | `ota` (status), `ota start`, `ota cancel` | Wi-Fi on and connected; **no RS485 and no MQTT needed** |
+| RS485 | `#:CO>#` / `#:CO<#` / `#:CO#` | see [RS485.en.md](RS485.en.md) |
+| MQTT | Buttons **Firmware Update** and **Cancel Firmware Update** in Home Assistant (diagnostic) | `ota.mqtt` on (default **off**) |
+
+All three ways start the same function with the same source (section 6) and check the same preconditions: Wi-Fi off or not connected, an update is
+already running. There is deliberately no way to install an image by hand (via USB or MQTT): the update always comes from the release, never from a private image.
+
+**Console.** `ota start` reports immediately whether the update was accepted (otherwise the reason: Wi-Fi off, not connected, already running, source
+unusable, details in the log). `ota` without arguments shows the state, `ota cancel` cancels (only while the download runs).
+
+**MQTT (`ota.mqtt`).** Enable: `cfg set ota.mqtt on`, `cfg save`, `reboot` (the value only applies after the restart). After that the adapter creates in
+Home Assistant: the buttons *Firmware Update* and *Cancel Firmware Update* and the sensors *OTA State*, *OTA Progress* and *OTA Message* (all category diagnostic).
+If `ota.mqtt` is off, **none of this is published**; entities created earlier are removed from Home Assistant with an empty retained message.
+
+* Command topics: `<base>/ota/start` and `<base>/ota/cancel`, payload exactly `PRESS` (case-insensitive). Anything else is ignored, and so are **retained**
+  messages (otherwise every restart and reconnect would trigger an update).
+* The command carries **no URL**. The source is fixed in the firmware (section 6); anyone who can write to the broker can only trigger "download the
+  current release", but cannot install a foreign image.
+* Status: `<base>/info/ota` (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), `<base>/info/ota_progress` (0..100 in 5 % steps),
+  `<base>/info/ota_message` (failure reason or refusal, e.g. "already running"). All retained.
+* **No confirmation:** the button starts immediately. A mis-click or an automation therefore triggers an update (and then a restart; in slave
+  operation the iNet Box is missing for that time). Restrict access to the broker (ACL, authentication). A running update is not started twice.
+* Works in both roles (slave and master).
 
 ## 4. Interface (`main/ota_update.h`)
 
@@ -208,8 +236,8 @@ OTA does not replace USB, it is an addition. The commands (always `esptool.py`) 
 heater is idle and observe the first real attempt (`lin/cp_plus_connected`, log). If a problem shows up, `CONFIG_UART_ISR_IN_IRAM` would be the next step; but
 this changes the interrupt allocation of the LIN core and would need to be assessed separately.
 
-**Access protection.** The updater does **not check who triggers it**, and the image is **not signed**. The update can be triggered by an RS485 command, so anyone who can reach the RS485 bus can do it. If an MQTT trigger is added later, its access
-should be restricted (broker ACL, authentication). Secure boot and flash encryption are
+**Access protection.** The updater does **not check who triggers it**, and the image is **not signed**. The update can be triggered by an RS485 command (anyone who can reach the RS485 bus), via the USB console (anyone with USB access) and, if `ota.mqtt`
+is on, via MQTT (anyone allowed to write to `<base>/ota/start`). Restrict the latter's access (broker ACL, authentication). Secure boot and flash encryption are
 not enabled.
 
 **Memory.** The pull download runs with TLS in a task with 8 KB stack. How much heap stays free next to Wi-Fi and a possibly simultaneous TLS MQTT connection I
@@ -221,7 +249,7 @@ not rolled back automatically. `ota_rollback_and_reboot()` can trigger it by han
 ## 9. Test with your own server
 
 For tests with the private repository: **A** (with token, flashed via USB) performs the update, **B** is the release image (from the workflow, token empty). To tell
-them apart A and B differ in `LBA_ADAPTER_VERSION` (`main/lba_version.h`, visible as MQTT `info/version`). With your own https server instead of GitHub: token empty and
+them apart A and B differ in `PROJECT_VER` (`CMakeLists.txt`, visible as MQTT `info/version` and as `sw_version` in Home Assistant). With your own https server instead of GitHub: token empty and
 `LBA_OTA_URL = https://…`.
 
 * **First flash completely via USB** (see [README](../README.en.md)): the rollback option is in the bootloader and only takes effect afterwards.
@@ -239,7 +267,8 @@ them apart A and B differ in `LBA_ADAPTER_VERSION` (`main/lba_version.h`, visibl
 * Trigger via RS485: `#:CO>#` starts the update, `#:CO<#` cancels, `#:CO#` reports status and progress (encoding in [RS485.en.md](RS485.en.md)). Test tool: `tools/rs485_test.py <port> ota`.
 * Source: direct https link or GitHub API with token (section 6). It is fixed in the firmware (`LBA_OTA_URL` or `LBA_GITHUB_*`), only the token can be set at runtime (`cfg set ota.token`).
 * Wi-Fi (and with it OTA) can be switched on/off at runtime, also without USB via `#:CW>#`/`#:CW<#`; `wifi.enable` is persistent (see [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)). Switching off is not possible while OTA runs, cancel first.
-* The adapter version is available via MQTT at `<base>/info/version` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md)).
+* The image version (`PROJECT_VER`) is available via MQTT at `<base>/info/version` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md)), the adapter version (`LBA_ADAPTER_VERSION`) as `hw_version` in Home Assistant.
+* The configuration (including `id.suffix`, `ota.mqtt`, `ota.token`) lives in NVS outside the OTA slots and is kept across an update.
 
 **Open:**
 

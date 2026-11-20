@@ -118,7 +118,7 @@ nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchles
   stellt die CP-Plus-Uhr. Die Uhr lässt sich außerdem ohne NTP per MQTT setzen, und ohne WLAN per RS485.
 * ESPHome-Automationen/Trigger (`on_heater_message`) und alles, was nur in den Beispiel-YAMLs steht
   (Skripte, `api`, `ota`, `logger`, Webserver, Status-LED, …).
-* **OTA-Auslöser per MQTT:** Der OTA-Updater (siehe [OTA.md](OTA.md)) wird bisher nur per RS485 (`#:CO>#`) ausgelöst, ein MQTT-Befehl fehlt noch.
+* **OTA-Auslöser:** Der OTA-Updater (siehe [OTA.md](OTA.md), Abschnitt 3.1) lässt sich per RS485 (`#:CO>#`), USB-Konsole (`ota start`) und per MQTT-Button (nur mit `ota.mqtt`) auslösen. Offen: eine `update`-Entity in Home Assistant mit „neue Version verfügbar“ (der Adapter müsste dafür die neueste Version abfragen).
 * TLS-Client-Zertifikate (nur Server-Prüfung über das CA-Bündel).
 
 ## 8. Teststatus

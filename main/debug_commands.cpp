@@ -503,6 +503,20 @@ void register_debug_commands(DebugContext &ctx) {
       c->ops.reboot();
   });
 
+  if (c->ops.ota_status && c->ops.ota_start && c->ops.ota_cancel) {
+    con.add("ota", LBA_T_OTA_HELP, [c](const std::vector<std::string> &a) {
+      if (a.empty()) {
+        c->console->print(c->ops.ota_status());
+      } else if (a.size() == 1 && lower(a[0]) == "start") {
+        c->console->print(ota_trigger_text(c->ops.ota_start()));
+      } else if (a.size() == 1 && lower(a[0]) == "cancel") {
+        c->console->print(ota_cancel_text(c->ops.ota_cancel()));
+      } else {
+        c->console->print(LBA_T_OTA_USAGE);
+      }
+    });
+  }
+
   con.add("factory-reset", LBA_T_FR_HELP,
           [c](const std::vector<std::string> &a) {
     if (a.size() != 1 || lower(a[0]) != "confirm") {

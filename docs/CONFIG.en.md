@@ -33,10 +33,10 @@ Values can also be placed beforehand in `sdkconfig.defaults` or a `sdkconfig.def
 | `LBA_LOG_DEFAULT_LEVEL` | 3 (INFO) | runtime log level at startup in the ESP-IDF scale (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE). Changeable at runtime with `log level` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)) |
 | `LBA_LIN_CORE_LOG_LEVEL` | 5 (DEBUG) | which messages the LIN core **compiles in** (compile time, ESPHome scale 3 INFO … 7 VERY_VERBOSE). What gets printed is what the runtime level allows. 6/7 are very chatty, for measuring only; 7 additionally contains the heater status frames. The observer (sniffer) is independent of it and always prints frames as INFO |
 | `LBA_WIFI_TX_POWER_DBM`, `LBA_HOSTNAME` | 17, `lin-bus-adapter` | Wi-Fi transmit power, hostname |
-| `LBA_MQTT_CLIENT_ID` | `lin-bus-adapter` | choose **uniquely** when several adapters share a network |
+| `LBA_MQTT_CLIENT_ID` | `lin-bus-adapter` | choose **uniquely** when several adapters share a network, easiest without a rebuild with `cfg set id.suffix <name>` (see [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)) |
 | `LBA_MQTT_BASE_TOPIC` | `lin_bus_adapter` | root of all topics; Truma values under `<base>/truma/…`, adapter values under `<base>/status` and `<base>/info/…` |
 | `LBA_HA_DISCOVERY`, `_PREFIX` | on, `homeassistant` | Home Assistant discovery |
-| `LBA_NODE_ID`, `LBA_DEVICE_NAME` | `lin_bus_adapter`, `LIN-Bus-Adapter` | device identifier and `unique_id` prefix in HA (the Truma appears as device `<node_id>_truma`), display name. Choose uniquely with several adapters |
+| `LBA_NODE_ID`, `LBA_DEVICE_NAME` | `lin_bus_adapter`, `LIN-Bus-Adapter` | device identifier and `unique_id` prefix in HA (the Truma appears as device `<node_id>_truma`), display name. Choose uniquely with several adapters or extend with `id.suffix` |
 | `LBA_NTP_SERVER` | `pool.ntp.org` | SNTP server |
 | `LBA_TIMEZONE` | `CET-1CEST,M3.5.0,M10.5.0/3` | default for `tz` (runtime: `cfg set tz …`). The CP Plus clock is set with **local** time |
 | `LBA_TRUMA_LIN_CHECKSUM_V1/_V2` | V2 (enhanced) | default for `slave.checksum` |

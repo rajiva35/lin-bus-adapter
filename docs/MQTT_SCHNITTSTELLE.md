@@ -64,6 +64,8 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `<base>/info/role` | `slave`, `master` | Tatsächlich laufende Rolle am LIN-Bus. |
 | `<base>/info/role_requested` | `slave`, `master` | Gewählte Rolle. Weicht sie von `info/role` ab, wurde der Master abgelehnt (Bus-Prüfung) oder ein Neustart steht aus. |
 | `<base>/info/ip` | Text | IP-Adresse (alle 10 s geprüft). |
+| `<base>/ota/start`, `<base>/ota/cancel` | schreiben | Nur mit `ota.mqtt`: OTA-Update starten/abbrechen, Nutzlast genau `PRESS`, retained wird ignoriert, keine URL im Befehl. Siehe [OTA.md](OTA.md), Abschnitt 3.1. |
+| `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | lesen | Nur mit `ota.mqtt`: Zustand (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), Fortschritt 0..100 (5-%-Schritte), Fehlergrund/Ablehnung. |
 | `<base>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
 | `<base>/info/uptime` | Zahl, Sekunden | Laufzeit. |
 
@@ -269,6 +271,17 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
   `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
   `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
   Truma-Gerät ebenfalls `<node_id>_truma`.
+* **OTA über MQTT (`ota.mqtt`):** Nur wenn eingeschaltet, kommen zum Adapter-Gerät die Buttons *Firmware Update* und *Cancel Firmware Update*
+  (`button`, Diagnose, `command_topic` `<base>/ota/start` bzw. `/cancel`, `payload_press` `PRESS`) und die Sensoren *OTA State*, *OTA Progress*,
+  *OTA Message* dazu. Ist `ota.mqtt` aus, wird nichts davon veröffentlicht; früher angelegte Entities werden mit einer leeren retained
+  Nachricht auf ihr Discovery-Topic entfernt.
+* **Mehrere Adapter (`id.suffix`):** Mit `cfg set id.suffix <name>`, `cfg save`, `reboot` bekommt jeder Adapter eigene Kennungen, ohne die Firmware
+  neu zu bauen; der Wert liegt im NVS und überlebt OTA. Ist ein Suffix gesetzt, ändert sich: Base-Topic `lin_bus_adapter_<name>`, Node-ID
+  `lin_bus_adapter_<name>` (Truma: `lin_bus_adapter_<name>_truma`), Gerätename `LIN-Bus-Adapter <name>`, MQTT-Client-ID und Hostname
+  `lin-bus-adapter-<name>` (im Hostnamen wird `_` zu `-`). Erlaubt sind Buchstaben, Ziffern, `-` und `_` (1 bis 16 Zeichen, Anfang und Ende
+  Buchstabe oder Ziffer, keine Leerzeichen). Ohne Suffix (Standard) bleibt alles wie in der Kconfig. Die Client-ID muss je Broker eindeutig sein, sonst
+  werfen sich zwei Adapter gegenseitig aus der Verbindung. Nach einer Änderung bleiben die retained Discovery-Einträge der **alten** Kennung im
+  Broker stehen (Entities „nicht verfügbar“), bis man sie löscht (`mosquitto_pub -r -n -t <topic>`).
 * **Master-Betrieb:** Das **Adapter-Gerät** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`) wird in beiden Rollen angelegt, auch
   wenn noch kein Master-Gerät existiert. Im Master-Betrieb abonniert der Adapter dafür `<discovery-prefix>/status` und sendet nach jedem
   (Re)Connect und bei der „online“-Nachricht von Home Assistant erneut: zuerst `<base>/status`, dann die Discovery, dann die `info/…`-Werte.

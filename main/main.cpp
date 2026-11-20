@@ -25,6 +25,7 @@
 #include "esp_app_format.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
@@ -42,6 +43,8 @@
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/components/uart/uart_component_esp_idf.h"
 #include "esphome/core/hal.h"
+#include "adapter_commands.h"
+#include "adapter_identity.h"
 #include "clock_ctl.h"
 #include "config.h"
 #include "config_apply.h"
@@ -56,6 +59,7 @@
 #include "github_asset.h"
 #include "github_resolve.h"
 #include "net_control.h"
+#include "ota_control.h"
 #include "ota_update.h"
 #include "role.h"
 #include "status_info.h"
@@ -96,6 +100,10 @@ static EspMqttTransport s_transport;
 static NetControl *s_net = nullptr;          // WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), siehe net_control.h
 static MqttListener *s_mqtt_listener = nullptr;
 static std::string s_mqtt_base_topic;
+static AdapterIdentity s_identity;      // Topics, Node-ID, Client-ID, Hostname (Standard aus der Kconfig + id.suffix), siehe adapter_identity.h
+static AdapterCommands s_adapter_cmds;  // Befehle an den Adapter selbst über MQTT (OTA), nur mit ota.mqtt
+static bool s_ota_mqtt_poll = false;    // ota.mqtt an: OTA-Zustand in der Main-Loop auf MQTT melden
+static void ota_mqtt_poll();
 static LinRole s_requested = LinRole::SLAVE;
 static LinRole s_active = LinRole::SLAVE;
 static std::atomic<uint32_t> s_loop_alive_ms{0};  // Lebenszeichen der Main-Loop für den OTA-Gesundheitscheck
@@ -329,6 +337,7 @@ static void run_on_net_worker(const std::function<void()> &fn) {
 static void main_loop_task(void *) {
   uint32_t last_info_ms = 0;
   uint32_t last_net_ms = 0;
+  uint32_t last_ota_ms = 0;
   std::string last_ip;
   for (;;) {
     const uint32_t now = millis();
@@ -344,6 +353,11 @@ static void main_loop_task(void *) {
       s_bridge->loop(now);
     } else {
       s_master_mqtt->loop();
+    }
+
+    if (s_ota_mqtt_poll && now - last_ota_ms >= 500) {  // OTA-Zustand für MQTT (nur mit ota.mqtt)
+      last_ota_ms = now;
+      ota_mqtt_poll();
     }
 
     if (now - last_info_ms >= 10000) {
@@ -425,7 +439,8 @@ static std::string firmware_info_text() {
   const esp_partition_t *run = esp_ota_get_running_partition();
   esp_app_desc_t d;
   if (run != nullptr && esp_ota_get_partition_description(run, &d) == ESP_OK)
-    s += std::string(" | Image ") + d.version + " (IDF " + d.idf_ver + ")";
+    s += std::string(" | Image ") + d.version + " (IDF " +
+         format_idf_version(ESP_IDF_VERSION_MAJOR, ESP_IDF_VERSION_MINOR, ESP_IDF_VERSION_PATCH, d.idf_ver) + ")";
   if (run != nullptr) {
     s += std::string(" | Slot ") + run->label;
     esp_ota_img_states_t st;
@@ -459,6 +474,58 @@ static std::string ota_text() {
 
 // Release-Asset dieser Firmware: <Präfix>-<Sprachcode>.bin, das Gerät bleibt beim OTA in seiner Sprache.
 static std::string ota_asset() { return ota_asset_name(CONFIG_LBA_GITHUB_ASSET_PREFIX, CONFIG_LBA_LANGUAGE_CODE); }
+
+// OTA starten (RS485 #:CO>#, Konsole "ota start", MQTT-Button). Quelle: Token gesetzt -> GitHub-API (privates Repository), sonst direkter
+// Link (siehe github_asset.h). Token: cfg ota.token (optional im NVS, überlebt OTA) vor dem Standard aus menuconfig (nur im Image).
+static bool start_ota() {
+  const OtaToken tok = pick_ota_token(s_cfg->get("ota.token"), CONFIG_LBA_GITHUB_OTA_TOKEN);
+  const GithubOtaSource src = choose_ota_source(tok.value, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, ota_asset());
+  if (!src.error.empty()) {
+    ESP_LOGE("lba_main", LBA_T_MAIN_OTA_NOT_POSSIBLE, src.error.c_str());
+    return false;
+  }
+  if (!src.github) {
+    ESP_LOGI("lba_main", LBA_T_MAIN_OTA_SRC_DIRECT);
+    return ota_start_url(src.url);
+  }
+  ESP_LOGI("lba_main", LBA_T_MAIN_OTA_SRC_GITHUB, CONFIG_LBA_GITHUB_REPO, tok.origin);
+  return ota_start_resolver([token = tok.value](std::string *url, std::string *err) {  // Kopie: unabhängig von späteren cfg-Änderungen
+    return github_resolve_asset_url(token, CONFIG_LBA_GITHUB_REPO, ota_asset(), url, err);
+  });
+}
+
+// Vorbedingungen und Abbruch für Konsole und MQTT (ota_control.h); RS485 hat dieselben Prüfungen mit eigenen Fehlercodes.
+static OtaControlOps ota_control_ops() {
+  OtaControlOps o;
+  o.wifi_state = []() { return s_net->wifi_state(); };
+  o.busy = []() { return ota_busy(); };
+  o.start = []() { return start_ota(); };
+  o.cancel = []() { return ota_cancel(); };
+  return o;
+}
+
+// OTA-Zustand für MQTT (info/ota, info/ota_progress, info/ota_message): nur bei Änderung veröffentlichen. Aus der Main-Loop, nur mit ota.mqtt.
+static void ota_mqtt_poll() {
+  static bool first = true;
+  static OtaState last_state = OtaState::IDLE;
+  static int last_pct = -1;
+  static std::string last_msg;
+  const OtaStatus o = ota_status();
+  const int pct = ota_progress_percent(o);
+  if (first || o.state != last_state) {
+    s_set_info("ota", ota_state_word(o.state));
+    last_state = o.state;
+  }
+  if (first || pct != last_pct) {
+    s_set_info("ota_progress", std::to_string(pct));
+    last_pct = pct;
+  }
+  if (first || o.message != last_msg) {  // eine Ablehnung (s_adapter_cmds) bleibt stehen, bis sich die OTA-Meldung ändert
+    s_set_info("ota_message", o.message);
+    last_msg = o.message;
+  }
+  first = false;
+}
 
 extern "C" void app_main(void) {
   apply_log_level(CONFIG_LBA_LOG_DEFAULT_LEVEL, "");
@@ -499,10 +566,23 @@ extern "C" void app_main(void) {
     start_slave();
 
   // ---- MQTT-Anbindung je nach aktiver Rolle ----
+  // Kennung: Standard aus der Kconfig, mit id.suffix (NVS, überlebt OTA, gilt nach Neustart) für mehrere Adapter an einem Broker.
+  {
+    AdapterIdentity def;
+    def.base_topic = CONFIG_LBA_MQTT_BASE_TOPIC;
+    def.node_id = CONFIG_LBA_NODE_ID;
+    def.device_name = CONFIG_LBA_DEVICE_NAME;
+    def.client_id = CONFIG_LBA_MQTT_CLIENT_ID;
+    def.hostname = CONFIG_LBA_HOSTNAME;
+    s_identity = make_adapter_identity(def, s_cfg->get("id.suffix"));
+  }
+  const bool ota_mqtt = s_cfg->get_bool("ota.mqtt");
+  s_ota_mqtt_poll = ota_mqtt;  // gilt nach Neustart (cfg set + cfg save + reboot), siehe docs/OTA.md
   BridgeConfig cfg;
-  cfg.base_topic = CONFIG_LBA_MQTT_BASE_TOPIC;
-  cfg.node_id = CONFIG_LBA_NODE_ID;
-  cfg.device_name = CONFIG_LBA_DEVICE_NAME;
+  cfg.base_topic = s_identity.base_topic;
+  cfg.node_id = s_identity.node_id;
+  cfg.device_name = s_identity.device_name;
+  cfg.ota_mqtt = ota_mqtt;
 #ifdef CONFIG_LBA_HA_DISCOVERY
   cfg.discovery_enabled = true;
   cfg.discovery_prefix = CONFIG_LBA_HA_DISCOVERY_PREFIX;
@@ -514,6 +594,8 @@ extern "C" void app_main(void) {
     static TrumaBridge bridge(s_app, &s_transport, cfg);
     s_bridge = &bridge;
     bridge.set_clock_control(s_clock);
+    if (ota_mqtt)
+      bridge.set_adapter_commands(&s_adapter_cmds);
     bridge.setup();
     s_set_info = [](const std::string &k, const std::string &v) { s_bridge->set_info(k, v); };
     listener = &bridge;
@@ -524,12 +606,29 @@ extern "C" void app_main(void) {
     ac.node_id = cfg.node_id;
     ac.device_name = cfg.device_name;
     ac.enabled = cfg.discovery_enabled;
+    ac.ota_mqtt = ota_mqtt;
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
+    if (ota_mqtt)
+      s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
     listener = s_master_mqtt;
   }
   s_mqtt_listener = listener;
   s_mqtt_base_topic = cfg.base_topic;
+  if (ota_mqtt) {  // MQTT-Befehle OTA: keine URL im Befehl, die Quelle steht fest in der Firmware (siehe docs/OTA.md)
+    s_adapter_cmds.add(ota_start_topic(cfg.base_topic), []() {
+      const OtaTrigger r = ota_trigger_start(ota_control_ops());
+      ESP_LOGI(TAG, LBA_T_MAIN_OTA_MQTT_START, ota_trigger_text(r));
+      if (r != OtaTrigger::STARTED)
+        s_set_info("ota_message", ota_trigger_text(r));
+    });
+    s_adapter_cmds.add(ota_cancel_topic(cfg.base_topic), []() {
+      const OtaCancel r = ota_trigger_cancel(ota_control_ops());
+      ESP_LOGI(TAG, LBA_T_MAIN_OTA_MQTT_CANCEL, ota_cancel_text(r));
+      if (r != OtaCancel::CANCELLED)
+        s_set_info("ota_message", ota_cancel_text(r));
+    });
+  }
 
   // ---- WLAN/MQTT: Schalter wifi.enable (Konsole: cfg set wifi.enable, RS485: #:CW>#/#:CW<#), wirkt ohne Neustart ----
   {
@@ -541,6 +640,7 @@ extern "C" void app_main(void) {
       wc.pass = s_cfg->get("wifi.pass");
       wc.ssid2 = s_cfg->get("wifi.ssid2");
       wc.pass2 = s_cfg->get("wifi.pass2");
+      wc.hostname = s_identity.hostname;
       run_on_net_worker([wc]() { wifi_start(wc); });
     };
     ops.wifi_stop = []() { run_on_net_worker([]() { wifi_stop(); }); };
@@ -550,6 +650,7 @@ extern "C" void app_main(void) {
       mq.uri = s_cfg->get("mqtt.uri");
       mq.user = s_cfg->get("mqtt.user");
       mq.pass = s_cfg->get("mqtt.pass");
+      mq.client_id = s_identity.client_id;
       run_on_net_worker([mq]() { s_transport.start(s_mqtt_listener, s_mqtt_base_topic, mq); });
     };
     ops.mqtt_stop = []() { run_on_net_worker([]() { s_transport.stop(); }); };
@@ -604,6 +705,9 @@ extern "C" void app_main(void) {
     n->ota = ota_text();
     return true;
   };
+  s_debug.ops.ota_status = []() { return ota_text(); };
+  s_debug.ops.ota_start = []() { return ota_trigger_start(ota_control_ops()); };
+  s_debug.ops.ota_cancel = []() { return ota_trigger_cancel(ota_control_ops()); };
   s_debug.ops.config_dirty = []() { return s_cfg != nullptr && s_cfg->any_dirty(); };
   s_debug.ops.task_stacks = []() { return collect_task_stacks(); };
   s_debug.master_changed = []() {
@@ -651,24 +755,7 @@ extern "C" void app_main(void) {
       i.status = ota_status();
       return i;
     };
-    env.ota_start = []() {
-      // Quelle: Token gesetzt -> GitHub-API (privates Repository), sonst direkter Link (siehe github_asset.h)
-      // Token: cfg ota.token (optional im NVS, überlebt OTA) vor dem Standard aus menuconfig (nur im Image)
-      const OtaToken tok = pick_ota_token(s_cfg->get("ota.token"), CONFIG_LBA_GITHUB_OTA_TOKEN);
-      const GithubOtaSource src = choose_ota_source(tok.value, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, ota_asset());
-      if (!src.error.empty()) {
-        ESP_LOGE("lba_main", LBA_T_MAIN_OTA_NOT_POSSIBLE, src.error.c_str());
-        return false;
-      }
-      if (!src.github) {
-        ESP_LOGI("lba_main", LBA_T_MAIN_OTA_SRC_DIRECT);
-        return ota_start_url(src.url);
-      }
-      ESP_LOGI("lba_main", LBA_T_MAIN_OTA_SRC_GITHUB, CONFIG_LBA_GITHUB_REPO, tok.origin);
-      return ota_start_resolver([token = tok.value](std::string *url, std::string *err) {  // Kopie: unabhängig von späteren cfg-Änderungen
-        return github_resolve_asset_url(token, CONFIG_LBA_GITHUB_REPO, ota_asset(), url, err);
-      });
-    };
+    env.ota_start = []() { return start_ota(); };
     env.ota_cancel = []() { return ota_cancel(); };
     // Uhr (Ct): nur im Slave-Betrieb ohne Observer, sonst Fehler 0x09
     auto clock_reason = [](ClockResult r) -> uint8_t {

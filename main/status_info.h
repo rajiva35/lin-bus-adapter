@@ -22,6 +22,18 @@ constexpr TaskSpec kTaskNetWorker{"lba_netw", 8192};
 constexpr TaskSpec kTaskMain{"lba_main", 8192};
 constexpr TaskSpec kTaskOta{"ota_pull", 10240};  // läuft nur während eines Updates
 
+// IDF-Version für "status": die Zahl aus den Versionsmakros der IDF (ESP_IDF_VERSION_*), z. B. "5.5.6". Die Beschreibung im Image
+// (esp_app_desc_t.idf_ver, "git describe" des IDF-Verzeichnisses beim Build) wird nur angehängt, wenn sie mehr sagt als "v5.5.6", z. B.
+// "5.5.6, v5.5.6-12-gabcdef" oder bei einem Checkout ohne Tags "5.5.6, 3ea97e75" (dann steht dort nur der Commit-Hash).
+inline std::string format_idf_version(int major, int minor, int patch, const std::string &described) {
+  char buf[32];
+  snprintf(buf, sizeof(buf), "%d.%d.%d", major, minor, patch);
+  const std::string v = buf;
+  if (described.empty() || described == v || described == "v" + v)
+    return v;
+  return v + ", " + described;
+}
+
 // Freier Stack unter dieser Schwelle gilt als knapp (Markierung in "status"). Eigene Festlegung, kein Herstellerwert.
 constexpr uint32_t kStackLowBytes = 512;
 

@@ -3,8 +3,8 @@
 [🇩🇪 Deutsch](OTA.md) | [🇬🇧 English](OTA.en.md)
 
 Die Firmware kann sich selbst über WLAN aktualisieren, ausschließlich per **Pull**: Die Firmware lädt das Image von
-einer URL. Einen Push (Upload auf den ESP) gibt es nicht. **Ausgelöst wird das Update per RS485** (`#:CO>#`, Codierung
-in [RS485.md](RS485.md)); der Befehl ruft die Funktion `ota_start_url()` auf. **Ein Auslöser per MQTT gibt es noch nicht.** Ohne
+einer URL. Einen Push (Upload auf den ESP) gibt es nicht. **Ausgelöst wird das Update** per RS485 (`#:CO>#`, Codierung
+in [RS485.md](RS485.md)), per USB-Konsole (`ota start`) oder per MQTT-Button in Home Assistant (nur mit `ota.mqtt`), siehe Abschnitt 3.1. Ohne
 Auslöser tut der Updater im laufenden Betrieb nichts. Voraussetzung ist eine bestehende WLAN-Verbindung; WLAN lässt sich per
 `wifi.enable` (USB-Konsole) oder per RS485 (`#:CW>#`) einschalten.
 
@@ -52,7 +52,7 @@ dann auch NVS).
 
 ## 3. Wie ein Update abläuft
 
-1. Ein Auslöser (z. B. MQTT-Befehl oder RS485-Kommando) ruft `ota_start_url(url)` auf. Der Aufruf kehrt sofort zurück,
+1. Ein Auslöser (RS485-Kommando, Konsolenbefehl oder MQTT-Button, Abschnitt 3.1) ruft `ota_start_url(url)` auf. Der Aufruf kehrt sofort zurück,
    der Download läuft in einem eigenen Task und darf aus jedem Task aufgerufen werden.
 2. Das neue Image wird in den **inaktiven** Slot geschrieben. Der laufende Slot bleibt unberührt.
 3. Sobald der Image-Header gelesen ist, wird er geprüft, **bevor Nutzdaten geladen werden**: `project_name` muss zur
@@ -73,6 +73,37 @@ Der Gesundheitscheck verlangt bewusst **nicht**, dass WLAN oder MQTT laufen, wei
 hängt vom Fahrzeug ab). Wer das will, ergänzt es im Lambda in `app_main`.
 
 Die Bestätigung betrifft nur OTA-Updates. Ein per USB geflashtes Image gilt nach meiner Annahme nicht als „zu prüfen“ (nicht an Hardware geprüft); der Code bestätigt nur, wenn die IDF den Zustand „zu prüfen“ meldet.
+
+### 3.1 Auslöser
+
+| Weg | Befehl | Voraussetzung |
+|---|---|---|
+| USB-Konsole | `ota` (Status), `ota start`, `ota cancel` | WLAN an und verbunden; **kein RS485 und kein MQTT nötig** |
+| RS485 | `#:CO>#` / `#:CO<#` / `#:CO#` | siehe [RS485.md](RS485.md) |
+| MQTT | Button **Firmware Update** und **Cancel Firmware Update** in Home Assistant (Diagnose) | `ota.mqtt` an (Standard **aus**) |
+
+Alle drei Wege starten dieselbe Funktion mit derselben Quelle (Abschnitt 6) und prüfen dieselben Vorbedingungen: WLAN aus oder nicht
+verbunden, läuft schon ein Update. Einen Weg, ein Image von Hand (per USB oder MQTT) aufzuspielen, gibt es bewusst nicht: Das Update
+kommt immer aus dem Release, nie aus einem privaten Image.
+
+**Konsole.** `ota start` meldet sofort, ob das Update angenommen wurde (sonst Grund: WLAN aus, nicht verbunden, läuft schon, Quelle nicht
+nutzbar, Details im Log). `ota` ohne Argument zeigt den Zustand, `ota cancel` bricht ab (nur solange der Download läuft).
+
+**MQTT (`ota.mqtt`).** Einschalten: `cfg set ota.mqtt on`, `cfg save`, `reboot` (der Wert gilt erst nach dem Neustart). Danach legt der
+Adapter in Home Assistant an: die Buttons *Firmware Update* und *Cancel Firmware Update* sowie die Sensoren *OTA State*, *OTA Progress*
+und *OTA Message* (alle Kategorie Diagnose). Ist `ota.mqtt` aus, wird **nichts davon veröffentlicht**; Entities, die früher angelegt wurden,
+werden mit einer leeren retained Nachricht aus Home Assistant entfernt.
+
+* Befehls-Topics: `<base>/ota/start` und `<base>/ota/cancel`, Nutzlast genau `PRESS` (Groß-/Kleinschreibung egal). Alles andere
+  wird ignoriert, ebenso **retained** Nachrichten (sonst würde jeder Neustart und Reconnect ein Update auslösen).
+* Der Befehl trägt **keine URL**. Die Quelle steht fest in der Firmware (Abschnitt 6); wer auf den Broker schreiben kann, kann also nur
+  „das aktuelle Release laden“ auslösen, aber kein fremdes Image einspielen.
+* Status: `<base>/info/ota` (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), `<base>/info/ota_progress` (0..100 in 5-%-Schritten),
+  `<base>/info/ota_message` (Fehlergrund oder Ablehnung, z. B. „läuft bereits“). Alle retained.
+* **Keine Sicherheitsabfrage:** Der Button startet sofort. Ein Fehlklick oder eine Automation löst also ein Update aus (und danach einen
+  Neustart; im Slave-Betrieb fehlt die iNet Box für diese Zeit). Zugriff auf den Broker deshalb beschränken (ACL, Authentifizierung). Ein
+  laufendes Update wird nicht doppelt gestartet.
+* Funktioniert in beiden Rollen (Slave und Master).
 
 ## 4. Schnittstelle (`main/ota_update.h`)
 
@@ -205,8 +236,8 @@ geprüft, und Messwerte dazu habe ich nicht. Empfehlung: Updates nur bei ruhende
 verändert aber die Interrupt-Belegung des LIN-Kerns und müsste dann gesondert bewertet werden.
 
 **Zugriffsschutz.** Der Updater prüft **nicht, wer ihn auslöst**, und das Image ist **nicht signiert**. Das Update lässt sich
-per RS485-Kommando auslösen, also kann es jeder, der den RS485-Bus erreicht. Kommt später ein MQTT-Auslöser dazu, sollte
-dessen Zugang beschränkt werden (Broker-ACL, Authentifizierung). Secure Boot und Flash-Verschlüsselung
+per RS485-Kommando auslösen (jeder, der den RS485-Bus erreicht), über die USB-Konsole (jeder mit USB-Zugang) und, wenn `ota.mqtt` an ist,
+per MQTT (jeder, der auf `<base>/ota/start` schreiben darf). Dessen Zugang sollte beschränkt werden (Broker-ACL, Authentifizierung). Secure Boot und Flash-Verschlüsselung
 sind nicht aktiviert.
 
 **Speicher.** Der Pull-Download läuft mit TLS in einem Task mit 8 KB Stack. Wie viel Heap dabei neben WLAN und einer
@@ -218,7 +249,7 @@ zurückgenommen. `ota_rollback_and_reboot()` kann das von Hand auslösen, sofern
 
 ## 9. Test mit eigenem Server
 
-Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) führt das Update aus, **B** ist das Release-Image (aus dem Workflow, Token leer). Zum Wiedererkennen unterscheiden sich A und B in `LBA_ADAPTER_VERSION` (`main/lba_version.h`, sichtbar als MQTT `info/version`). Mit eigenem https-Server statt GitHub: Token leer und `LBA_OTA_URL = https://…`.
+Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) führt das Update aus, **B** ist das Release-Image (aus dem Workflow, Token leer). Zum Wiedererkennen unterscheiden sich A und B in `PROJECT_VER` (`CMakeLists.txt`, sichtbar als MQTT `info/version` und als `sw_version` in Home Assistant). Mit eigenem https-Server statt GitHub: Token leer und `LBA_OTA_URL = https://…`.
 
 * **Erster Flash komplett per USB** (siehe [README](../README.md)): Die Rollback-Option steckt im Bootloader und wirkt erst danach.
 * **https:** funktioniert mit einem Server, dessen Zertifikat von einer öffentlichen CA stammt (CA-Bündel); ein selbstsigniertes Zertifikat wird abgelehnt.
@@ -234,7 +265,8 @@ Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) füh
 * Auslöser per RS485: `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in [RS485.md](RS485.md)). Testwerkzeug: `tools/rs485_test.py <port> ota`.
 * Quelle: direkter https-Link oder GitHub-API mit Token (Abschnitt 6). Sie steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`), nur das Token lässt sich zur Laufzeit setzen (`cfg set ota.token`).
 * WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist persistent (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
-* Die Adapter-Version steht über MQTT unter `<base>/info/version` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)).
+* Die Image-Version (`PROJECT_VER`) steht über MQTT unter `<base>/info/version` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)), die Adapter-Version (`LBA_ADAPTER_VERSION`) als `hw_version` in Home Assistant.
+* Die Konfiguration (auch `id.suffix`, `ota.mqtt`, `ota.token`) liegt im NVS außerhalb der OTA-Slots und bleibt bei einem Update erhalten.
 
 **Offen:**
 

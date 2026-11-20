@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "adapter_commands.h"
 #include "adapter_discovery.h"
 #include "mqtt_transport.h"
 
@@ -19,11 +20,13 @@ class MasterMqtt : public MqttListener {
 
   void on_mqtt_connected() override { connected_event_ = true; }
   void on_mqtt_disconnected() override { disconnected_event_ = true; }
-  // Aus dem MQTT-Task: nur die HA-Birth-Message (<prefix>/status = online, nicht retained) wird ausgewertet. Befehle gibt es noch nicht.
+  // Aus dem MQTT-Task: die HA-Birth-Message (<prefix>/status = online, nicht retained) und Adapter-Befehle (adapter_commands.h).
   void on_mqtt_message(const std::string &topic, const std::string &payload, bool retained) override;
 
   // Main-Loop (nicht aus dem MQTT-Task): Abgleich nach dem Verbinden und Veröffentlichen geänderter Werte.
   void loop();
+  // Befehle an den Adapter selbst (z. B. OTA). Vor dem Start des Netzwerks setzen; loop() abonniert die Topics und führt die Befehle aus.
+  void set_adapter_commands(AdapterCommands *c) { commands_ = c; }
   void set_info(const std::string &key, const std::string &value);  // <base>/info/<key>, retained
 
  private:
@@ -37,7 +40,8 @@ class MasterMqtt : public MqttListener {
   std::atomic<bool> disconnected_event_{false};
   std::atomic<bool> ha_online_event_{false};
   bool synced_{false};
-  bool subscribed_{false};
+  std::deque<std::string> sub_pending_;  // noch nicht erfolgreich abonniert (HA-Status, Adapter-Befehle)
+  AdapterCommands *commands_{nullptr};
 };
 
 }  // namespace lin_bus_adapter
