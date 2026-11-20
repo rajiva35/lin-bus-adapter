@@ -23,6 +23,7 @@ struct SystemOps {
   // Laufzeit-Log-Level in der Skala von ESP-IDF: 0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose.
   // tag leer = alle Komponenten (Netzwerk-Stack bleibt bei INFO), sonst nur dieser Tag.
   std::function<void(int, const std::string &)> set_log_level;
+  std::function<int()> get_log_level;  // aktueller Laufzeit-Level (ESP-IDF-Skala); nicht gesetzt = keine Log-Zeile in "status"
   std::function<uint32_t()> free_heap;
   std::function<uint32_t()> uptime_s;
   // Weitere Angaben für "status". Alle optional: nicht gesetzt = die Zeile fehlt.
@@ -47,6 +48,7 @@ struct DebugContext {
 #endif
   LinRole requested = LinRole::SLAVE;  // in NVS/Konfiguration gewählte Rolle
   LinRole active = LinRole::SLAVE;     // tatsächlich laufende Rolle (kann abweichen, z. B. wenn die Bus-Prüfung scheitert)
+  int max_log_level = -1;              // höchster einkompilierter Level (CONFIG_LOG_MAXIMUM_LEVEL), -1 = unbekannt
   int default_log_level = 3;           // Level (ESP-IDF-Skala), auf das "log on" zurückschaltet
   int core_compile_level = 5;          // LBA_LIN_CORE_LOG_LEVEL (Übersetzungszeit, ESPHome-Skala 3 INFO … 7 VERY_VERBOSE), nur für Hinweise
   SystemOps ops;

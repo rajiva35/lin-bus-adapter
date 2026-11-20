@@ -161,6 +161,7 @@ const std::vector<CfgKey> &config_keys() {
       {"wifi.pass", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, LBA_T_CFG_H_WIFI_PASS, nullptr, kWifiNote},
       {"wifi.ssid2", CfgType::STR, CFG_BOTH, "", 1, 32, nullptr, false, LBA_T_CFG_H_WIFI_SSID2, nullptr, kWifiNote},
       {"wifi.pass2", CfgType::STR, CFG_BOTH, "", 8, 63, nullptr, false, LBA_T_CFG_H_WIFI_PASS2, nullptr, kWifiNote},
+      {"mqtt.enable", CfgType::BOOL, CFG_BOTH, "1", 0, 1, nullptr, false, LBA_T_CFG_H_MQTT_ENABLE, nullptr},
       {"mqtt.uri", CfgType::STR, CFG_BOTH, "", 8, 127, nullptr, false, LBA_T_CFG_H_MQTT_URI, check_mqtt_uri, kMqttNote},
       {"mqtt.user", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, LBA_T_CFG_H_MQTT_USER, nullptr, kMqttNote},
       {"mqtt.pass", CfgType::STR, CFG_BOTH, "", 1, 63, nullptr, false, LBA_T_CFG_H_MQTT_PASS, nullptr, kMqttNote},

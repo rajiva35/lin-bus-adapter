@@ -53,6 +53,8 @@ std::string ota_state_word(OtaState s) {
 }
 
 int ota_progress_percent(const OtaStatus &s) {
+  if (s.state == OtaState::FINISHING || s.state == OtaState::REBOOTING)
+    return 100;  // Download ist vollständig, es wird nur noch geprüft und neu gestartet
   if (s.bytes_total == 0)
     return 0;
   if (s.bytes_done >= s.bytes_total)

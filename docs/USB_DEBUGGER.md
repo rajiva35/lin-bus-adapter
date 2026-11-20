@@ -17,7 +17,7 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | Befehl | Wirkung |
 |---|---|
 | `help` | alle Befehle |
-| `status` | Rolle, Laufzeit, Heap (frei, Minimum, größter Block), Firmware (Version, Slot, Bestätigung), Grund des letzten Neustarts, WLAN/MQTT/OTA, ungespeicherte `cfg`-Änderungen, **freier Stack aller eigenen Tasks** (siehe unten) |
+| `status` | Rolle, Laufzeit, Heap (frei, Minimum, größter Block), Firmware (Version, Slot, Bestätigung), Grund des letzten Neustarts, **Log (an/aus, aktueller und höchster möglicher Level)**, WLAN/MQTT (an/aus, verbunden)/OTA, ungespeicherte `cfg`-Änderungen, **freier Stack aller eigenen Tasks** (siehe unten) |
 | `role` / `role set master\|slave` | Rolle anzeigen/speichern (wirksam nach `reboot`) |
 | `reboot` | Neustart |
 | `ota` / `ota start` / `ota cancel` | **OTA-Update über WLAN** (von GitHub bzw. der festen URL, siehe [OTA.md](OTA.md)): Status anzeigen, starten, abbrechen. Braucht WLAN (`wifi.enable`), aber weder RS485 noch MQTT. Ein Image von Hand per USB einspielen geht damit nicht (bewusst) |
@@ -80,6 +80,7 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `wifi.enable` | sofort | `off` | WLAN (und damit MQTT/OTA) ein/aus; Einschalten nur mit SSID. Auch per RS485 `#:CW>#`/`#:CW<#` (dort sofort gespeichert) |
 | `wifi.ssid`, `wifi.pass` | beim nächsten Einschalten | leer | Primäres Netz (Passwort leer = offen, sonst 8..63 Zeichen) |
 | `wifi.ssid2`, `wifi.pass2` | beim nächsten Einschalten | leer | Rückfallnetz |
+| `mqtt.enable` | sofort | `on` | MQTT an/aus, ohne die Einstellungen zu löschen (wie `wifi.enable` für WLAN). Aus = MQTT stoppt (der Adapter meldet vorher `offline`), `mqtt.uri`/`user`/`pass` bleiben gespeichert. MQTT läuft nur mit WLAN **und** gesetztem `mqtt.uri`. `status` zeigt `MQTT aus (mqtt.enable)` |
 | `mqtt.uri` | sofort (MQTT startet neu) | leer | Broker-Adresse **inklusive Port**, z. B. `mqtt://192.168.1.10:1883` oder `mqtts://broker.example:8883`. Schema `mqtt://`, `mqtts://`, `ws://` oder `wss://`. Einen eigenen Port-Schlüssel gibt es nicht. Ohne Port gilt der Standardport des Schemas (nach `esp-mqtt`: 1883, 8883, 80, 443). Leer = MQTT aus |
 | `mqtt.user`, `mqtt.pass` | sofort (MQTT startet neu) | leer | Benutzername und Passwort des Brokers (nicht in die URI schreiben). Leer = ohne Anmeldung |
 | `ota.token` | beim nächsten OTA-Start | leer | GitHub-Token (PAT) für OTA aus einem privaten Repository. Leer = Standard aus menuconfig. Wird nie angezeigt; `cfg save` legt es im NVS ab (überlebt OTA). Details: [OTA.md](OTA.md) |
@@ -121,7 +122,7 @@ Observer aus: immer Truma-Standard (9600 8N2). Observer an und nichts gespeicher
   gesetzte SSID allein schaltet nichts ein.
 * **Einschalten braucht `wifi.ssid`.** `cfg set wifi.enable on` ohne SSID wird abgelehnt; die Zugangsdaten müssen also zuerst über die USB-Konsole
   gesetzt werden (über RS485 lassen sie sich nicht einstellen).
-* MQTT läuft, wenn WLAN läuft **und** `mqtt.uri` gesetzt ist; gestartet wird es erst, wenn das WLAN verbunden ist. Beim Ausschalten meldet der Adapter vorher `offline` auf `<base>/status`.
+* MQTT läuft, wenn WLAN läuft, `mqtt.uri` gesetzt **und** `mqtt.enable` an ist (Standard an); gestartet wird es erst, wenn das WLAN verbunden ist. Mit `cfg set mqtt.enable off` lässt sich MQTT abschalten, ohne die Konfiguration zu löschen. Beim Ausschalten meldet der Adapter vorher `offline` auf `<base>/status`.
 * Ändern sich `mqtt.uri`, `mqtt.user` oder `mqtt.pass` bei laufendem WLAN, startet MQTT sofort mit den neuen Daten neu.
 * **Anmeldung abgelehnt** (falscher Benutzer oder falsches Passwort, nicht autorisiert): Der Adapter schreibt den Grund ins Log und versucht es nicht alle 5 s, sondern nach 60 s, dann 2, 4, 8 und höchstens alle 15 Minuten. Andere Fehler (Broker nicht erreichbar) werden weiter alle 5 s wiederholt.
 * **Ausschalten bei laufendem OTA ist nicht möglich** (Konsole: abgelehnt, RS485: Fehler `0x05`). Erst das Update abbrechen.
@@ -157,6 +158,8 @@ WLAN und ohne NTP).
 
 Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Netzwerk-Worker: WLAN/MQTT ein/aus), `ota_pull` (nur während eines Updates; danach der Wert des letzten Laufs, davor „noch nicht gelaufen“) und die LIN-Tasks der aktiven Rolle (Slave: `uart_event_task`, `lin_event_task`; Master: `lin_master`). Tasks der ESP-IDF selbst (WLAN, MQTT, Timer) gehören nicht dazu.
 
+**Log-Zeile:** `Log: an` heißt, die Ausgabe ist eingeschaltet. `Log: AUS | Level none` heißt, `log off` (oder `log level none`) ist aktiv, dann kommen keine Meldungen mehr, und die Zeile nennt den Befehl zum Einschalten (`log on`). „Level“ ist der aktuelle Laufzeit-Level, „maximal möglich“ der höchste in das Image einkompilierte (`CONFIG_LOG_MAXIMUM_LEVEL`, menuconfig: Component config → Log → Maximum log verbosity): darüber lässt sich der Level nicht stellen, solche Meldungen sind aus dem Image entfernt. „Beim Start“ ist der Level, auf den jeder Neustart zurückfällt (`LBA_LOG_DEFAULT_LEVEL`); **ein mit `log level` oder `log off` gesetzter Wert gilt nur bis zum nächsten Neustart**, deshalb wirkt das Log nach einem Neustart oder OTA oft ruhiger als davor. Die Zeile erscheint nur bei einem allgemeinen Level; ein einzeln gesetztes Tag (`log level debug lin`) ist nicht darin enthalten.
+
 Die IDF-Version stammt aus den Versionsmakros der IDF. Steht im Image zusätzlich eine abweichende Beschreibung (z. B. nur ein Commit-Hash, wenn das IDF-Verzeichnis keine Git-Tags hat), folgt sie dahinter: `IDF 5.5.6, 3ea97e75`.
 
 Beispiel (Aufbau; die Werte sind erfundene Beispielzahlen):
@@ -166,6 +169,7 @@ Rolle gewählt=slave aktiv=slave | Laufzeit 812s | freier Heap 142288 Byte
 Heap: Minimum seit Start 120000 Byte, größter freier Block 90000 Byte
 Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (bestätigt)
 Letzter Neustart: Einschalten (Power-on)
+Log: an | Level info | maximal möglich verbose | beim Start info
 Netz: WLAN verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit
 Stack je Task (kleinster freier Rest seit Start des Tasks):
   lba_main         mind.  5200 von  8192 Byte frei (Spitze 37 % belegt)

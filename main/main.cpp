@@ -355,7 +355,8 @@ static void main_loop_task(void *) {
       s_master_mqtt->loop();
     }
 
-    if (s_ota_mqtt_poll && now - last_ota_ms >= 500) {  // OTA-Zustand für MQTT (nur mit ota.mqtt)
+    // OTA-Zustand für MQTT (nur mit ota.mqtt): während eines Updates alle 100 ms, damit auch die kurzen Schlusszustände (Prüfen, Neustart) ankommen
+    if (s_ota_mqtt_poll && now - last_ota_ms >= (ota_busy() ? 100u : 500u)) {
       last_ota_ms = now;
       ota_mqtt_poll();
     }
@@ -687,6 +688,11 @@ extern "C" void app_main(void) {
     return true;
   };
   s_debug.ops.set_log_level = [](int l, const std::string &tag) { apply_log_level(l, tag); };
+  // Aktueller Laufzeit-Level für "status": ein Tag, den niemand einzeln setzt, liefert den allgemeinen Level ("log level" ohne Tag setzt ihn).
+  s_debug.ops.get_log_level = []() { return (int) esp_log_level_get("lba_log_probe"); };
+#ifdef CONFIG_LOG_MAXIMUM_LEVEL
+  s_debug.max_log_level = CONFIG_LOG_MAXIMUM_LEVEL;  // höchster einkompilierter Level (CONFIG_LOG_MAXIMUM_LEVEL_*)
+#endif
   s_debug.ops.free_heap = []() { return (uint32_t) esp_get_free_heap_size(); };
   s_debug.ops.uptime_s = []() { return (uint32_t) (esp_timer_get_time() / 1000000); };
   s_debug.ops.min_free_heap = []() { return (uint32_t) esp_get_minimum_free_heap_size(); };
@@ -702,6 +708,8 @@ extern "C" void app_main(void) {
       n->rssi = wifi_rssi();
     }
     n->mqtt_connected = s_transport.connected();
+    n->mqtt_enabled = s_cfg->get_bool("mqtt.enable");
+    n->mqtt_uri_set = !s_cfg->get("mqtt.uri").empty();
     n->ota = ota_text();
     return true;
   };

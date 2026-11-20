@@ -27,7 +27,7 @@ const char *ota_cancel_text(OtaCancel r);
 
 // Für MQTT (info/ota, info/ota_progress): feste englische Zustandswörter wie "online"/"offline", keine Übersetzung.
 std::string ota_state_word(OtaState s);
-// Fortschritt 0..100 in 5-%-Stufen (100 erst bei vollständigem Download), 0 wenn die Gesamtgröße unbekannt ist.
+// Fortschritt 0..100 in 5-%-Stufen (100 erst bei vollständigem Download, also auch in FINISHING und REBOOTING), 0 wenn die Gesamtgröße unbekannt ist.
 int ota_progress_percent(const OtaStatus &s);
 
 }  // namespace lin_bus_adapter

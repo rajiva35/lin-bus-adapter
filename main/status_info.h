@@ -22,6 +22,25 @@ constexpr TaskSpec kTaskNetWorker{"lba_netw", 8192};
 constexpr TaskSpec kTaskMain{"lba_main", 8192};
 constexpr TaskSpec kTaskOta{"ota_pull", 10240};  // läuft nur während eines Updates
 
+// Log-Zeile für "status": ob die Ausgabe an ist, aktueller Laufzeit-Level, der höchste einkompilierte Level (CONFIG_LOG_MAXIMUM_LEVEL,
+// darüber ist keine Ausgabe möglich) und der Level beim Start (er gilt nach jedem Neustart wieder; "log level" wirkt nur bis dahin).
+// Skala wie ESP-IDF: 0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose. max_level < 0 = unbekannt.
+inline const char *log_level_name(int l) {
+  static const char *const names[] = {"none", "error", "warn", "info", "debug", "verbose"};
+  return l >= 0 && l <= 5 ? names[l] : "?";
+}
+inline std::string format_log_status(int level, int max_level, int default_level) {
+  std::string s = LBA_T_SI_LOG_PREFIX;
+  s += level > 0 ? LBA_T_SI_LOG_ON : LBA_T_SI_LOG_OFF;
+  s += std::string(" | ") + LBA_T_SI_LOG_LEVEL + log_level_name(level);
+  if (max_level >= 0)
+    s += std::string(" | ") + LBA_T_SI_LOG_MAX + log_level_name(max_level);
+  s += std::string(" | ") + LBA_T_SI_LOG_START + log_level_name(default_level);
+  if (level <= 0)
+    s += std::string(" | ") + LBA_T_SI_LOG_HINT;
+  return s;
+}
+
 // IDF-Version für "status": die Zahl aus den Versionsmakros der IDF (ESP_IDF_VERSION_*), z. B. "5.5.6". Die Beschreibung im Image
 // (esp_app_desc_t.idf_ver, "git describe" des IDF-Verzeichnisses beim Build) wird nur angehängt, wenn sie mehr sagt als "v5.5.6", z. B.
 // "5.5.6, v5.5.6-12-gabcdef" oder bei einem Checkout ohne Tags "5.5.6, 3ea97e75" (dann steht dort nur der Commit-Hash).
@@ -74,14 +93,16 @@ struct NetStatus {
   std::string ip;
   int rssi = 0;            // dBm, 0 = unbekannt
   bool mqtt_connected = false;
+  bool mqtt_enabled = true;  // mqtt.enable
+  bool mqtt_uri_set = true;  // mqtt.uri nicht leer
   std::string ota;         // Kurztext, z. B. "bereit", "Download 45 %"
 };
 
 inline std::string format_net_status(const NetStatus &n) {
   std::string s = LBA_T_SI_NET_PREFIX;
-  if (n.wifi_state == 0)
-    return s + LBA_T_OFF;
-  if (n.wifi_state == 1) {
+  if (n.wifi_state == 0) {
+    s += LBA_T_OFF;
+  } else if (n.wifi_state == 1) {
     s += LBA_T_SI_WIFI_ON_DISCONNECTED;
   } else {
     s += LBA_T_SI_CONNECTED;
@@ -94,7 +115,14 @@ inline std::string format_net_status(const NetStatus &n) {
       s += ")";
     }
   }
-  s += std::string(" | MQTT ") + (n.mqtt_connected ? LBA_T_SI_CONNECTED : LBA_T_SI_NOT_CONNECTED);
+  // MQTT: immer angeben, ob an oder aus (mqtt.enable, mqtt.uri), auch bei ausgeschaltetem WLAN.
+  s += " | MQTT ";
+  if (!n.mqtt_enabled)
+    s += LBA_T_SI_MQTT_DISABLED;
+  else if (!n.mqtt_uri_set)
+    s += LBA_T_SI_MQTT_NO_URI;
+  else
+    s += n.mqtt_connected ? LBA_T_SI_CONNECTED : LBA_T_SI_WIFI_ON_DISCONNECTED;  // "on, not connected"
   if (!n.ota.empty())
     s += " | OTA " + n.ota;
   return s;

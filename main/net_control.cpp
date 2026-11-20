@@ -44,7 +44,10 @@ std::string NetControl::mqtt_key_now_() const {
 }
 
 void NetControl::mqtt_sync_locked_() {
-  if (!running_ || cfg_.get("mqtt.uri").empty()) {
+  // MQTT läuft nur mit WLAN, gesetztem mqtt.uri und mqtt.enable (an). Die Einstellungen bleiben beim Ausschalten gespeichert.
+  if (!running_ || cfg_.get("mqtt.uri").empty() || !cfg_.get_bool("mqtt.enable")) {
+    if (running_ && !cfg_.get_bool("mqtt.enable") && (mqtt_running_ || mqtt_pending_))
+      ESP_LOGI(TAG, LBA_T_NET_MQTT_DISABLED);
     if (mqtt_running_) {
       ops_.mqtt_stop();
       mqtt_running_ = false;
@@ -79,6 +82,8 @@ std::string NetControl::apply_locked_() {
     running_ = true;
     if (cfg_.get("mqtt.uri").empty())
       ESP_LOGI(TAG, LBA_T_NET_MQTT_OFF);
+    else if (!cfg_.get_bool("mqtt.enable"))
+      ESP_LOGI(TAG, LBA_T_NET_MQTT_DISABLED);
     else
       ESP_LOGI(TAG, LBA_T_NET_MQTT_WAITS);
     mqtt_sync_locked_();

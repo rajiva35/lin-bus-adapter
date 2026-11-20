@@ -87,7 +87,7 @@ If `ota.mqtt` is off, **none of this is published**; entities created earlier ar
 * The command carries **no URL**. The source is fixed in the firmware (section 6); anyone who can write to the broker can only trigger "download the
   current release", but cannot install a foreign image.
 * Status: `<base>/info/ota` (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), `<base>/info/ota_progress` (0..100 in 5 % steps),
-  `<base>/info/ota_message` (failure reason or refusal, e.g. "already running"). All retained.
+  `<base>/info/ota_message` (failure reason or refusal, e.g. "already running"). All retained. During the update it is polled every 100 ms; from the complete download on (verifying, restart) `info/ota_progress` shows 100, and the adapter waits 3 s before the restart so that `rebooting` still arrives. With a very slow broker or Wi-Fi the display can still lag behind the update.
 * **No confirmation:** the button starts immediately. A mis-click or an automation therefore triggers an update (and then a restart; in slave
   operation the iNet Box is missing for that time). Restrict access to the broker (ACL, authentication). A running update is not started twice.
 * Works in both roles (slave and master).
@@ -256,23 +256,12 @@ them apart A and B differ in `PROJECT_VER` (`CMakeLists.txt`, visible as MQTT `i
 * **https:** works with a server whose certificate comes from a public CA (CA bundle); a self-signed certificate is rejected.
 * **Size:** the image must fit into a slot (0x1F0000 = 2,031,616 bytes).
 * **Only the project name is checked** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), not the version: the same image can therefore be installed again.
+* **Message `WARNING: Checksum mismatch between flashed and built applications` in the monitor:** It does not come from the firmware but from `idf.py monitor` (the monitor writes all lines starting with `--- `). The monitor compares the ELF checksum of the running image (line `ELF file SHA256` in the boot log) with the file in the local `build/` folder. After an OTA a release image (a different build) is running, so it never matches, at **every** restart. This is harmless. It goes away when the locally built image runs (`idf.py flash`). **But:** the monitor decodes addresses (lines `--- 0x40...: function at file:line`) with the local ELF; for a foreign image these assignments and crashes ("backtrace") are **not reliable**.
 * **Rollback without code change:** right after the OTA reboot (before `Neues Image bestätigt`, 30 s) enter `reboot`; the bootloader starts the old slot again.
 * The RS485 command sequence is in [RS485.en.md](RS485.en.md); the status query is shown by the test tool. `tools/rs485_test.py <port> ota
   [cancel=<percent>]` shows the OTA status cyclically and optionally cancels at a percentage.
 
-## 10. Status and open points
-
-**Implemented:**
-
-* Trigger via RS485: `#:CO>#` starts the update, `#:CO<#` cancels, `#:CO#` reports status and progress (encoding in [RS485.en.md](RS485.en.md)). Test tool: `tools/rs485_test.py <port> ota`.
-* Trigger via USB console: `ota`, `ota start`, `ota cancel` (section 3.1).
-* Trigger via MQTT (only with `ota.mqtt`): buttons and status sensors in Home Assistant, topics `<base>/ota/start`, `<base>/ota/cancel`, `<base>/info/ota*` (section 3.1).
-* Source: direct https link or GitHub API with token (section 6). It is fixed in the firmware (`LBA_OTA_URL` or `LBA_GITHUB_*`), only the token can be set at runtime (`cfg set ota.token`).
-* Wi-Fi (and with it OTA) can be switched on/off at runtime, also without USB via `#:CW>#`/`#:CW<#`; `wifi.enable` is persistent (see [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)). Switching off is not possible while OTA runs, cancel first.
-* The image version (`PROJECT_VER`) is available via MQTT at `<base>/info/version` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md)), the adapter version (`LBA_ADAPTER_VERSION`) as `hw_version` in Home Assistant.
-* The configuration (including `id.suffix`, `ota.mqtt`, `ota.token`) lives in NVS outside the OTA slots and is kept across an update.
-
-**Open:**
+## 10. Open points
 
 * An `update` entity in Home Assistant with "new version available" (the adapter would have to query the latest version).
 * Version/downgrade protection, signing of images.

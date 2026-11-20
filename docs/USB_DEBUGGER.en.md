@@ -17,7 +17,7 @@ Everything that can be operated and configured through the USB console (UART0) i
 | Command | Effect |
 |---|---|
 | `help` | all commands |
-| `status` | role, uptime, heap (free, minimum, largest block), firmware (version, slot, confirmation), reason of the last restart, Wi-Fi/MQTT/OTA, unsaved `cfg` changes, **free stack of all own tasks** (see below) |
+| `status` | role, uptime, heap (free, minimum, largest block), firmware (version, slot, confirmation), reason of the last restart, **log (on/off, current and maximum possible level)**, Wi-Fi/MQTT (on/off, connected)/OTA, unsaved `cfg` changes, **free stack of all own tasks** (see below) |
 | `role` / `role set master\|slave` | show/store the role (effective after `reboot`) |
 | `reboot` | restart |
 | `ota` / `ota start` / `ota cancel` | **OTA update over Wi-Fi** (from GitHub or the fixed URL, see [OTA.en.md](OTA.en.md)): show status, start, cancel. Needs Wi-Fi (`wifi.enable`), but neither RS485 nor MQTT. It cannot install an image by hand via USB (deliberately) |
@@ -80,6 +80,7 @@ via USB; `ota.token` is never shown.
 | `wifi.enable` | immediately | `off` | Wi-Fi (and with it MQTT/OTA) on/off; switching on requires an SSID. Also via RS485 `#:CW>#`/`#:CW<#` (stored immediately there) |
 | `wifi.ssid`, `wifi.pass` | next time it is switched on | empty | primary network (empty password = open, otherwise 8..63 characters) |
 | `wifi.ssid2`, `wifi.pass2` | next time it is switched on | empty | fallback network |
+| `mqtt.enable` | immediately | `on` | MQTT on/off without deleting the settings (like `wifi.enable` for Wi-Fi). Off = MQTT stops (the adapter reports `offline` first), `mqtt.uri`/`user`/`pass` stay stored. MQTT only runs with Wi-Fi **and** `mqtt.uri` set. `status` shows `MQTT off (mqtt.enable)` |
 | `mqtt.uri` | immediately (MQTT restarts) | empty | broker address **including the port**, e.g. `mqtt://192.168.1.10:1883` or `mqtts://broker.example:8883`. Scheme `mqtt://`, `mqtts://`, `ws://` or `wss://`. There is no separate port key. Without a port the scheme's default port applies (per `esp-mqtt`: 1883, 8883, 80, 443). Empty = MQTT off |
 | `mqtt.user`, `mqtt.pass` | immediately (MQTT restarts) | empty | broker user name and password (do not put them in the URI). Empty = no login |
 | `ota.token` | next OTA start | empty | GitHub token (PAT) for OTA from a private repository. Empty = default from menuconfig. Never shown; `cfg save` stores it in NVS (survives OTA). Details: [OTA.en.md](OTA.en.md) |
@@ -121,7 +122,7 @@ Observer off: always the Truma default (9600 8N2). Observer on and nothing store
   configured SSID alone switches nothing on.
 * **Switching on requires `wifi.ssid`.** `cfg set wifi.enable on` without an SSID is rejected; credentials must therefore be set through the USB console
   first (they cannot be set via RS485).
-* MQTT runs when Wi-Fi runs **and** `mqtt.uri` is set; it is only started once Wi-Fi is connected. When switching off, the adapter first reports `offline` on `<base>/status`.
+* MQTT runs when Wi-Fi runs, `mqtt.uri` is set **and** `mqtt.enable` is on (default on); it is only started once Wi-Fi is connected. `cfg set mqtt.enable off` switches MQTT off without deleting the configuration. When switching off, the adapter first reports `offline` on `<base>/status`.
 * If `mqtt.uri`, `mqtt.user` or `mqtt.pass` change while Wi-Fi is running, MQTT restarts immediately with the new data.
 * **Login refused** (wrong user or password, not authorized): the adapter logs the reason and does not retry every 5 s but after 60 s, then 2, 4, 8 and at most every 15 minutes. Other errors (broker unreachable) are still retried every 5 s.
 * **Switching off during a running OTA is not possible** (console: rejected, RS485: error `0x05`). Cancel the update first.
@@ -154,6 +155,8 @@ Besides role and heap, `status` shows the **smallest free stack since start** of
 
 Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave: `uart_event_task`, `lin_event_task`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
 
+**Log line:** `Log: on` means output is enabled. `Log: OFF | level none` means `log off` (or `log level none`) is active, then no messages appear, and the line names the command to switch it on (`log on`). "level" is the current runtime level, "maximum possible" the highest level compiled into the image (`CONFIG_LOG_MAXIMUM_LEVEL`, menuconfig: Component config → Log → Maximum log verbosity): the level cannot be set above it, such messages are removed from the image. "at start" is the level every restart falls back to (`LBA_LOG_DEFAULT_LEVEL`); **a value set with `log level` or `log off` only lasts until the next restart**, which is why the log often looks quieter after a restart or OTA than before. The line only shows the general level; a tag set individually (`log level debug lin`) is not included.
+
 The IDF version comes from the IDF version macros. If the image carries a different description as well (e.g. only a commit hash when the IDF directory has no git tags), it follows: `IDF 5.5.6, 3ea97e75`.
 
 Example (layout; the numbers are made-up examples):
@@ -163,6 +166,7 @@ role requested=slave active=slave | uptime 812s | free heap 142288 bytes
 Heap: minimum since start 120000 bytes, largest free block 90000 bytes
 Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (confirmed)
 Last restart: power-on
+Log: on | level info | maximum possible verbose | at start info
 Network: Wi-Fi connected (192.168.1.7, -61 dBm) | MQTT connected | OTA ready
 Stack per task (smallest free remainder since the task started):
   lba_main         at least  5200 of  8192 bytes free (peak 37 % used)

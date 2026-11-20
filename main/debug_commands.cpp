@@ -471,6 +471,8 @@ void register_debug_commands(DebugContext &ctx) {
     NetStatus ns;
     if (c->ops.net_status && c->ops.net_status(&ns))
       out += "\n" + format_net_status(ns);
+    if (c->ops.get_log_level)
+      out += "\n" + format_log_status(c->ops.get_log_level(), c->max_log_level, c->default_log_level);
     if (c->ops.config_dirty && c->ops.config_dirty())
       out += LBA_T_ST_CFG_DIRTY;
     if (c->ops.task_stacks)

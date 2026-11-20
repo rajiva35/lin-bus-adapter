@@ -262,6 +262,7 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
   `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. The image version is in `sw_version`, the adapter version in `hw_version`. The topic `<base>/info/version` also contains the image version (the adapter version is only available as `hw_version` in the device). The **Truma** (`identifiers` = `<node_id>_truma`, `via_device` = adapter,
   `sw_version` = Truma version) carries all other entities. `unique_id` = `<node_id>_<object_id>` (adapter) or `<node_id>_truma_<object_id>` (Truma). The
   topic segment `<node_id>` is also `<node_id>_truma` for the Truma device.
+* **Switching MQTT off without deleting the configuration:** `cfg set mqtt.enable off` (immediately, permanent with `cfg save`). The adapter reports `offline` on `<base>/status` first; `mqtt.uri`, `user` and `pass` stay stored. `status` shows `MQTT off (mqtt.enable)`.
 * **OTA via MQTT (`ota.mqtt`):** Only when enabled, the buttons *Firmware Update* and *Cancel Firmware Update* (`button`, diagnostic, `command_topic`
   `<base>/ota/start` or `/cancel`, `payload_press` `PRESS`) and the sensors *OTA State*, *OTA Progress*, *OTA Message* are added to the adapter device.
   If `ota.mqtt` is off, none of this is published; entities created earlier are removed with an empty retained message on their discovery topic.

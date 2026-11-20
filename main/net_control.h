@@ -7,7 +7,8 @@
 //   * Start:       boot() startet WLAN, wenn der gespeicherte Wert "an" ist und eine SSID gesetzt ist
 // Regeln: Einschalten braucht wifi.ssid. Ausschalten ist bei laufendem OTA nicht möglich (erst abbrechen).
 // Beim Einschalten werden die Zugangsdaten (wifi.*, mqtt.*) aus dem aktuellen RAM-Stand der Konfiguration gelesen (auch ungespeichert).
-// MQTT soll laufen, wenn WLAN läuft und mqtt.uri gesetzt ist; gestartet wird es erst, wenn das WLAN verbunden ist (poll()).
+// MQTT soll laufen, wenn WLAN läuft, mqtt.uri gesetzt ist und mqtt.enable an ist (Standard an; Schalter wirkt sofort, die Einstellungen bleiben
+// gespeichert); gestartet wird es erst, wenn das WLAN verbunden ist (poll()).
 // Ändern sich mqtt.uri/user/pass im Betrieb, wird MQTT mit den neuen Daten neu gestartet. WLAN-Zugangsdaten (wifi.*) gelten ab dem
 // nächsten Einschalten.
 #include <cstdint>

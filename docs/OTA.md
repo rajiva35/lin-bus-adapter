@@ -99,7 +99,7 @@ werden mit einer leeren retained Nachricht aus Home Assistant entfernt.
 * Der Befehl trägt **keine URL**. Die Quelle steht fest in der Firmware (Abschnitt 6); wer auf den Broker schreiben kann, kann also nur
   „das aktuelle Release laden“ auslösen, aber kein fremdes Image einspielen.
 * Status: `<base>/info/ota` (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), `<base>/info/ota_progress` (0..100 in 5-%-Schritten),
-  `<base>/info/ota_message` (Fehlergrund oder Ablehnung, z. B. „läuft bereits“). Alle retained.
+  `<base>/info/ota_message` (Fehlergrund oder Ablehnung, z. B. „läuft bereits“). Alle retained. Während des Updates wird alle 100 ms abgefragt; ab dem vollständigen Download (Prüfen, Neustart) zeigt `info/ota_progress` 100, und der Adapter wartet vor dem Neustart 3 s, damit `rebooting` noch ankommt. Mit sehr langsamem Broker oder WLAN kann die Anzeige dem Update trotzdem hinterherhinken.
 * **Keine Sicherheitsabfrage:** Der Button startet sofort. Ein Fehlklick oder eine Automation löst also ein Update aus (und danach einen
   Neustart; im Slave-Betrieb fehlt die iNet Box für diese Zeit). Zugriff auf den Broker deshalb beschränken (ACL, Authentifizierung). Ein
   laufendes Update wird nicht doppelt gestartet.
@@ -255,22 +255,11 @@ Für Tests mit dem privaten Repository: **A** (mit Token, per USB geflasht) füh
 * **https:** funktioniert mit einem Server, dessen Zertifikat von einer öffentlichen CA stammt (CA-Bündel); ein selbstsigniertes Zertifikat wird abgelehnt.
 * **Größe:** das Image muss in einen Slot passen (0x1F0000 = 2.031.616 Byte).
 * **Geprüft wird nur der Projektname** (`CONFIG_LBA_OTA_REQUIRE_PROJECT_NAME`), nicht die Version: dasselbe Image lässt sich also erneut einspielen.
+* **Meldung `WARNING: Checksum mismatch between flashed and built applications` im Monitor:** Sie stammt nicht aus der Firmware, sondern aus `idf.py monitor` (alle Zeilen mit `--- ` am Anfang schreibt der Monitor). Der Monitor vergleicht die ELF-Prüfsumme des laufenden Images (Zeile `ELF file SHA256` im Boot-Log) mit der Datei im lokalen `build/`-Ordner. Nach einem OTA läuft ein Image aus dem Release (anderer Build), also passt sie nie, bei **jedem** Neustart. Das ist harmlos. Es verschwindet, wenn das lokal gebaute Image läuft (`idf.py flash`). **Aber:** Der Monitor entschlüsselt Adressen (Zeilen `--- 0x40...: Funktion at Datei:Zeile`) mit dem lokalen ELF; bei einem fremden Image sind diese Zuordnungen und Abstürze („Backtrace“) **nicht verlässlich**.
 * **Rollback ohne Codeänderung:** Direkt nach dem OTA-Neustart (vor `Neues Image bestätigt`, 30 s) `reboot` eingeben, der Bootloader startet wieder den alten Slot.
 * Der RS485-Befehlsablauf steht in [RS485.md](RS485.md), die Statusabfrage zeigt das Testwerkzeug. `tools/rs485_test.py <port> ota [cancel=<Prozent>]` zeigt den OTA-Status zyklisch und bricht auf Wunsch bei einem Prozentwert ab.
 
-## 10. Stand und offene Punkte
-
-**Umgesetzt:**
-
-* Auslöser per RS485: `#:CO>#` startet das Update, `#:CO<#` bricht ab, `#:CO#` meldet Status und Fortschritt (Codierung in [RS485.md](RS485.md)). Testwerkzeug: `tools/rs485_test.py <port> ota`.
-* Auslöser per USB-Konsole: `ota`, `ota start`, `ota cancel` (Abschnitt 3.1).
-* Auslöser per MQTT (nur mit `ota.mqtt`): Buttons und Status-Sensoren in Home Assistant, Topics `<base>/ota/start`, `<base>/ota/cancel`, `<base>/info/ota*` (Abschnitt 3.1).
-* Quelle: direkter https-Link oder GitHub-API mit Token (Abschnitt 6). Sie steht fest in der Firmware (`LBA_OTA_URL` bzw. `LBA_GITHUB_*`), nur das Token lässt sich zur Laufzeit setzen (`cfg set ota.token`).
-* WLAN (und damit OTA) lässt sich zur Laufzeit ein-/ausschalten, auch ohne USB per `#:CW>#`/`#:CW<#`; `wifi.enable` ist persistent (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Bei laufendem OTA ist Ausschalten nicht möglich, erst abbrechen.
-* Die Image-Version (`PROJECT_VER`) steht über MQTT unter `<base>/info/version` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)), die Adapter-Version (`LBA_ADAPTER_VERSION`) als `hw_version` in Home Assistant.
-* Die Konfiguration (auch `id.suffix`, `ota.mqtt`, `ota.token`) liegt im NVS außerhalb der OTA-Slots und bleibt bei einem Update erhalten.
-
-**Offen:**
+## 10. Offene Punkte
 
 * Eine `update`-Entity in Home Assistant mit „neue Version verfügbar“ (der Adapter müsste dafür die neueste Version abfragen).
 * Versions-/Downgrade-Schutz, Signierung der Images.

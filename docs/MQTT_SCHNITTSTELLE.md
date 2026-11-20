@@ -271,6 +271,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
   `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
   `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
   Truma-Gerät ebenfalls `<node_id>_truma`.
+* **MQTT abschalten, ohne die Konfiguration zu löschen:** `cfg set mqtt.enable off` (sofort, mit `cfg save` dauerhaft). Der Adapter meldet vorher `offline` auf `<base>/status`; `mqtt.uri`, `user` und `pass` bleiben gespeichert. `status` zeigt `MQTT aus (mqtt.enable)`.
 * **OTA über MQTT (`ota.mqtt`):** Nur wenn eingeschaltet, kommen zum Adapter-Gerät die Buttons *Firmware Update* und *Cancel Firmware Update*
   (`button`, Diagnose, `command_topic` `<base>/ota/start` bzw. `/cancel`, `payload_press` `PRESS`) und die Sensoren *OTA State*, *OTA Progress*,
   *OTA Message* dazu. Ist `ota.mqtt` aus, wird nichts davon veröffentlicht; früher angelegte Entities werden mit einer leeren retained

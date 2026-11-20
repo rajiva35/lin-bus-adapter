@@ -81,7 +81,7 @@ static void finish_cancelled(esp_https_ota_handle_t handle) {
 
 static void reboot_soon() {
   publish(OtaState::REBOOTING, LBA_T_OTA_OK_RESTART);
-  vTaskDelay(pdMS_TO_TICKS(1000));  // Zeit, den Status noch zu melden
+  vTaskDelay(pdMS_TO_TICKS(3000));  // Zeit, den Status noch zu melden (MQTT-Anzeige "rebooting", RS485-Abfrage)
   esp_restart();                    // kehrt auf dem Gerät nicht zurück
   s_active = false;                 // nur falls der Neustart ausbleibt: Updater nicht dauerhaft blockieren
 }
@@ -266,6 +266,8 @@ static void pull_task(void *arg) {
     return;
   }
 
+  if (s_total.load() > 0)
+    s_done = s_total.load();  // Download vollständig: ab hier melden FINISHING/REBOOTING 100 % (die Schleife oben hat den letzten Chunk nicht mehr gezählt)
   // Punkt ohne Rückkehr: Ab hier wird geprüft und der Boot-Slot umgeschaltet. Das Flag wird atomar gesperrt;
   // ota_cancel() kann danach nichts mehr bewirken. War der Abbruch schon angefordert, gilt er noch.
   int expected = 0;
