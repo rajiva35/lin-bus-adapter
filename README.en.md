@@ -7,7 +7,7 @@
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
 ![License](https://img.shields.io/badge/License-GPLv3-brightgreen)
 
-[Features](#features) • [Hardware](#hardware) • [First installation](#first-installation-usb-flash) • [Build](#build-from-source) • [Configuration](docs/CONFIG.en.md) • [USB debugger](docs/USB_DEBUGGER.en.md) • [RS485](docs/RS485.en.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.en.md) • [OTA](docs/OTA.en.md) • [Languages](docs/LANGUAGE.en.md) • [Contributing](CONTRIBUTING.en.md)
+[Why?](#why-this-project) • [Features](#features) • [Hardware](#hardware) • [First installation](#first-installation-usb-flash) • [Build](#build-from-source) • [Configuration](docs/CONFIG.en.md) • [USB debugger](docs/USB_DEBUGGER.en.md) • [RS485](docs/RS485.en.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.en.md) • [OTA](docs/OTA.en.md) • [Languages](docs/LANGUAGE.en.md) • [Contributing](CONTRIBUTING.en.md)
 
 [🇩🇪 Deutsch](README.md) | 🇬🇧 English
 
@@ -20,6 +20,25 @@
 <p style="text-align: center;">
   <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
  </p>
+
+---
+
+## Why this project?
+
+There are already projects around the LIN bus (CI bus) in motorhomes. This adapter came about for five reasons:
+
+1. **Hardware and software as one.** Almost all projects I found are software only. But software alone does not help much if the ESP32 and the rest of the electronics end up as a
+   freely wired hobby build. Who wants to install that in a vehicle, and how reliable does loose wiring stay in the long run?
+   This project combines the firmware with a **solid hardware solution**: an adapter box in a proper enclosure that brings all connections to the outside
+   (see [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md)).
+2. **Slave and master in one device.** Most projects are limited to the client side, i.e. the emulation of a Truma iNet box. The LIN bus (CI bus) can do much more,
+   especially in master mode. The adapter handles **both roles**, selected simply by configuration over the USB interface (first master target: a Dometic refrigerator, work in progress).
+3. **A tool for protocol analysis.** The adapter is more than a box that controls external devices. The **USB debugger** for master and slave makes it a working tool for developers:
+   it can **record the bus** (sniffer) and, as a freely controllable master, put **your own frames** on the bus.
+4. **Open to the community.** The concept invites extensions. The [master howto](docs/MASTER_HOWTO.en.md) shows step by step how to get to your own master device,
+   and the project is published under the GPL-3.0.
+5. **No Wi-Fi in the vehicle.** The **RS485 interface** allows operation entirely without radio, e.g. on a smart camper controller or a Teltonika router. Wi-Fi is then needed only for OTA updates
+   and can be switched on and off over RS485 for that purpose.
 
 ---
 
@@ -57,7 +76,7 @@
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
 
 All documents: [docs/](docs/) — hardware [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md) · settings [CONFIG.en.md](docs/CONFIG.en.md) ·
-development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
+development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · building a master device [MASTER_HOWTO.en.md](docs/MASTER_HOWTO.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
 
 ---
 

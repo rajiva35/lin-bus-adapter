@@ -91,6 +91,12 @@ Gebaut wird weiter mit `idf.py build`.
 * esptool ab Version 5 schreibt Befehle und Optionen bevorzugt mit Bindestrich (`write-flash`, `no-reset`); die Schreibweise mit Unterstrich ist nach meinem Wissen
   weiter nutzbar, bitte bei deiner Version prüfen.
 
+## Eigenes Master-Device bauen
+
+Wie man für ein Gerät am LIN-/CI-Bus ein Master-Device baut, vom Protokoll (Reverse Engineering, Sniffer) über die Verifikation mit dem USB-Debugger bis zur C++-Klasse und den Host-Tests,
+beschreibt das [MASTER_HOWTO.md](MASTER_HOWTO.md) am Beispiel des Dometic-Kühlschranks (Protokoll: [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Das Howto wird beim Ausbau am echten Gerät **mitgepflegt**:
+Wer einen Schritt am Gerät bestätigt oder eine Abweichung findet, trägt das dort (Deutsch und Englisch zusammen) und in der Protokolldatei des Geräts ein.
+
 ## Tests (ohne ESP32)
 
 ```bash

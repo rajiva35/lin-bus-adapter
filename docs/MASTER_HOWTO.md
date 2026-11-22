@@ -1,134 +1,188 @@
-# Howto: Vom USB-Debugger zum echten Master-Device (Dometic CI-Bus)
+# Howto: Vom Protokoll zum eigenen Master-Device (Beispiel: Dometic-Kühlschrank am CI-Bus)
 
 [🇩🇪 Deutsch](MASTER_HOWTO.md) | [🇬🇧 English](MASTER_HOWTO.en.md)
 
-> **Ziel:** Das CI-Bus-Protokoll des Dometic-Kühlschranks (RC/RCL/RCS/RCD 10) mit dem USB-Debugger **verifizieren**, dann die Firmware so anpassen, dass der Adapter als **autonomes Master-Device** (Heartbeat, Status-Abfrage, Schreiben nach SYNC-Regel) läuft.
+> **Ziel:** Dieses Dokument zeigt den Weg, wie man für ein Gerät an einem LIN-/CI-Bus ein **Master-Device** für diesen Adapter baut: vom Herausfinden des Protokolls
+> (Reverse Engineering) über das Verifizieren mit dem USB-Debugger bis zur C++-Klasse, die autonom läuft. Als Beispiel dient der **Dometic-Kühlschrank**
+> (RC/RCL/RCS/RCD 10). Das Howto zeigt nur die **Schritte**; Frames, Bits und Fehlercodes des Kühlschranks stehen in [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md).
 
-> **Warnung:** Das Protokoll stammt aus Community-Quellen (Stand 11.11.2026, Projekt `Morett85/esphome-dometic-cibus`, getestet an RCL 10.4EP). **Nicht von Dometic veröffentlicht.** Am Gerät prüfen (CI-Option im Menü aktivieren, Pinbelegung laut Montageanleitung). **Nachbau auf eigene Gefahr.**
+> **Warnung:** Das Dometic-Protokoll stammt aus Community-Quellen (Stand 11.11.2026, Projekt `Morett85/esphome-dometic-cibus`, getestet an einem RCL 10.4EP) und ist **nicht von
+> Dometic veröffentlicht**. Am Gerät prüfen (CI-Option im Menü aktivieren, Pinbelegung laut Montageanleitung). Ein falscher Steuerframe kann Betriebsart und Stufe verstellen.
+> **Nachbau auf eigene Gefahr.**
+
+> **Pflege:** Dieses Dokument wird beim Ausbau am echten Gerät mitgeführt. Jeder Schritt bekommt seinen Stand, sobald er am Gerät bestätigt ist. Deutsch und Englisch werden **gemeinsam** geändert.
+
+**Stand der Verifikation (Stand 22.11.2026):**
+
+| Schritt | Stand |
+|---|---|
+| Adapter als Master: Header senden, Echo prüfen (§3) | am Gerät bestätigt (Echo-Fehler durch den RX-Timeout des UART-Treibers behoben, siehe [LIN_MASTER.md](LIN_MASTER.md)) |
+| Kühlschrank lesen, Status `0x0C` (§4) | offen |
+| Kühlschrank steuern, Frame `0x0B` mit SYNC (§5) | offen |
+| C++-Device `DometicFridge` (§7) und Host-Tests (§8) | offen |
+| MQTT und Home Assistant für das Gerät (§9) | offen |
+| Dauerbetrieb ohne W04 (§10) | offen |
 
 ---
+
+## Überblick
+
+| Phase | Ziel | Werkzeug |
+|---|---|---|
+| 1. Protokoll sammeln | Baudrate, IDs, Prüfsumme, Bedeutung der Bytes | Community-Quellen, Anleitung, **Observer/Sniffer** des Adapters |
+| 2. Adapter vorbereiten | Rolle Master, Parameter | `role`, `lin …`, `cfg …` |
+| 3. Bus prüfen | Break, Sync, Echo, Timing | `lin hdr`, Oszilloskop |
+| 4. Lesen | Slave antwortet, Prüfsumme und Bytes plausibel | `lin rx`, `lin trace` |
+| 5. Schreiben | Steuerframe wirkt, Gerät bestätigt | `lin tx`, `lin txrx` |
+| 6. Werte speichern | Konfiguration überlebt Neustart und OTA | `cfg save` |
+| 7. C++-Device | Heartbeat, Status, Schreiblogik autonom | `MasterDevice` |
+| 8. Host-Test | Logik ohne Hardware absichern | `host_test/` |
+| 9. MQTT/HA, Dauertest | Bedienung und Zuverlässigkeit | MQTT, `status`, Log |
+
+Die Phasen 2 bis 6 macht man **mit dem USB-Debugger von Hand**. Erst wenn jedes Detail am Gerät bestätigt ist, wird es in Phase 7 zu Code. So sucht man Fehler im Protokoll nicht im eigenen Programm.
 
 ## 0. Voraussetzungen
 
 | Was | Woher |
-|-----|-------|
+|---|---|
 | Adapter-Hardware (ESP32 + TJA1021) | [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md) |
-| Firmware geflasht, USB-Konsole erreichbar (115200 Baud) | [ENTWICKLUNG.md](ENTWICKLUNG.md) → „Flashen beim Entwickeln“ |
-| Kühlschrank am CI-Bus angeschlossen, 12 V versorgt, **CI-Option im Menü aktiviert** | Pekaway-Doku, Dometic-Anleitung |
-| Oszilloskop / Logikanalysator (optional, für Break-Messung) | [LIN_MASTER.md](LIN_MASTER.md) § Break messen |
+| Firmware geflasht, USB-Konsole erreichbar (115200 Baud) | [ENTWICKLUNG.md](ENTWICKLUNG.md), Abschnitt „Flashen beim Entwickeln“ |
+| Gerät am Bus, 12 V versorgt, **beim Kühlschrank: CI-Option im Menü aktiviert** | Gerätedoku, Montageanleitung |
+| Oszilloskop oder Logikanalysator (optional, für Break und Timing) | [LIN_MASTER.md](LIN_MASTER.md), Abschnitt „Break messen“ |
 
 ---
 
-## 1. Rolle auf Master umstellen (einmalig)
+## 1. Protokoll herausfinden (Reverse Engineering)
+
+Ziel ist eine **Protokollbeschreibung** als eigene Datei im Stil von [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md): Quellen, physikalische Parameter, Frames Byte für Byte, Fehlercodes und
+ein **Status je Aussage** („Quelle“ oder „am Gerät bestätigt“). Alles, was nur aus einer Quelle stammt, gilt als unverifiziert, bis es am Gerät bestätigt ist.
+
+**1.1 Quellen sammeln.** Gerätehersteller veröffentlichen CI-/LIN-Protokolle selten. Hilfreich sind:
+
+* Community-Projekte (ESPHome, Home Assistant, Foren) und deren Tabellenblätter. Beim Dometic ist das `Morett85/esphome-dometic-cibus`.
+* Montage- und Bedienungsanleitung: Welcher Anschluss, welche Option muss am Gerät aktiviert werden, welche Fehlercodes gibt es?
+* Typenschild und Baureihe notieren: Ein Protokoll gilt oft nur für eine Serie, nicht für jedes Modell.
+
+**1.2 Selbst mitschneiden (Sniffer).** Gibt es am Bus schon einen funktionierenden Master (z. B. das Originalbediengerät), kann der Adapter **nur mithören** und nichts senden:
+
+```bash
+cfg set slave.observer on
+cfg set slave.baud 19200        # vermutete Baudrate, bei Bedarf variieren
+cfg set slave.stop 1
+cfg save
+reboot
+```
+
+Die Frames erscheinen im Log als INFO (Beschreibung: [USB_DEBUGGER.md](USB_DEBUGGER.md), „Observer / Sniffer einrichten“). Parallel zum Bus anschließen, nichts anderes senden.
+Wer eine Baudrate rät, erkennt die richtige daran, dass Header und Prüfsummen sauber erscheinen und keine unvollständigen Frames gemeldet werden. Alternativ ein Logikanalysator mit LIN-Decoder.
+
+**1.3 Bedeutung der Bytes herausfinden.** Eine Sache am Gerät ändern (Stufe, Modus, Ein/Aus), die Frames **vorher und nachher vergleichen** und festhalten, welches Bit sich bewegt hat.
+Dazu gehören auch: Welche IDs sendet der Master, welche der Slave (Status)? In welchem Takt kommt der Master-Frame (Heartbeat)? Was zeigt das Gerät, wenn der Master fehlt (beim Kühlschrank: **W04 „no CI master“**)?
+
+**1.4 Festhalten.** Alles in die Protokolldatei, mit Datum und Stand. Beispiel aus [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md) (laut Quelle): LIN 2.x, Adapter ist Master, 19200 8N1,
+Prüfsumme **enhanced**, Status in ID `0x0C` vom Kühlschrank, Steuerung in ID `0x0B` vom Master, Änderungen über einen **SYNC-Impuls** im Steuerframe.
+
+---
+
+## 2. Adapter als Master vorbereiten (einmalig)
 
 ```bash
 role set master
 reboot
+role                   # Ausgabe: "Gewählt: master, aktiv: master"
 ```
 
-> Prüfen: `role` → `aktiv=master`  
-> NVS-Schlüssel: `lba_role` (persistiert über Updates/OTA)
+> Die Rolle liegt im NVS (Namespace `lba_role`) und bleibt über Updates und OTA erhalten. „aktiv“ weicht ab, wenn die Bus-Prüfung beim Start fehlschlug (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)).
 
----
+**Master-Parameter prüfen.** Die Standardwerte kommen aus `menuconfig` und passen für den Dometic bereits (19200, 8N1, enhanced, Break 13,5 Bit, Echo an). Für ein anderes Gerät die Werte aus Phase 1 setzen
+(wirkt sofort im RAM, gespeichert wird erst in §6):
 
-## 2. Master-Standardwerte prüfen / setzen (RAM, noch nicht speichern)
-
-| Einstellung | Befehl | Sollwert (Community) | Hinweis |
-|-------------|--------|----------------------|---------|
-| Baudrate | `lin baud 19200 1` | 19200, 8N1 | `master.baud` / `master.stop` |
-| Prüfsumme | `lin cs enhanced` | Enhanced (PID **mit** Parität) | `master.checksum` |
-| Break-Länge | `lin brk bits 13.5` | 13,5 Bit (Startwert) | `master.brk_bits`; Quelle nutzt ~18 Bit → ggf. `lin brk bits 18` |
-| Delimiter | `lin brk delim 0` | 0 µs extra | `master.delim` |
+| Einstellung | Befehl | Standard | `cfg`-Schlüssel |
+|---|---|---|---|
+| Baudrate, Stoppbits | `lin baud 19200 1` | 19200, 1 | `master.baud`, `master.stop` |
+| Prüfsumme | `lin cs enhanced` | enhanced (PID **mit** Parität) | `master.checksum` |
+| Break-Länge | `lin brk bits 13.5` | 13,5 Bit | `master.brk_bits` |
+| Delimiter extra | `lin brk delim 0` | 0 µs | `master.delim` |
 | Echo-Prüfung | `lin echo on` | an | `master.echo` |
-| Timeout-Faktor | *(Default 1,4)* | 1,4 | `master.resp` (nur via `cfg`) |
+| Antwort-Timeout-Faktor | (nur `cfg set master.resp 1.4`) | 1,4 | `master.resp` |
 
-Kontrolle:
-```bash
-lin status
-```
-zeigt alle berechneten Zeiten (Break, Delimiter, Header, Frame-Max, Antwort-Timeout).
+`lin status` zeigt alle berechneten Zeiten (Break, Delimiter, Header, Frame-Maximum, Antwort-Timeout) und die Zähler.
 
 ---
 
-## 3. Physikalischen Bus prüfen (nur Header, **keine** Datenframes)
-
-> Optional, nur wenn Oszilloskop vorhanden: Break und Timing am TX-Pin messen.
+## 3. Bus prüfen: nur Header, **keine** Datenframes
 
 ```bash
-lin hdr 0x3D 0 50      # Header (Break+Sync+PID 0x7D) alle 50 ms senden
-lin stop               # beenden
-lin status             # Break-, Echo-, Timing-Werte prüfen (werden übernommen)
+lin hdr 0x3D 100 50     # 100 Header (Break + Sync + PID 0x7D) im Abstand von 50 ms; Anzahl 0 = bis "lin stop"
+lin status              # Zähler: ok=100 echo=0 erwartet
 ```
 
-Wenn der Break zu kurz oder instabil ist: `lin brk bits 18` (→ ~937 µs) testen, dann **dauerhaft** in `menuconfig` (`LIN_MASTER_BREAK_BITS_X10 = 180`) oder per `cfg set master.brk_bits 18` + `cfg save`.
-
-**Erwartete Messwerte (Oszilloskop, optional):**
-- Break-Low ≥ 13,5 Bitzeiten (bei 19200 Bd → ≥ 703 µs; Quelle ~937 µs)
-- Delimiter > 104 µs
-- Sync-Bitbreite 104 µs
-- Header gesamt ≤ 5,25 ms
-
-> **Hinweis zur Break-Länge:** Der Standardwert von 13,5 Bit ist ein Näherungswert / Startwert. Kleine Abweichungen zwischen der theoretischen und der gemessenen Break-Länge sind normal (die Quelle geht von ~18 Bit aus, der Code von 13,5 Bit). Solange die gemessenen Werte im akzeptablen Bereich liegen (≥ 13,5 Bit Low, Delimiter > 104 µs), ist kein Anpassung nötig.
+* Jeder `lin hdr` setzt die Zähler von `lin status` auf 0. Bei fester Anzahl meldet der Adapter am Ende `Header-Test beendet: N gesendet, M fehlgeschlagen`.
+* **`ECHO_ERROR`:** Der Adapter liest seine eigenen Sendedaten auf RX zurück. Fehlt das Echo, stimmt etwas an der Hardware nicht (Transceiver fehlt oder defekt, Kollision, Kurzschluss).
+  `lin trace on` zeigt dann die tatsächlich zurückgelesenen Bytes (`echo rx=[00 55]`, bei keinem Byte `echo rx=none`). Nur für Experimente ohne Transceiver `lin echo off`.
+* Mit Oszilloskop (Trigger auf die fallende Flanke am TX-Pin, 1 ms/div) bei **19200 Baud** (1 Bitzeit = 52,1 µs):
+  * Break-Low mindestens 13 Bitzeiten (Spezifikation: 677 µs), der Adapter sendet standardmäßig 13,5 Bit = 703 µs. Die Dometic-Quelle sendet ca. 18 Bit (937 µs).
+  * Delimiter (High nach dem Break) mindestens 1 Bitzeit (52 µs).
+  * Sync-Byte `0x55`: Bitbreite 52 µs.
+  * Header gesamt nominal etwa 1,8 ms, Spezifikation höchstens 2,48 ms.
+* Ist der Break zu kurz oder instabil (das Gerät antwortet nicht): `lin brk bits 18` testen, dauerhaft über `cfg set master.brk_bits 18` und `cfg save` (oder Kconfig `LIN_MASTER_BREAK_BITS_X10 = 180`).
+  Kleine Abweichungen zwischen Rechnung und Messung sind normal; solange die Mindestwerte eingehalten sind, ist keine Anpassung nötig.
 
 ---
 
-## 4. Bus und Slave mit `lin rx` ansprechen (Master-Request)
+## 4. Slave ansprechen und lesen (`lin rx`)
 
-> **Wichtig:** `lin rx 0x0C 8` ist **kein** passives "Mitabhören", sondern initiiert eine **Master-Subscribe-Anforderung** (SUBSCRIBE). Der Master fragt den Slave explizit nach seinen Status-Daten an – genau das, was in einem LIN-Bus mit einem Master und Slave(s) normalerweise jederzeit passiert.
-Wir prüfen, ob der Slave überhaupt vorhanden und antwortungsfähig ist, und wir Validieren das Protokoll (Prüfsumme, Byte-Inhalte, Timing), bevor wir erste Schreibversuche starten.
+> `lin rx 0x0C 8` ist **kein** passives Mitlesen, sondern eine **Master-Anforderung** (SUBSCRIBE): Der Master sendet den Header, der Slave antwortet. Hier prüfen wir, ob der Slave
+> vorhanden ist, und validieren das Protokoll (Prüfsumme, Bytes, Timing), **bevor** wir etwas schreiben.
 
-> **Ablauf:**
-> 1. `lin status` – Master-Konfiguration prüfen (Baudrate, Break, Checksum etc.)
-> 2. `lin trace on` – **alle** darauf folgenden Transaktionen loggen (wichtig: **vor** dem ersten `lin rx`!)
-> 3. `lin rx 0x0C 8` – Slave um Status anfordern (Subscribe PID 0x4C, 8 Bytes)
+```bash
+lin status                 # Master-Konfiguration prüfen
+lin trace on               # alle folgenden Transaktionen loggen (VOR dem ersten lin rx)
+lin rx 0x0C 8              # Status anfordern (PID 0x4C, 8 Datenbytes)
+```
 
-> **Erwartete Ausgabe** (Beispiel, an, DC12, Performance, Stufe 5, Kompressor aus):
-> ```
-> LIN SUB id=0x0C pid=0x4C enhanced len=8 [22 05 00 01 00 00 80 80] -> OK 3.2 ms
-> ```
+Beispielausgabe (Dometic: an, DC12, Performance, Stufe 5, Kompressor aus):
 
-> **Fehlerfälle (gründe für Abbruch vor Schritt 5):**
-> - `TIMEOUT` oder `CHECKSUM` → Baudrate/Prüfsumme/Break falsch (schritt 3 anpassen)
-> - `ECHO_ERROR` → Kollisionshardwareproblem
-> - Kein Frame nach einiger Sekunden → Slave nicht vorhanden oder CI-Option nicht aktiviert
+```
+LIN SUB id=0x0C pid=0x4C enhanced len=8 [22 05 00 01 00 00 80 80] -> OK 3.2 ms
+```
 
-> Wenn der Frame kommt und die Bytes plausibel sind (siehe Plausibilitätstabelle unten), kann es mit Schritt 5 (erster Steuerframe) weitergehen.
+**Fehlerfälle (hier abbrechen, nicht schreiben):**
 
-**Plausibilitätsprüfung:**
-| Byte | Erwartung (Beispiel) | Deutung |
-|------|---------------------|---------|
-| D0   | `0x22` = `0010 0010` | Bits 0-1=2 (DC12), Bits 3-4=0 (Performance), Bit 6=0 (Kompressor aus), Bit 5=1 |
-| D1   | `0x05` | Stufe 5 |
-| D2   | `0x00` | Verflüssigerlüfter aus |
-| D6   | `0x00` | Kein Fehler |
-| D7   | `0x80` | Bit 7=1 (ein), Bits 0-1=0 (Seite) |
+| Ausgabe | Bedeutung |
+|---|---|
+| `TIMEOUT` | Slave antwortet nicht: Baudrate, Break, Option am Gerät (CI aktiviert?), Verkabelung |
+| `CHECKSUM` | Antwort kam, Prüfsumme falsch: `lin cs enhanced-np` (PID ohne Parität) oder `classic` probieren, andere Baudrate testen |
+| `ECHO_ERROR` | Hardware, siehe §3 |
 
-Wenn Prüfsumme **nicht** OK:
-- `lin cs enhanced-np` probieren (PID **ohne** Parität)
-- Andere Baudrate testen: `lin baud 9600 2` (Truma-Standard), `lin baud 19200 2`
-- Abweichung in [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md) dokumentieren
+**Plausibilität (Dometic, Auszug):** D0 `0x22` = Versorgung DC12 (Bits 0–1 = 2), Modus Performance (Bits 3–4 = 0), Bit 5 = 1, Kompressor aus (Bit 6 = 0). D1 `0x05` = Stufe 5.
+D6 `0x80` = Fehlercode 0 (Bits 0–6), D7 `0x80` = eingeschaltet. **Ändert man am Gerät etwas, muss sich das passende Bit im nächsten Status ändern.** Das ist der Beweis, dass Bytes und Deutung stimmen.
+Abweichungen vom Dokumentierten gehören in die Protokolldatei.
 
 ---
 
-## 5. Ersten Steuerframe **mit SYNC** senden (TXRX-Methode empfohlen)
+## 5. Steuern: erster Schreibframe
 
-> Regel aus Quelle: **SYNC-Impuls** = Frame mit SYNC-Bit (D7 Bit 3=1) senden, ca. 40 ms warten, **denselben Frame ohne SYNC** senden, dann 0x0C lesen und bestätigen. Bei Abweichung wiederholen.
+> Vor dem ersten Schreiben: Der Status aus §4 kommt plausibel. Ein Steuerframe mit falschen Werten kann Betriebsart und Stufe verstellen. **Immer** die Bits, die das Gerät selbst vorgibt (beim Kühlschrank
+> die Versorgungsbits aus D0 des Status), aus dem zuletzt gelesenen Status übernehmen.
 
-> **Wichtig:** Ein einzelner `lin tx` → warten → `lin tx` → `lin rx` kann am USB-Debugger wegen der Tippverzögerung und des `wait`-Parameters nicht sauber nachvollzogen werden. Die `txrx`-Kommandos bauen die `wait`-Zeit in den Bus-Auftrag ein.
+Zwei Befehle schreiben: `lin tx <id> <Bytes…>` sendet einen Frame, `lin txrx <id> <Bytes…> rx <id> [len] [wait <ms>]` sendet einen Frame, wartet `wait` Millisekunden **innerhalb desselben Bus-Auftrags**
+und liest danach einen zweiten Frame (so geht kein anderer Verkehr dazwischen und die Wartezeit hängt nicht von der Tippgeschwindigkeit ab).
 
-**Empfohlene Vorgehensweise (`txrx` baut Wartezeit ein):**
+Beispiel Dometic (Stufe 4, Performance, an, DC12), Frame `0x0B`; die Bytes stehen in [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md):
 
 ```bash
-# Step 1: Frame WITH SYNC → ~40 ms Wartezeit → read status
-lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40
-
-# Step 2: Frame WITHOUT SYNC → read status
-lin txrx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 0
+lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40   # mit SYNC-Bit, nach 40 ms Status lesen
+lin txrx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 0    # derselbe Frame ohne SYNC, danach Status lesen
 ```
 
-Wenn der Status nach dem zweiten Frame **Stufe 4** zeigt → **Protokoll verifiziert**.
+Zeigt der Status danach **Stufe 4**, ist die Schreibrichtung verifiziert.
 
-> **Hinweis:** Ein einzelner `lin txrx` sendet nur **ein** Frame. Den kompletten SYNC-Impuls (mit SYNC → 40 ms warten → ohne SYNC) erfordert daher **zwei `lin txrx`** hintereinander. Die `wait 40` im ersten Kommando überbrückt die Tippverzögerung automatisch.
+> **Grenze des Debuggers (offen):** Die Quelle beschreibt den SYNC-Impuls als *Frame mit SYNC, rund 40 ms warten, derselbe Frame ohne SYNC*, also zwei **Schreib**frames im Abstand von 40 ms.
+> `lin txrx` legt die Wartezeit aber zwischen einen Schreib- und einen **Lese**frame. Mit den beiden Befehlen oben liegen deshalb mehrere Sekunden (Tippzeit) zwischen den beiden Steuerframes.
+> Ob der Kühlschrank das annimmt, ist am Gerät zu prüfen und hier einzutragen. Der exakte Ablauf (beide Frames mit 40 ms Abstand in **einem** Bus-Auftrag) entsteht erst im C++-Device mit `LinMaster::execute_pair()` (§7).
+>
+> Während der Handversuche sendet niemand den Heartbeat. Der Kühlschrank kann deshalb **W04 „no CI master“** zeigen. Das ist hier erwartbar und verschwindet mit dem Device aus §7.
 
 ---
 
@@ -145,102 +199,149 @@ cfg set master.resp 1.4
 cfg save
 ```
 
-> Ab jetzt gilt nach jedem `reboot` / OTA diese Konfiguration.
+Nach jedem `reboot` und OTA gilt diese Konfiguration. Danach alles aus §2 bis §5 einmal ohne Handeingriff wiederholen (`lin status`, `lin rx`).
 
 ---
 
-## 7. Nächste Schritte: Echtes Master-Device in Firmware umsetzen
+## 7. Das C++-Device (`MasterDevice`)
 
-Der USB-Debugger war nur **Verifikation**. Für den Produktivbetrieb braucht der Adapter einen **autonomen Master-Task** (`MasterDevice::poll()`), der:
+Der USB-Debugger war die **Verifikation**. Im Betrieb übernimmt ein `MasterDevice` den Bus. Seine Aufgaben beim Kühlschrank:
 
-1. **Heartbeat** sendet: Frame 0x0B **zyklisch (~1 s)** mit den **aus Status gelesenen Werten** (damit manuelle Änderungen am Gerät nicht überschrieben werden).
-2. **Status abfragt**: Frame 0x0C **zyklisch** lesen, Werte parsen, bei Änderung MQTT.publish.
-3. **Schreib-Logik** (MQTT → Bus): Nur nach **erfolgreichem Lesen** von 0x0C (Versorgungsbits D0 Bits 0-1 übernehmen), dann **SYNC-Puls** wie in Schritt 5, Bestätigung durch erneutes Lesen von 0x0C.
-4. **Fehlerbehandlung**: W04 „no CI master“ → Kühlschrank meldet Fehler, wenn Master ausfällt → Heartbeat muss **zuverlässig** laufen.
+1. **Status lesen:** Frame `0x0C` zyklisch (Status parsen, bei Änderung veröffentlichen).
+2. **Heartbeat senden:** Frame `0x0B` etwa **jede Sekunde**, mit den Werten **aus dem zuletzt gelesenen Status**, damit Änderungen am Gerät selbst nicht überschrieben werden.
+3. **Schreiben:** Nur wenn ein gültiger Status vorliegt. Dann SYNC-Impuls (Frame mit SYNC, 40 ms, Frame ohne SYNC), danach `0x0C` lesen und prüfen; bei Abweichung wiederholen.
+4. **Fehler behandeln:** Timeout oder Prüfsummenfehler zählen und nicht zum Schreiben führen. Fällt der Heartbeat aus, zeigt der Kühlschrank W04.
 
-**Code-Stellen (Stand Projekt):**
-- `components/lin_master/include/lin_master.h` → `MasterDevice` (virtuell: `type()`, `name()`, `poll()`)
-- `components/lin_master/src/lin_master.cpp` → `LinMaster::execute()`, `ScheduledFrame`
-- `main/` → Master-Task starten, `MasterDevice`-Instanzen **vor** `start_task()` registrieren
-- `components/mqtt/…` → MQTT-Commands (`climate/mode/set`, `climate/target_temperature/set` → in 0x0B übersetzen)
+**Bausteine im Projekt:**
 
-**Minimales Gerüst (Pseudocode):**
+| Datei | Zweck |
+|---|---|
+| `components/lin_master/lin_master.h` | `MasterDevice` (`type()`, `name()`, `poll(LinMaster&, now_ms)`), `Request`, `Result`, `LinMaster::execute()`, `execute_pair()`, `add_device()`, `enum class MASTER_DEVICE` |
+| `components/lin_master/lin_scheduled.*` | `ScheduledFrame`: kleinste Vorlage für ein Gerät (zyklischer Frame, Raster ca. 1 ms, kein Aufholen bei Verspätung) |
+| `main/main.cpp` | Master starten; Geräte **vor** `start_task()` mit `add_device()` anmelden (wie der Break-Test) |
+| `main/master_mqtt.*` | MQTT im Master-Betrieb (heute: `status`, `info/…` und Discovery des Adapters; Topics der Geräte kommen mit den Geräten) |
+| `host_test/test_lin_master.cpp` | Slave-Simulation für Host-Tests (§8) |
+
+**Schritte:**
+
+1. In `lin_master.h` einen Wert in `enum class MASTER_DEVICE` ergänzen (z. B. `DOMETIC`).
+2. Klasse von `MasterDevice` ableiten, Dateien unter `main/` oder `components/` anlegen und in `CMakeLists.txt` eintragen.
+3. Die **Frame-Bau-Funktion rein** halten (nur Bytes rein, Bytes raus, keine UART-Aufrufe): Sie ist dann auf dem Host testbar.
+4. Gerät in `main.cpp` anlegen und mit `add_device()` anmelden.
+5. Texte (Konsole, Log) wie überall über die Tabellen `lba_text_*.h` (siehe [LANGUAGE.md](LANGUAGE.md)); Konfigurationsschlüssel, falls nötig, in `main/config.cpp` und [CONFIG.md](CONFIG.md).
+
+**Minimales Gerüst** (gekürzt, `poll()` darf nur kurze Aktionen ausführen und nie blockierend warten, deshalb Zeitplan über `now_ms` statt `vTaskDelay`):
+
 ```cpp
-class DometicFridge : public MasterDevice {
-  LinMaster* master;
-  uint8_t last_status[8] = {};
-  bool status_valid = false;
+class DometicFridge : public lin::MasterDevice {
+ public:
+  lin::MASTER_DEVICE type() const override { return lin::MASTER_DEVICE::DOMETIC; }
+  const char *name() const override { return "dometic"; }
 
-  void poll() override {
-    // 1. Status lesen (Subcribe 0x0C)
-    auto r = master->execute(0x0C, LinMaster::SUBSCRIBE, 8, LIN_CS_ENHANCED);
-    if (r.result == OK) {
-      memcpy(last_status, r.data, 8);
-      status_valid = true;
-      // MQTT publish, falls geändert
+  void poll(lin::LinMaster &m, uint32_t now_ms) override {
+    // 1. Status lesen (Subscribe 0x0C, 8 Bytes); Prüfsumme: Standard des Masters (enhanced)
+    if (static_cast<int32_t>(now_ms - next_status_ms_) >= 0) {
+      next_status_ms_ = now_ms + STATUS_PERIOD_MS;
+      lin::Request rd;
+      rd.id = 0x0C; rd.type = lin::ReqType::SUBSCRIBE; rd.len = 8;
+      const lin::Result st = m.execute(rd);
+      if (st.status == lin::Status::OK) {
+        memcpy(status_, st.data, 8);
+        valid_ = true;
+        failures_ = 0;
+        // bei Änderung an MQTT melden
+      } else if (++failures_ >= MAX_FAILURES) {
+        valid_ = false;                       // ohne gültigen Status wird nichts geschrieben
+      }
+    }
+    if (!valid_) return;
+
+    // 2. Schreibauftrag (von MQTT oder Konsole gesetzt): SYNC-Impuls in EINEM Bus-Auftrag
+    if (pending_) {
+      pending_ = false;
+      m.execute_pair(control_request(status_, wanted_, /*sync=*/true), 40,
+                     control_request(status_, wanted_, /*sync=*/false));
+      next_status_ms_ = now_ms;               // danach sofort Status lesen und prüfen
+      return;
     }
 
-    // 2. Heartbeat senden (Publish 0x0B mit letzten Werten)
-    if (status_valid) {
-      uint8_t hb[8] = build_control_frame(last_status, /*sync=*/false);
-      master->execute(0x0B, LinMaster::PUBLISH, 8, LIN_CS_ENHANCED, hb);
-    }
-
-    // 3. Ausstehende MQTT-Schreibaufträge → SYNC-Puls + Bestätigung
-    if (pending_write && status_valid) {
-      uint8_t frame_sync[8]  = build_control_frame(last_status, /*sync=*/true,  new_values);
-      uint8_t frame_nosync[8] = build_control_frame(last_status, /*sync=*/false, new_values);
-      master->execute(0x0B, LinMaster::PUBLISH, 8, LIN_CS_ENHANCED, frame_sync);
-      vTaskDelay(pdMS_TO_TICKS(40));
-      master->execute(0x0B, LinMaster::PUBLISH, 8, LIN_CS_ENHANCED, frame_nosync);
-      // Bestätigung: 0x0C lesen & prüfen
-      pending_write = false;
+    // 3. Heartbeat (~1 s): derselbe Frame ohne SYNC mit den Werten aus dem Status
+    if (static_cast<int32_t>(now_ms - next_heartbeat_ms_) >= 0) {
+      next_heartbeat_ms_ = now_ms + HEARTBEAT_PERIOD_MS;
+      m.execute(control_request(status_, wanted_, /*sync=*/false));
     }
   }
 };
 ```
 
+`control_request()` ist die reine Bau-Funktion aus Schritt 3 (Byte-Layout: [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). `execute()` und `execute_pair()` blockieren für die Frame-Dauer (einige Millisekunden, beim SYNC-Impuls rund
+40 ms plus zwei Frames); das ist im eigenen Master-Task vertretbar, sollte aber bei vielen Geräten bedacht werden.
+
 ---
 
-## 8. Checkliste für „Echtes Master-Device“
+## 8. Host-Test ohne Hardware
+
+Die Logik wird **vor** dem ersten Einsatz am Gerät auf dem PC geprüft (`host_test/run_tests.sh`, siehe [ENTWICKLUNG.md](ENTWICKLUNG.md)). `test_lin_master.cpp` enthält eine Slave-Simulation,
+die auf bestimmte PIDs mit vorgegebenen Bytes antwortet. Dafür zu prüfen:
+
+* Die Frame-Bau-Funktion liefert für jede Kombination die erwarteten Bytes (Versorgungsbits aus dem Status, SYNC-Bit nur im SYNC-Frame).
+* **Kein** Schreiben ohne gültigen Status; nach mehreren Fehlschlägen wird der Status ungültig.
+* Der SYNC-Impuls sendet erst den Frame mit, dann den ohne SYNC, in dieser Reihenfolge und ohne anderen Verkehr dazwischen.
+* Der Heartbeat läuft im Takt weiter und verwendet die Werte aus dem Status, nicht den Wunschwert.
+* Fehlerpfade: Timeout, falsche Prüfsumme, Echo-Fehler.
+
+Zusätzlich lohnen **Mutationstests**: absichtlich Fehler einbauen (z. B. SYNC-Bit immer gesetzt, Statusbits nicht übernommen) und prüfen, dass ein Test fehlschlägt.
+
+---
+
+## 9. MQTT, Home Assistant und Dauertest
+
+* Topics und Home-Assistant-Entitäten des Geräts in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md) beschreiben und in `main/master_mqtt.*` anbinden. Befehle (z. B. Stufe, Modus) setzen nur einen Wunschwert; geschrieben wird vom Device nach §7.
+* Dauerbetrieb prüfen: WLAN/MQTT an und aus, OTA, Neustart, Broker weg. Das Gerät darf **keinen** Fehler (beim Kühlschrank W04) zeigen, und der Heartbeat darf nicht ausfallen.
+* `status` zeigt den freien Stack des Master-Tasks (`lin_master`); bei knappem Rest den Stack vergrößern.
+
+---
+
+## 10. Checkliste „Echtes Master-Device“
 
 | ✅ | Schritt |
 |----|---------|
-| ☐ | Hardware gebaut, CI-Bus verdrahtet, Kühlschrank CI-Option an |
-| ☐ | Rolle `master`, `reboot` |
-| ☐ | `lin status` → 19200 8N1, enhanced, Break 13.5 Bit |
-| ☐ | `lin hdr 0x3D 0 50` (optional: + Oszilloskop → Break/Delimiter/Sync OK) |
-| ☐ | `lin trace on` + `lin rx 0x0C 8` → plausible Status-Frames |
-| ☐ | `lin txrx 0x0B … 88 rx 0x0C 8 wait 40` + `lin txrx 0x0B … 80 rx 0x0C 8 wait 0` → Stufe geändert, Status bestätigt |
-| ☐ | `cfg save` |
-| ☐ | `DometicFridge` als `MasterDevice` implementiert, in `main` registriert |
-| ☐ | Heartbeat (~1 s), Status-Abfrage, SYNC-Schreiblogik, MQTT-Bridge laufen |
-| ☐ | Dauerbetrieb testen (WLAN/MQTT an/aus, OTA, Reboot) → Kühlschrank zeigt **kein W04** |
+| ☐ | Protokoll gesammelt und mitgeschnitten, Protokolldatei mit Status je Aussage |
+| ☐ | Hardware gebaut, Bus verdrahtet, Option am Gerät aktiviert |
+| ☐ | Rolle `master`, `reboot`, `role` zeigt „aktiv: master“ |
+| ☐ | `lin status`: Parameter wie in Phase 1 |
+| ☐ | `lin hdr` ohne Echo-Fehler (optional mit Oszilloskop: Break, Delimiter, Sync) |
+| ☐ | `lin trace on` + `lin rx` → plausible Status-Frames, Bits folgen den Änderungen am Gerät |
+| ☐ | Steuerframes mit SYNC: Gerät übernimmt die Änderung, Status bestätigt |
+| ☐ | `cfg save`, Test nach `reboot` |
+| ☐ | `MasterDevice` implementiert, Host-Tests und Mutationstests grün, in `main` angemeldet |
+| ☐ | Heartbeat, Status-Abfrage, SYNC-Schreiblogik, MQTT/HA laufen |
+| ☐ | Dauerbetrieb (WLAN/MQTT, OTA, Neustart): **kein** W04 |
 
 ---
 
-## 9. Referenzen (alle intern)
-
-- [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md) – Protokoll-Details, Frames, Fehlercodes
-- [USB_DEBUGGER.md](USB_DEBUGGER.md) – Alle `lin …` / `cfg …` / `log …` Befehle
-- [LIN_MASTER.md](LIN_MASTER.md) – Master-Architektur, Zeiten, Break-Messung, ScheduledFrame
-- [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md) – Hardware, Pins, Rollenumschaltung (IO27)
-- [CONFIG.md](CONFIG.md) – Kconfig-Defaults (`LIN_MASTER_BAUD`, `LIN_MASTER_BREAK_BITS_X10`, …)
-- [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md) – Topics, Discovery, HA-Integration
-- [ENTWICKLUNG.md](ENTWICKLUNG.md) – Build, Flash, Host-Tests
-
----
-
-## 10. Häufige Fallstricke
+## 11. Häufige Fallstricke
 
 | Symptom | Wahrscheinliche Ursache | Abhilfe |
-|---------|------------------------|---------|
-| `lin rx 0x0C` → `TIMEOUT` / `CHECKSUM` | Falsche Baudrate / Prüfsumme / Break | `lin baud …`, `lin cs …`, `lin brk bits …` systematisch durchprobieren |
-| Status kommt, aber Werte **stimmen nicht** (z. B. Stufe immer 0) | Falsche PID-Parität / Byte-Reihenfolge | `lin cs enhanced-np` testen; Raw-Bytes mit Quelle abgleichen |
-| `lin tx 0x0B` → Kühlschrank stellt **falsche** Stufe ein | Versorgungsbits (D0 Bits 0-1) nicht aus Status übernommen | Immer erst `lin rx 0x0C` lesen, D0 Bits 0-1 in D0 des Steuerframes kopieren |
-| Nach Reboot/OTA ist Master weg | `role` nicht gespeichert / `cfg` nicht gesaved | `role set master` → `reboot` prüfen; `cfg save` nach Parameteränderung |
-| W04 „no CI master“ auf Display | Heartbeat fehlt / Master-Task abgestürzt / Watchdog | Stack prüfen (`status` → `lin_master` Task), Heartbeat-Logik hardening |
+|---|---|---|
+| `lin rx` → `TIMEOUT` oder `CHECKSUM` | Baudrate, Prüfsumme oder Break falsch | `lin baud …`, `lin cs …`, `lin brk bits …` systematisch durchprobieren |
+| `ECHO_ERROR` bei jedem Frame | Transceiver/Rückleitung fehlt oder defekt (nicht der Break) | `lin trace on` zeigt `echo rx=[…]`; Hardware prüfen |
+| Status kommt, Werte passen nicht (z. B. Stufe immer 0) | Parität der PID oder Byte-Reihenfolge | `lin cs enhanced-np` testen, Rohbytes mit der Quelle vergleichen |
+| Gerät stellt nach `lin tx` **falsche** Werte ein | Vom Gerät vorgegebene Bits nicht aus dem Status übernommen | Erst `lin rx` lesen, diese Bits in den Steuerframe kopieren |
+| Nach Neustart oder OTA ist der Master weg | Rolle oder `cfg` nicht gespeichert | `role set master`, `reboot`; `cfg save` nach Parameteränderung |
+| W04 „no CI master“ im Dauerbetrieb | Heartbeat fehlt, Master-Task blockiert oder abgestürzt, Watchdog | Stack prüfen (`status`, Task `lin_master`), Heartbeat-Takt und blockierende Aufrufe prüfen |
+| W04 nur während der Handversuche | Kein Heartbeat ohne Device | erwartbar, verschwindet mit dem Device (§7) |
 
 ---
 
-> **Nächster Meilenstein:** Wenn die Checkliste in §8 vollständig ✅ ist, läuft der Adapter als **echtes Master-Device** – autonom, MQTT-steuerbar, OTA-updatbar, ohne USB-Debugger.
+## 12. Referenzen
+
+* [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md): Protokoll des Beispielgeräts (Frames, Bits, Fehlercodes)
+* [USB_DEBUGGER.md](USB_DEBUGGER.md): alle `lin …`, `cfg …` und `log …` Befehle, Observer/Sniffer
+* [LIN_MASTER.md](LIN_MASTER.md): Master-Architektur, Zeiten, Break-Messung, `ScheduledFrame`
+* [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md): Hardware, Pins, Rollenumschaltung (IO27)
+* [CONFIG.md](CONFIG.md): Kconfig-Standardwerte (`LIN_MASTER_BAUD`, `LIN_MASTER_BREAK_BITS_X10`, …)
+* [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md): Topics, Discovery, Home Assistant
+* [ENTWICKLUNG.md](ENTWICKLUNG.md): Build, Flashen, Host-Tests
+
+> **Nächster Meilenstein:** Ist die Checkliste in §10 vollständig ✅, läuft der Adapter als **echtes Master-Device**: autonom, per MQTT steuerbar, OTA-fähig und ohne USB-Debugger.

@@ -73,6 +73,8 @@ Slaves, die noch nicht bereit sind, antworten nicht (Timeout wird übersprungen)
 
 ### Geräte
 
+Wie man ein eigenes Gerät baut: [MASTER_HOWTO.md](MASTER_HOWTO.md).
+
 `MasterDevice` (in `lin_master.h`): `type()`, `name()`, `poll()`. Im Master-Task wiederholt aufgerufen; ein Gerät reiht Aufträge ein
 oder führt `execute()` selbst aus. Die Aufzählung `MASTER_DEVICE` (analog `TRUMA_DEVICE`) enthält bisher `NONE` und `DEBUG`.
 Der **Debugger** ist kein Sondercode im Master, sondern die Konsole mit den `lin …`-Befehlen. Echte Geräte sind noch nicht umgesetzt.

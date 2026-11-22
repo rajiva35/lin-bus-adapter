@@ -89,6 +89,12 @@ Adjust the port in the examples (`COM3`, `/dev/ttyUSB0`). In PowerShell put `"@f
   (offset and size from the partition table, [OTA.en.md](OTA.en.md) section 1). Erase everything: `esptool.py -p COM3 erase_flash`.
 * From version 5 on, esptool prefers hyphens in commands and options (`write-flash`, `no-reset`); to my knowledge the underscore spelling still works, please check with your version.
 
+## Building your own master device
+
+How to build a master device for a device on the LIN/CI bus, from the protocol (reverse engineering, sniffer) through verification with the USB debugger to the C++ class and the host tests,
+is described in [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md) using the Dometic refrigerator as the example (protocol: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). The howto is **kept up to date** while the project grows on the real device:
+whoever confirms a step on the device or finds a deviation enters it there (German and English together) and in the device's protocol file.
+
 ## Tests (without ESP32)
 
 ```bash

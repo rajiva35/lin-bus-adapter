@@ -69,7 +69,7 @@ compressor overload · 35 E35 control overtemperature.
 2. Default checksum `enhanced` with parity PID (changed; `enhanced-np` remains selectable).
 3. The break mechanism ("lower the baud rate") matches the source; at 19200 baud 13.5 bits calculate to approx. 703 µs low (break baud rate 12800). The source sends with
    approx. 18 bits (937 µs); if the refrigerator does not accept the shorter break, try `lin brk bits 18`. **Measure.**
-4. A heartbeat task (frame 0x0B cyclic, read status 0x0C) is still missing; `MasterDevice::poll()` is intended for it.
+4. A heartbeat task (frame 0x0B cyclic, read status 0x0C) is still missing; `MasterDevice::poll()` is intended for it (procedure: [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md)).
 5. Write only after successfully reading the status (supply bits are taken from there).
 
 ## First test with the debugger (read only)

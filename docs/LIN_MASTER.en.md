@@ -72,6 +72,8 @@ timeout is skipped). Time budget per frame: default 1 s.
 
 ### Devices
 
+How to build your own device: [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md).
+
 `MasterDevice` (in `lin_master.h`): `type()`, `name()`, `poll()`. Called repeatedly in the master task; a device queues jobs or runs `execute()` itself. The
 enumeration `MASTER_DEVICE` (analogous to `TRUMA_DEVICE`) contains `NONE` and `DEBUG` so far. The **debugger** is not special code in the master but the console
 with the `lin …` commands. Real devices are not implemented yet.
