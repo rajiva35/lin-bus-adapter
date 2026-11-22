@@ -101,6 +101,14 @@ Auf der Platine gibt es außerdem (siehe Bestückungsplan):
 
 ---
 
+### Prinzip Hardware & Verdrahtung (Master Modus)
+
+```
+ Dometic Kühlschrank ── LIN ── LIN-Bus-Adapter
+```
+Der LIN-Bus-Adapter hängt als **einziger** Master am LIN-Bus, kein weiterer Master im Bus erlaubt.
+
+
 ### LIN-Bus-Adapter → RJ12 (Truma-Port)
 
 <img src="./images/PIN.png" width="300" alt="RJ12 Pin-Belegung">
@@ -109,6 +117,15 @@ Auf der Platine gibt es außerdem (siehe Bestückungsplan):
 |---|---|---|
 | Orange | LBA => LIN | RJ12 **Pin 3** |
 | Blau | LBA => GND | RJ12 **Pin 5** |
+
+### Prinzip Hardware & Verdrahtung (Slave Modus)
+
+```
+ Truma Heizung ── LIN ── CP Plus (Master)
+                   │
+                   └── LIN-Bus-Adapter
+```
+Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. Er ersetzt nichts und schaltet nichts um. Es gibt keinen Umschalter und keine Unterbrechung der Verbindung CP Plus ↔ Heizung.
 
 ---
 

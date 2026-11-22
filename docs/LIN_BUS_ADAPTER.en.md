@@ -101,6 +101,14 @@ The PCB also has (see the assembly plan):
 
 ---
 
+### Hardware & Wiring Principles (Master Mode)
+
+```
+ Dometic Fridge ── LIN ── LIN-Bus-Adapter
+```
+The LIN bus adapter acts as the **sole** master on the LIN bus; no other master is permitted on the bus.
+
+
 ### LIN bus adapter → RJ12 (Truma port)
 
 <img src="./images/PIN.png" width="300" alt="RJ12 pin assignment">
@@ -109,6 +117,15 @@ The PCB also has (see the assembly plan):
 |---|---|---|
 | Orange | LBA => LIN | RJ12 **pin 3** |
 | Blue | LBA => GND | RJ12 **pin 5** |
+
+### Hardware & Wiring Principles (Slave Mode)
+
+```
+ Truma Heater ── LIN ── CP Plus (Master)
+                   │
+                   └── LIN-Bus-Adapter
+```
+The LIN bus adapter is connected in **parallel** to the LIN bus, just like an actual iNet Box. It does not replace anything, nor does it switch anything. There is no switching mechanism, and the connection between the CP Plus ↔ heater is never interrupted.
 
 ---
 
