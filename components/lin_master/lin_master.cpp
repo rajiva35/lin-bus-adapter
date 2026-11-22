@@ -212,6 +212,18 @@ std::pair<Result, Result> LinMaster::execute_pair(const Request &first, uint32_t
   return out;
 }
 
+std::vector<Result> LinMaster::execute_sequence(const std::vector<SequenceStep> &steps) {
+  std::lock_guard<std::mutex> lock(exec_mutex_);
+  std::vector<Result> out;
+  const size_t n = steps.size() < kMaxSequenceSteps ? steps.size() : kMaxSequenceSteps;
+  for (size_t i = 0; i < n; i++) {
+    if (i > 0 && steps[i].wait_before_ms > 0)
+      vTaskDelay(pdMS_TO_TICKS(steps[i].wait_before_ms));
+    out.push_back(execute_locked(steps[i].rq));
+  }
+  return out;
+}
+
 void LinMaster::clear_stats() {
   std::lock_guard<std::mutex> lock(exec_mutex_);
   stats_ = Stats();

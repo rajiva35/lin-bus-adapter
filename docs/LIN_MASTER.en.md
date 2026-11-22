@@ -25,6 +25,10 @@ RC 10.4). The exact protocol has to be determined by reverse engineering.
 4. Check the echo (TX is read back on RX): deviation = `ECHO_ERROR` (collision/short circuit/no echo hardware). The wait is the transmission time of the bytes plus the delay of the UART driver (see below) plus 5 ms reserve. On `ECHO_ERROR` `lin trace` shows the bytes that were actually read back (`echo rx=[00 55]`, `echo rx=none` if none).
 5. Depending on the type: header only (`HEADER_ONLY`), master sends data + checksum (`PUBLISH`) or read the slave's response (`SUBSCRIBE`).
 
+**Several jobs in one bus job:** `execute_pair(first, wait_ms, second)` (send, pause, read or send) and `execute_sequence(steps)` (up to 8 steps, each with a pause before it)
+hold the bus mutex the whole time; no other traffic gets in between, and every step runs even after an error. Console: `lin txrx`, `lin txtx` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)).
+The pause runs on the FreeRTOS tick (1 ms) and overlaps with the frame gap.
+
 Result: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. On errors the received raw bytes are kept.
 
 ### Timing (calculated values, break 13.5 bits)

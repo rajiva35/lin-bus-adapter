@@ -166,21 +166,25 @@ Deviations from what is documented belong in the protocol file.
 > Before the first write: the status from §4 looks plausible. A control frame with wrong values can change operating mode and level. **Always** take the bits that the device specifies itself (for the refrigerator
 > the supply bits from D0 of the status) from the most recently read status.
 
-Two commands write: `lin tx <id> <bytes…>` sends a frame, `lin txrx <id> <bytes…> rx <id> [len] [wait <ms>]` sends a frame, waits `wait` milliseconds **within the same bus job**
-and then reads a second frame (so no other traffic gets in between and the wait does not depend on typing speed).
+Three commands write (all of them run **in one bus job**, no other traffic gets in between, and the pauses do not depend on typing speed):
 
-Dometic example (level 4, Performance, on, DC12), frame `0x0B`; the bytes are in [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md):
+| Command | Sequence |
+|---|---|
+| `lin tx <id> <bytes…>` | send one frame |
+| `lin txrx <id> <bytes…> rx <id> [len] [wait <ms>]` | send a frame, wait `wait` ms, **read** one frame |
+| `lin txtx <id> <bytes…> tx <id> <bytes…> [rx <id> [len]] [wait <ms>]` | send a frame, wait `wait` ms, **send a second frame**, optionally read one frame afterwards |
+
+Dometic example (level 4, Performance, on, DC12), frame `0x0B`; the bytes are in [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md). The source's **SYNC pulse** (*frame with SYNC, wait about 40 ms, same frame without SYNC, then read the status*) is exactly one `lin txtx`:
 
 ```bash
-lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40   # with SYNC bit, read status after 40 ms
-lin txrx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 0    # same frame without SYNC, then read status
+lin txtx 0x0B 22 04 80 00 00 00 00 88 tx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 40
 ```
 
-If the status then shows **level 4**, the write direction is verified.
+If the status then shows **level 4**, the write direction is verified. To cross-check the source, pause and order can be varied (`wait 20`, `wait 80`, only the first frame with `lin txrx`):
+that shows how exactly the refrigerator takes the 40 ms and whether the SYNC frame alone is enough. **Enter the results here.**
 
-> **Limit of the debugger (open):** The source describes the SYNC pulse as *frame with SYNC, wait about 40 ms, same frame without SYNC*, i.e. two **write** frames 40 ms apart.
-> `lin txrx` puts the wait between a write frame and a **read** frame, though. With the two commands above there are therefore several seconds (typing time) between the two control frames.
-> Whether the refrigerator accepts that has to be checked on the device and entered here. The exact sequence (both frames 40 ms apart in **one** bus job) arises only in the C++ device with `LinMaster::execute_pair()` (§7).
+> The pause runs on the FreeRTOS tick (1 ms) and overlaps with the master's normal frame gap; it is therefore accurate to about 1 ms and at least `wait` long. Measure it with an oscilloscope
+> between the two headers if you want to know.
 >
 > During the manual experiments nobody sends the heartbeat. The refrigerator may therefore show **W04 "no CI master"**. That is expected here and disappears with the device from §7.
 
@@ -216,7 +220,7 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 
 | File | Purpose |
 |---|---|
-| `components/lin_master/lin_master.h` | `MasterDevice` (`type()`, `name()`, `poll(LinMaster&, now_ms)`), `Request`, `Result`, `LinMaster::execute()`, `execute_pair()`, `add_device()`, `enum class MASTER_DEVICE` |
+| `components/lin_master/lin_master.h` | `MasterDevice` (`type()`, `name()`, `poll(LinMaster&, now_ms)`), `Request`, `Result`, `LinMaster::execute()`, `execute_pair()`, `execute_sequence()`, `add_device()`, `enum class MASTER_DEVICE` |
 | `components/lin_master/lin_scheduled.*` | `ScheduledFrame`: smallest template for a device (cyclic frame, grid about 1 ms, no catching up when late) |
 | `main/main.cpp` | start the master; register devices with `add_device()` **before** `start_task()` (like the break test) |
 | `main/master_mqtt.*` | MQTT in master operation (today: `status`, `info/…` and the adapter's discovery; the devices' topics come with the devices) |
@@ -259,9 +263,11 @@ class DometicFridge : public lin::MasterDevice {
     // 2. Pending write (set by MQTT or console): SYNC pulse in ONE bus job
     if (pending_) {
       pending_ = false;
-      m.execute_pair(control_request(status_, wanted_, /*sync=*/true), 40,
-                     control_request(status_, wanted_, /*sync=*/false));
-      next_status_ms_ = now_ms;               // then read the status at once and check
+      m.execute_sequence({{control_request(status_, wanted_, /*sync=*/true), 0},
+                          {control_request(status_, wanted_, /*sync=*/false), 40},   // 40 ms after the first
+                          {status_request(), 0}});                                   // then read the status (subscribe 0x0C)
+      // check the result of the read frame (level as wanted?), write again on deviation
+      next_status_ms_ = now_ms + STATUS_PERIOD_MS;
       return;
     }
 
@@ -274,7 +280,7 @@ class DometicFridge : public lin::MasterDevice {
 };
 ```
 
-`control_request()` is the pure building function from step 3 (byte layout: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). `execute()` and `execute_pair()` block for the frame duration (a few milliseconds, for the SYNC pulse about
+`control_request()` is the pure building function from step 3 (byte layout: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). `execute()`, `execute_pair()` and `execute_sequence()` (several jobs in one bus job, like `lin txtx`) block for the frame duration (a few milliseconds, for the SYNC pulse about
 40 ms plus two frames); that is acceptable in the master's own task, but should be considered with many devices.
 
 ---

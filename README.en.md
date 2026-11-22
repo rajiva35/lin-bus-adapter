@@ -32,7 +32,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
    This project combines the firmware with a **solid hardware solution**: an adapter box in a proper enclosure that brings all connections to the outside
    (see [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md)).
 2. **Slave and master in one device.** Most projects are limited to the client side, i.e. the emulation of a Truma iNet box. The LIN bus (CI bus) can do much more,
-   especially in master mode. The adapter handles **both roles**, selected simply by configuration over the USB interface (first master target: a Dometic refrigerator, work in progress).
+   especially in master mode. The adapter handles **both roles**, selected simply by configuration over the USB interface.
 3. **A tool for protocol analysis.** The adapter is more than a box that controls external devices. The **USB debugger** for master and slave makes it a working tool for developers:
    it can **record the bus** (sniffer) and, as a freely controllable master, put **your own frames** on the bus.
 4. **Open to the community.** The concept invites extensions. The [master howto](docs/MASTER_HOWTO.en.md) shows step by step how to get to your own master device,

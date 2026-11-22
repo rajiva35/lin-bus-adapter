@@ -32,7 +32,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
    Dieses Projekt verbindet die Firmware mit einer **soliden Hardwarelösung**: einer Adapterbox in einem ordentlichen Gehäuse, die alle Anschlüsse nach außen führt
    (siehe [LIN-Bus-Adapter-Modul](docs/LIN_BUS_ADAPTER.md)).
 2. **Slave und Master in einem Gerät.** Die meisten Projekte beschränken sich auf die Client-Seite, also die Emulation einer Truma iNet-Box. Der LIN-Bus (CI-Bus) kann aber viel mehr,
-   besonders im Master-Modus. Der Adapter beherrscht **beide Rollen**, gewählt einfach per Konfiguration über die USB-Schnittstelle (erstes Master-Ziel: ein Dometic-Kühlschrank, in Arbeit).
+   besonders im Master-Modus. Der Adapter beherrscht **beide Rollen**, gewählt einfach per Konfiguration über die USB-Schnittstelle.
 3. **Ein Werkzeug für die Protokollanalyse.** Der Adapter ist mehr als eine Box, die externe Geräte steuert. Der **USB-Debugger** für Master und Slave macht ihn zum Arbeitswerkzeug für Entwickler:
    Er kann den Bus **mitschneiden** (Sniffer) und als frei steuerbarer Master **eigene Frames** auf den Bus legen.
 4. **Offen für die Community.** Das Konzept lädt zum Erweitern ein. Das [Master-HowTo](docs/MASTER_HOWTO.md) zeigt Schritt für Schritt, wie man zu einem eigenen Master-Device kommt,

@@ -166,21 +166,25 @@ Abweichungen vom Dokumentierten gehören in die Protokolldatei.
 > Vor dem ersten Schreiben: Der Status aus §4 kommt plausibel. Ein Steuerframe mit falschen Werten kann Betriebsart und Stufe verstellen. **Immer** die Bits, die das Gerät selbst vorgibt (beim Kühlschrank
 > die Versorgungsbits aus D0 des Status), aus dem zuletzt gelesenen Status übernehmen.
 
-Zwei Befehle schreiben: `lin tx <id> <Bytes…>` sendet einen Frame, `lin txrx <id> <Bytes…> rx <id> [len] [wait <ms>]` sendet einen Frame, wartet `wait` Millisekunden **innerhalb desselben Bus-Auftrags**
-und liest danach einen zweiten Frame (so geht kein anderer Verkehr dazwischen und die Wartezeit hängt nicht von der Tippgeschwindigkeit ab).
+Drei Befehle schreiben (alle laufen **in einem Bus-Auftrag**, es kommt kein anderer Verkehr dazwischen, und die Pausen hängen nicht von der Tippgeschwindigkeit ab):
 
-Beispiel Dometic (Stufe 4, Performance, an, DC12), Frame `0x0B`; die Bytes stehen in [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md):
+| Befehl | Ablauf |
+|---|---|
+| `lin tx <id> <Bytes…>` | ein Frame senden |
+| `lin txrx <id> <Bytes…> rx <id> [len] [wait <ms>]` | Frame senden, `wait` ms warten, einen Frame **lesen** |
+| `lin txtx <id> <Bytes…> tx <id> <Bytes…> [rx <id> [len]] [wait <ms>]` | Frame senden, `wait` ms warten, **zweiten Frame senden**, optional danach einen Frame lesen |
+
+Beispiel Dometic (Stufe 4, Performance, an, DC12), Frame `0x0B`; die Bytes stehen in [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md). Der **SYNC-Impuls** der Quelle (*Frame mit SYNC, rund 40 ms warten, derselbe Frame ohne SYNC, danach Status lesen*) ist genau ein `lin txtx`:
 
 ```bash
-lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40   # mit SYNC-Bit, nach 40 ms Status lesen
-lin txrx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 0    # derselbe Frame ohne SYNC, danach Status lesen
+lin txtx 0x0B 22 04 80 00 00 00 00 88 tx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 40
 ```
 
-Zeigt der Status danach **Stufe 4**, ist die Schreibrichtung verifiziert.
+Zeigt der Status danach **Stufe 4**, ist die Schreibrichtung verifiziert. Zum Gegenprüfen der Quelle lassen sich Pause und Reihenfolge variieren (`wait 20`, `wait 80`, ohne zweiten Frame mit `lin txrx`):
+So findet man heraus, wie genau der Kühlschrank die 40 ms nimmt und ob der SYNC-Frame allein reicht. **Ergebnisse hier eintragen.**
 
-> **Grenze des Debuggers (offen):** Die Quelle beschreibt den SYNC-Impuls als *Frame mit SYNC, rund 40 ms warten, derselbe Frame ohne SYNC*, also zwei **Schreib**frames im Abstand von 40 ms.
-> `lin txrx` legt die Wartezeit aber zwischen einen Schreib- und einen **Lese**frame. Mit den beiden Befehlen oben liegen deshalb mehrere Sekunden (Tippzeit) zwischen den beiden Steuerframes.
-> Ob der Kühlschrank das annimmt, ist am Gerät zu prüfen und hier einzutragen. Der exakte Ablauf (beide Frames mit 40 ms Abstand in **einem** Bus-Auftrag) entsteht erst im C++-Device mit `LinMaster::execute_pair()` (§7).
+> Die Pause läuft über den FreeRTOS-Tick (1 ms) und überlappt mit dem normalen Frame-Abstand des Masters; sie ist also auf etwa 1 ms genau und mindestens `wait` lang. Wer es wissen will, misst sie am Oszilloskop
+> zwischen den beiden Headern.
 >
 > Während der Handversuche sendet niemand den Heartbeat. Der Kühlschrank kann deshalb **W04 „no CI master“** zeigen. Das ist hier erwartbar und verschwindet mit dem Device aus §7.
 
@@ -216,7 +220,7 @@ Der USB-Debugger war die **Verifikation**. Im Betrieb übernimmt ein `MasterDevi
 
 | Datei | Zweck |
 |---|---|
-| `components/lin_master/lin_master.h` | `MasterDevice` (`type()`, `name()`, `poll(LinMaster&, now_ms)`), `Request`, `Result`, `LinMaster::execute()`, `execute_pair()`, `add_device()`, `enum class MASTER_DEVICE` |
+| `components/lin_master/lin_master.h` | `MasterDevice` (`type()`, `name()`, `poll(LinMaster&, now_ms)`), `Request`, `Result`, `LinMaster::execute()`, `execute_pair()`, `execute_sequence()`, `add_device()`, `enum class MASTER_DEVICE` |
 | `components/lin_master/lin_scheduled.*` | `ScheduledFrame`: kleinste Vorlage für ein Gerät (zyklischer Frame, Raster ca. 1 ms, kein Aufholen bei Verspätung) |
 | `main/main.cpp` | Master starten; Geräte **vor** `start_task()` mit `add_device()` anmelden (wie der Break-Test) |
 | `main/master_mqtt.*` | MQTT im Master-Betrieb (heute: `status`, `info/…` und Discovery des Adapters; Topics der Geräte kommen mit den Geräten) |
@@ -259,9 +263,11 @@ class DometicFridge : public lin::MasterDevice {
     // 2. Schreibauftrag (von MQTT oder Konsole gesetzt): SYNC-Impuls in EINEM Bus-Auftrag
     if (pending_) {
       pending_ = false;
-      m.execute_pair(control_request(status_, wanted_, /*sync=*/true), 40,
-                     control_request(status_, wanted_, /*sync=*/false));
-      next_status_ms_ = now_ms;               // danach sofort Status lesen und prüfen
+      m.execute_sequence({{control_request(status_, wanted_, /*sync=*/true), 0},
+                          {control_request(status_, wanted_, /*sync=*/false), 40},   // 40 ms nach dem ersten
+                          {status_request(), 0}});                                   // danach Status lesen (Subscribe 0x0C)
+      // das Ergebnis des Lese-Frames prüfen (Stufe wie gewünscht?), bei Abweichung erneut schreiben
+      next_status_ms_ = now_ms + STATUS_PERIOD_MS;
       return;
     }
 
@@ -274,7 +280,7 @@ class DometicFridge : public lin::MasterDevice {
 };
 ```
 
-`control_request()` ist die reine Bau-Funktion aus Schritt 3 (Byte-Layout: [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). `execute()` und `execute_pair()` blockieren für die Frame-Dauer (einige Millisekunden, beim SYNC-Impuls rund
+`control_request()` ist die reine Bau-Funktion aus Schritt 3 (Byte-Layout: [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). `execute()`, `execute_pair()` und `execute_sequence()` (mehrere Aufträge in einem Bus-Auftrag, wie `lin txtx`) blockieren für die Frame-Dauer (einige Millisekunden, beim SYNC-Impuls rund
 40 ms plus zwei Frames); das ist im eigenen Master-Task vertretbar, sollte aber bei vielen Geräten bedacht werden.
 
 ---

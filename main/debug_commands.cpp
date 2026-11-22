@@ -348,6 +348,93 @@ void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
   c.console->print(format_lin_result(tx, res.first) + "\n" + format_lin_result(rx, res.second));
 }
 
+// lin txtx <id> <hex…> tx <id> <hex…> [rx <id> [len 0..8]] [wait <ms>] [classic|enhanced|enhanced-np]
+// Zwei Sende-Frames mit Pause dazwischen (wait, Standard 0) und optional ein Lese-Frame danach, alles in einem Bus-Auftrag.
+// Z. B. ein Frame mit gesetztem Flag, 40 ms Pause, derselbe Frame ohne Flag, danach den Status lesen.
+void lin_txtx(DebugContext &c, const std::vector<std::string> &a) {
+  static const char *const usage = LBA_T_LIN_USAGE_TXTX;
+  unsigned long id1, id2, id3 = 0;
+  if (a.size() < 5 || !parse_num(a[1], 63, &id1)) {
+    c.console->print(usage);
+    return;
+  }
+  lin::Request t1, t2, rx;
+  t1.id = static_cast<uint8_t>(id1);
+  t1.type = lin::ReqType::PUBLISH;
+  t2.type = lin::ReqType::PUBLISH;
+  rx.type = lin::ReqType::SUBSCRIBE;
+  size_t i = 2;
+  for (; i < a.size() && lower(a[i]) != "tx"; i++) {
+    if (t1.len >= 8 || !parse_hex_byte(a[i], &t1.data[t1.len])) {
+      c.console->print(LBA_T_LIN_BAD_DATA_BYTE_A + a[i] + LBA_T_LIN_BAD_DATA_BYTE_B);
+      return;
+    }
+    t1.len++;
+  }
+  if (t1.len == 0 || i + 1 >= a.size() || !parse_num(a[i + 1], 63, &id2)) {
+    c.console->print(usage);
+    return;
+  }
+  t2.id = static_cast<uint8_t>(id2);
+  lin::Checksum cs;
+  for (i += 2; i < a.size(); i++) {  // Daten des zweiten Frames, bis ein Schlüsselwort kommt
+    const std::string w = lower(a[i]);
+    if (w == "rx" || w == "wait" || parse_checksum(a[i], &cs))
+      break;
+    if (t2.len >= 8 || !parse_hex_byte(a[i], &t2.data[t2.len])) {
+      c.console->print(LBA_T_LIN_BAD_DATA_BYTE_A + a[i] + LBA_T_LIN_BAD_DATA_BYTE_B);
+      return;
+    }
+    t2.len++;
+  }
+  if (t2.len == 0) {
+    c.console->print(usage);
+    return;
+  }
+  bool with_rx = false;
+  unsigned long wait_ms = 0;
+  for (; i < a.size(); i++) {
+    unsigned long v;
+    if (lower(a[i]) == "wait") {
+      if (i + 1 >= a.size() || !parse_num(a[i + 1], 5000, &wait_ms)) {
+        c.console->print(usage);
+        return;
+      }
+      i++;
+    } else if (lower(a[i]) == "rx") {
+      if (with_rx || i + 1 >= a.size() || !parse_num(a[i + 1], 63, &id3)) {
+        c.console->print(usage);
+        return;
+      }
+      with_rx = true;
+      rx.id = static_cast<uint8_t>(id3);
+      i++;
+      if (i + 1 < a.size() && parse_num(a[i + 1], 8, &v)) {  // optionale Länge
+        rx.len = static_cast<uint8_t>(v);
+        i++;
+      }
+    } else if (parse_checksum(a[i], &cs)) {
+      t1.checksum = cs;
+      t2.checksum = cs;
+      rx.checksum = cs;
+    } else {
+      c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + "'");
+      return;
+    }
+  }
+  std::vector<lin::LinMaster::SequenceStep> steps;
+  steps.push_back({t1, 0});
+  steps.push_back({t2, static_cast<uint32_t>(wait_ms)});
+  if (with_rx)
+    steps.push_back({rx, 0});
+  CmdScope scope;
+  const auto res = c.master->execute_sequence(steps);
+  std::string out;
+  for (size_t k = 0; k < res.size(); k++)
+    out += (k ? "\n" : "") + format_lin_result(steps[k].rq, res[k]);
+  c.console->print(out);
+}
+
 // lin baud [<rate> [1|2]]  Baudrate/Stoppbits des Masters zur Laufzeit ändern (nur RAM, bis "cfg save").
 void lin_baud(DebugContext &c, const std::vector<std::string> &a) {
   const lin::MasterConfig &cfg = c.master->config();
@@ -381,6 +468,8 @@ void lin_command(DebugContext &c, const std::vector<std::string> &a) {
     lin_status(c);
   } else if (sub == "txrx") {
     lin_txrx(c, args);
+  } else if (sub == "txtx") {
+    lin_txtx(c, args);
   } else if (sub == "baud") {
     lin_baud(c, args);
   } else if (sub == "trace") {

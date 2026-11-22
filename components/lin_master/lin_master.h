@@ -132,6 +132,16 @@ class LinMaster {
   // trotzdem antwortet). Gibt beide Ergebnisse zurück.
   std::pair<Result, Result> execute_pair(const Request &first, uint32_t wait_ms, const Request &second);
 
+  // Mehrere Aufträge unmittelbar nacheinander in EINEM Bus-Auftrag (der Mutex wird die ganze Zeit gehalten, kein anderer Verkehr dazwischen).
+  // wait_before_ms = Pause vor diesem Schritt (beim ersten Schritt ohne Wirkung). Jeder Schritt läuft, auch wenn ein früherer fehlschlägt.
+  // Typisch: Frame mit Flag senden, Pause, Frame ohne Flag senden, danach den Status lesen. Höchstens kMaxSequenceSteps Schritte.
+  struct SequenceStep {
+    Request rq;
+    uint32_t wait_before_ms = 0;
+  };
+  static constexpr size_t kMaxSequenceSteps = 8;
+  std::vector<Result> execute_sequence(const std::vector<SequenceStep> &steps);
+
   // Baudrate und Stoppbits zur Laufzeit ändern (Break-Berechnung folgt). ESP_ERR_INVALID_ARG bei unzulässigen Werten.
   // Vor setup() wirkt die Änderung beim nächsten setup().
   esp_err_t set_line(uint32_t baud, uint8_t stop_bits);

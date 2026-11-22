@@ -64,6 +64,7 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | send a frame, 1..8 data bytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | read a response, `0` = automatic length |
 | `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | send and immediately afterwards read a response frame, one bus job without typing delay. The read also runs if the send fails. The checksum applies to both frames |
+| `lin txtx <id> <hex…> tx <id> <hex…> [rx <id> [len 0..8]] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | two transmit frames with a pause in between (`wait`, default 0) and optionally one read frame afterwards, one bus job. E.g. frame with a flag set, 40 ms, same frame without the flag, read the status (SYNC pulse). Every step runs even if an earlier one fails. The checksum applies to all frames |
 | `lin baud [<rate 1200..20000> [1\|2]]` | show or change the master's baud rate/stop bits at runtime (the break baud rate is recalculated; RAM only) |
 | `lin diag <nad> <sid> [hex…]` | diagnostic request, print the response |
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | show/change break parameters (RAM only) |
@@ -76,8 +77,8 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 `LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] -> OK 12.3 ms`.
 
 `lin tx` and `lin diag` send **real frames onto the bus**. On a bus with real devices they can change settings. There is deliberately no `lin scan`
-(query all IDs). **`lin tx` does not fetch a response** (a publish frame has no slave response in LIN); for "send, then read" use `lin txrx`, e.g. for the
-Dometic control frame: `lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40`.
+(query all IDs). **`lin tx` does not fetch a response** (a publish frame has no slave response in LIN); for "send, then read" use `lin txrx`, for "send, pause, send" use `lin txtx`, e.g. for the SYNC pulse of the Dometic control frame:
+`lin txtx 0x0B 22 04 80 00 00 00 00 88 tx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 40`.
 
 `lin brk/cs/echo/baud` change the running master and take over the state as an *unsaved* change in `cfg`; once a good value is found only `cfg save` is
 needed.

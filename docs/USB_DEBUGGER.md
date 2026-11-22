@@ -64,6 +64,7 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | Frame senden, 1..8 Datenbytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | Antwort lesen, `0` = Länge automatisch |
 | `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | Senden und unmittelbar danach einen Antwort-Frame lesen, ein Bus-Auftrag ohne Tippverzögerung. Der Lesevorgang läuft auch, wenn das Senden fehlschlägt. Die Prüfsumme gilt für beide Frames |
+| `lin txtx <id> <hex…> tx <id> <hex…> [rx <id> [len 0..8]] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | Zwei Sende-Frames mit Pause dazwischen (`wait`, Standard 0) und optional ein Lese-Frame danach, ein Bus-Auftrag. Z. B. Frame mit gesetztem Flag, 40 ms, derselbe Frame ohne Flag, Status lesen (SYNC-Impuls). Jeder Schritt läuft, auch wenn ein früherer fehlschlägt. Die Prüfsumme gilt für alle Frames |
 | `lin baud [<rate 1200..20000> [1\|2]]` | Baudrate/Stoppbits des Masters anzeigen oder zur Laufzeit ändern (die Break-Baudrate wird neu berechnet; nur RAM) |
 | `lin diag <nad> <sid> [hex…]` | Diagnose-Anfrage, Antwort ausgeben |
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | Break-Parameter anzeigen/ändern (nur RAM) |
@@ -77,7 +78,8 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 
 `lin tx` und `lin diag` senden **echte Frames auf den Bus**. An einem Bus mit echten Geräten können sie Einstellungen verändern. Ein `lin scan`
 (alle IDs abfragen) gibt es bewusst nicht. **`lin tx` holt keine Antwort ab** (ein Publish-Frame hat in LIN keine Slave-Antwort); wer „senden, dann
-lesen“ braucht, nimmt `lin txrx`, z. B. für den Dometic-Steuerframe: `lin txrx 0x0B 22 04 80 00 00 00 00 88 rx 0x0C 8 wait 40`.
+lesen“ braucht, nimmt `lin txrx`, wer „senden, Pause, senden“ braucht, `lin txtx`, z. B. für den SYNC-Impuls des Dometic-Steuerframes:
+`lin txtx 0x0B 22 04 80 00 00 00 00 88 tx 0x0B 22 04 80 00 00 00 00 80 rx 0x0C 8 wait 40`.
 
 `lin brk/cs/echo/baud` ändern den laufenden Master und übernehmen den Stand als *ungespeicherte* Änderung in `cfg`; ein gefundener guter Wert braucht
 dann nur noch `cfg save`.

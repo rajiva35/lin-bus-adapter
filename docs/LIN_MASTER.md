@@ -25,6 +25,10 @@ Dometic-Kühlschrank RC 10.4). Das exakte Protokoll ist per Reverse Engineering 
 4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware). Die Wartezeit ist Übertragungszeit der Bytes plus die Verzögerung des UART-Treibers (siehe unten) plus 5 ms Reserve. `lin trace` zeigt bei `ECHO_ERROR` die tatsächlich zurückgelesenen Bytes (`echo rx=[00 55]`, bei keinem Byte `echo rx=none`).
 5. Je Typ: nur Header (`HEADER_ONLY`), Master sendet Daten + Prüfsumme (`PUBLISH`) oder Antwort des Slaves lesen (`SUBSCRIBE`).
 
+**Mehrere Aufträge in einem Bus-Auftrag:** `execute_pair(first, wait_ms, second)` (Senden, Pause, Lesen oder Senden) und `execute_sequence(steps)` (bis zu 8 Schritte, je mit einer Pause davor)
+halten den Bus-Mutex die ganze Zeit; es kommt kein anderer Verkehr dazwischen, jeder Schritt läuft auch nach einem Fehler. Konsole: `lin txrx`, `lin txtx` ([USB_DEBUGGER.md](USB_DEBUGGER.md)).
+Die Pause läuft über den FreeRTOS-Tick (1 ms) und überlappt mit dem Frame-Abstand.
+
 Ergebnis: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. Bei Fehlern bleiben die empfangenen Rohbytes erhalten.
 
 ### Zeiten (Rechenwerte, Break 13,5 Bit)
