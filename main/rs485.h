@@ -32,6 +32,7 @@ struct Rs485Command {
   char code[3] = {0, 0, 0};       // zwei Buchstaben
   Rs485Flag flag = Rs485Flag::NONE;
   int32_t value = 0;              // -999999..999999
+  bool minus = false;             // "-" stand vor der Zahl (auch bei Wert 0: "-0" ist 0 mit minus, "0" und "" sind 0 ohne minus)
 };
 
 class Rs485Parser {

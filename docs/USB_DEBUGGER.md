@@ -17,15 +17,41 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | Befehl | Wirkung |
 |---|---|
 | `help` | alle Befehle |
-| `status` | Rolle, Laufzeit, Heap (frei, Minimum, größter Block), Firmware (Version, Slot, Bestätigung), Grund des letzten Neustarts, **Log (an/aus, aktueller und höchster möglicher Level)**, WLAN/MQTT (an/aus, verbunden)/OTA, ungespeicherte `cfg`-Änderungen, **freier Stack aller eigenen Tasks** (siehe unten) |
+| `status` | Rolle, Laufzeit, Heap (frei, Minimum, größter Block), Firmware (Version, Slot, Bestätigung), Grund des letzten Neustarts, **Log (an/aus, aktueller und höchster möglicher Level)**, WLAN/MQTT (an/aus, verbunden)/OTA, ungespeicherte `cfg`-Änderungen, **Safe-Mode-Hinweis** (Start-Schutz), **freier Stack aller eigenen Tasks** (siehe unten) |
 | `role` / `role set master\|slave` | Rolle anzeigen/speichern (wirksam nach `reboot`) |
 | `reboot` | Neustart |
 | `ota` / `ota start` / `ota cancel` | **OTA-Update über WLAN** (von GitHub bzw. der festen URL, siehe [OTA.md](OTA.md)): Status anzeigen, starten, abbrechen. Braucht WLAN (`wifi.enable`), aber weder RS485 noch MQTT. Ein Image von Hand per USB einspielen geht damit nicht (bewusst) |
+| `pin` / `pin <gpio>` / `pin <gpio> out\|in\|high\|low\|pulldown` | **Pin-Debugger:** freie GPIO-Pins anzeigen und ändern, beide Rollen, **nichts wird gespeichert**, siehe Abschnitt 2a |
 | `factory-reset` / `factory-reset confirm` | **Werkseinstellungen:** löscht den gesamten NVS-Speicher (Rolle, alle `cfg`-Werte, WLAN-/MQTT-Zugangsdaten, `ota.token`) und startet neu. Ohne `confirm` erscheint nur eine Warnung. Danach verhält sich der Adapter wie frisch geflasht (Rolle laut Kconfig, WLAN aus). Firmware und OTA-Slots bleiben erhalten. Nur über USB, nicht über RS485 |
 | `log on\|off` | Logmeldungen ein/aus (Debugger-Ausgabe bleibt). `on` kehrt zum Start-Level `LBA_LOG_DEFAULT_LEVEL` zurück |
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | Laufzeit-Log-Level setzen (Skala von ESP-IDF). Ohne Tag für alle Komponenten (der Netzwerk-Stack bleibt bei INFO), sonst nur für den Tag: `lin` = LIN-Kern, `truma` = Truma-Anwendungsschicht, oder ein beliebiger Tag. Was der LIN-Kern überhaupt meldet, legt `LBA_LIN_CORE_LOG_LEVEL` zur Übersetzungszeit fest ([CONFIG.md](CONFIG.md)). Die Frames des Observers erscheinen als INFO, ein kleinerer Level unterdrückt sie bewusst |
 | `cfg …` | Laufzeit-Konfiguration, siehe Abschnitt 4 |
 | `lin …` | LIN-Master, siehe Abschnitt 3 (nur im Master-Betrieb) |
+
+## 2a. Pin-Debugger (`pin`)
+
+Ändert GPIO-Pins zur Laufzeit, in **beiden Rollen** (Master und Slave). **Nichts wird gespeichert**; ein Neustart (`reboot`) stellt alles wieder her.
+Dasselbe gibt es über RS485 als `#:CP…#` ([RS485.md](RS485.md)).
+
+```
+pin                      alle änderbaren Pins mit Modus, Pegel und Pull
+pin <gpio>               ein Pin anzeigen
+pin <gpio> out           Ausgang (Pegel Low; war er schon Ausgang, bleibt der Pegel)
+pin <gpio> in            Eingang ohne Pull (offen)
+pin <gpio> high          Eingang: Pullup | Ausgang: High
+pin <gpio> low           Eingang: kein Pull (offen) | Ausgang: Low
+pin <gpio> pulldown      Eingang: Pulldown | Ausgang: Low
+```
+
+Beispiel: `pin 13 out`, `pin 13 high` (Ausgang High), `pin 13 in`, `pin 13` zeigt `GPIO 13: input, level 0, no pull` (die Anzeige folgt der Firmwaresprache).
+
+* **Geschützt** (Fehlermeldung, Hardware bleibt unberührt): RX/TX von UART0 (USB, GPIO 1/3), UART1 (RS485) und UART2 (LIN) sowie der Rollen-Pin (Standard GPIO 27).
+  **Nicht vorhanden/reserviert:** GPIO 6..11 (Flash) und alle Nummern, die der ESP32 nicht hat.
+* **Änderbar** sind alle übrigen Pins, auch **CS** und **Fault**. Das stört die laufende Funktion bis zum Neustart.
+* GPIO 34..39 sind reine Eingänge: kein Ausgang, kein Pullup/Pulldown (Meldung).
+* Der angezeigte Pegel ist der **echte Pegel am Pin**, auch bei einem Ausgang (zeigt z. B. einen Kurzschluss). Ein Pin, den weder der Debugger noch die Firmware
+  gesetzt hat, steht als „unverändert (Modus unbekannt)“ in der Liste; CS (Ausgang) und Fault (Eingang) trägt die Firmware beim Start ein.
+* GPIO 0, 2, 5, 12 und 15 sind Strapping-Pins: Ein von außen erzwungener Pegel beim Einschalten ändert das Startverhalten (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)).
 
 ## 3. LIN-Master-Befehle (`lin …`)
 
@@ -67,6 +93,7 @@ cfg get <key>            Wert, Hilfetext, Bereich, ob Neustart nötig ist
 cfg set <key> <wert>     setzt NUR im RAM; Leerzeichen im Wert sind erlaubt, leer = ""
 cfg save                 schreibt die geänderten Werte in den Speicher
 cfg reset <key>|all      zurück auf Standard (RAM; dauerhaft erst mit cfg save)
+cfg load                 nur im Safe Mode: gespeicherte Werte in den RAM laden (siehe Start-Schutz)
 ```
 
 Nach einem Neustart gilt wieder der **gespeicherte** Stand: ein Fehlversuch am Bus bleibt also nicht hängen. Werte gleich dem Standard werden nicht
@@ -150,7 +177,23 @@ WLAN und ohne NTP).
   Rollback liest die neuen Namen nicht.
 * Beim Laden wird jeder Wert geprüft; ein ungültiger fällt einzeln auf seinen Standard zurück und wird im Log gemeldet. Der Start bricht nie wegen der
   Konfiguration ab. Wurde die Konfiguration von einer neueren Firmware geschrieben, steht eine Warnung im Log.
-* Noch nicht gebaut: ein Boot-Zähler, der nach wiederholten Fehlstarts die gespeicherte Konfiguration ignoriert.
+
+### Start-Schutz (Safe Mode)
+
+Ein Boot-Zähler schützt vor einer Konfiguration, die den Adapter dauerhaft abstürzen lässt:
+
+* Gezählt werden **aufeinanderfolgende Neustarts durch einen Absturz** (Panic, Watchdog, Brownout). Geplante Neustarts (`reboot`, RS485 `#:CR>#`, OTA, `role set`
+  mit `reboot`, `factory-reset`), Einschalten und die EN-Taste zählen **nicht** und setzen den Zähler auf 0.
+* Nach `LBA_BOOT_FAIL_LIMIT` (Standard **3**, 0 = aus) Abstürzen in Folge startet der nächste Start im **Safe Mode**: Die gespeicherte `cfg`-Konfiguration **und** die
+  gespeicherte Rolle werden ignoriert, es gelten die Standardwerte (Rolle laut Kconfig, WLAN aus). **Gelöscht wird nichts.** Das Log meldet `SAFE MODE …`, `status` zeigt eine
+  Zeile `SAFE MODE: …`.
+* Der Safe Mode gilt **nur für diesen Start**. Stürzt auch er ab, zählt es von vorn. Hält ein Start `LBA_BOOT_STABLE_S` Sekunden (Standard 30) durch, gilt er als gelungen und der Zähler wird auf 0 gesetzt.
+  Im Normalbetrieb schreibt der Zähler nie in den Flash (nur bei einem Absturz und danach beim Zurücksetzen).
+* **Reparieren:** Im Safe Mode zeigt `cfg load` die gespeicherten Werte (lädt sie in den RAM, wirksam erst nach dem nächsten Neustart, ungültige Werte werden gemeldet).
+  Den falschen Wert mit `cfg set` korrigieren, `cfg save` (schreibt nur die geänderten Schlüssel), `reboot`. Oder `factory-reset confirm` für alles. `role set` speichert die
+  Rolle auch im Safe Mode. Ohne Safe Mode antwortet `cfg load` nur mit dem Hinweis, dass es nur im Safe Mode geht.
+* RS485 `#:CW>#` funktioniert im Safe Mode nur, wenn eine SSID gesetzt ist (nach `cfg load` und `cfg save` der Fall); sonst `0x04 0x27`.
+* Zähler: NVS-Namespace `lba_boot`, Schlüssel `cnt`; getrennt von `lba_cfg`/`lba_role`. Der Zähler überlebt OTA.
 
 ## Status und Stack-Anzeige
 

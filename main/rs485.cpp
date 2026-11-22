@@ -68,6 +68,7 @@ void Rs485Parser::feed(uint8_t c, uint32_t now_ms) {
         cmd.code[0] = code_[0];
         cmd.code[1] = code_[1];
         cmd.flag = flag_;
+        cmd.minus = negative_;
         cmd.value = negative_ ? -static_cast<int32_t>(value_) : static_cast<int32_t>(value_);
         commands_++;
         state_ = State::IDLE;  // das schließende "#" ist KEIN Start des nächsten Befehls

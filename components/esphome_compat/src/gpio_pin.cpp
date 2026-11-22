@@ -8,7 +8,7 @@ void EspGpioPin::setup() {
   cfg.pin_bit_mask = 1ULL << this->pin_;
   cfg.mode = this->mode_ == OUTPUT ? GPIO_MODE_OUTPUT : GPIO_MODE_INPUT;
   cfg.pull_up_en = this->mode_ == INPUT_PULLUP ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
-  cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+  cfg.pull_down_en = this->mode_ == INPUT_PULLDOWN ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
   cfg.intr_type = GPIO_INTR_DISABLE;
   gpio_config(&cfg);
 }

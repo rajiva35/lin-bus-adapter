@@ -31,7 +31,7 @@
 4. **Choose the role** → slave (Truma iNet-Box, default) or master (`role set master`)
 
 > **Test status:** LIN core, MQTT bridge, master, RS485 and console are tested on the host against real Truma status frames and simulated LIN byte
-> sequences. The build with ESP-IDF works for the author, a **test on hardware/CP Plus has not taken place yet.** Please check in observer mode or without a running
+> sequences. The build with ESP-IDF works for the author, Wi-Fi/MQTT, OTA and RS485 are confirmed on the ESP32 (as of 21 Nov 2026), a **test on the CP Plus has not taken place yet.** Please check in observer mode or without a running
 > heater first.
 
 ---
@@ -49,9 +49,10 @@
 * **LIN master:** the adapter can alternatively act as master to address devices on the CI bus (first the Dometic refrigerator) →
   [LIN_MASTER.en.md](docs/LIN_MASTER.en.md). The role is selected via the USB console and signalled to the hardware via a switch pin (IO27).
 * **Sniffer:** in observer mode the slave only listens, with freely adjustable baud rate, including the traffic of another master. The frames appear as INFO in the log.
-* **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, factory reset →
+* **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, **pin debugger** (`pin`: change free GPIO pins, not saved), factory reset →
   [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
-* **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
+* **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock, reboot, pin debugger) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
+* **Start protection:** after several crashes in a row the adapter starts in safe mode and ignores the saved configuration (nothing is deleted) → [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
 * **Clock without Wi-Fi/NTP:** set the CP Plus clock via RS485 (works without Wi-Fi), via MQTT (needs Wi-Fi and a broker, but no internet/NTP), or the other way round let the ESP clock follow the CP Plus.
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
 

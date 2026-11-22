@@ -10,6 +10,7 @@
 #include "lin_master.h"
 #include "lin_scheduled.h"
 #include "ota_control.h"
+#include "pin_control.h"
 #include "role.h"
 #include "sdkconfig.h"
 #include "status_info.h"
@@ -52,10 +53,13 @@ struct DebugContext {
   int default_log_level = 3;           // Level (ESP-IDF-Skala), auf das "log on" zurückschaltet
   int core_compile_level = 5;          // LBA_LIN_CORE_LOG_LEVEL (Übersetzungszeit, ESPHome-Skala 3 INFO … 7 VERY_VERBOSE), nur für Hinweise
   SystemOps ops;
+  PinControl *pins = nullptr;  // Befehl "pin" (freie GPIO-Pins ändern); nicht gesetzt = es gibt den Befehl nicht
+  bool safe_mode = false;      // dieser Start ignoriert die gespeicherte Konfiguration und Rolle (Start-Schutz, boot_guard.h)
+  int safe_mode_starts = 0;    // Anzahl der Fehlstarts in Folge, die den Safe Mode ausgelöst haben (nur für die Anzeige)
   std::function<void()> master_changed;  // nach lin brk/cs/echo/baud: Stand des Masters in die Konfiguration übernehmen (ungespeichert)
 };
 
-// Registriert help-ergänzende Befehle: status, role, reboot, ota (nur mit ops.ota_*), factory-reset, log, lin.
+// Registriert help-ergänzende Befehle: status, role, reboot, ota (nur mit ops.ota_*), pin (nur mit pins), factory-reset, log, lin.
 void register_debug_commands(DebugContext &ctx);
 
 // Eine Zeile pro Transaktion, z. B.:  LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] crc=0xAB -> OK 12.3 ms

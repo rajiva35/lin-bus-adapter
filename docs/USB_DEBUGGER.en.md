@@ -17,15 +17,41 @@ Everything that can be operated and configured through the USB console (UART0) i
 | Command | Effect |
 |---|---|
 | `help` | all commands |
-| `status` | role, uptime, heap (free, minimum, largest block), firmware (version, slot, confirmation), reason of the last restart, **log (on/off, current and maximum possible level)**, Wi-Fi/MQTT (on/off, connected)/OTA, unsaved `cfg` changes, **free stack of all own tasks** (see below) |
+| `status` | role, uptime, heap (free, minimum, largest block), firmware (version, slot, confirmation), reason of the last restart, **log (on/off, current and maximum possible level)**, Wi-Fi/MQTT (on/off, connected)/OTA, unsaved `cfg` changes, **safe mode notice** (start protection), **free stack of all own tasks** (see below) |
 | `role` / `role set master\|slave` | show/store the role (effective after `reboot`) |
 | `reboot` | restart |
 | `ota` / `ota start` / `ota cancel` | **OTA update over Wi-Fi** (from GitHub or the fixed URL, see [OTA.en.md](OTA.en.md)): show status, start, cancel. Needs Wi-Fi (`wifi.enable`), but neither RS485 nor MQTT. It cannot install an image by hand via USB (deliberately) |
+| `pin` / `pin <gpio>` / `pin <gpio> out\|in\|high\|low\|pulldown` | **Pin debugger:** show and change free GPIO pins, both roles, **nothing is saved**, see section 2a |
 | `factory-reset` / `factory-reset confirm` | **Factory settings:** erases the entire NVS storage (role, all `cfg` values, Wi-Fi/MQTT credentials, `ota.token`) and restarts. Without `confirm` only a warning is shown. Afterwards the adapter behaves like freshly flashed (role per Kconfig, Wi-Fi off). Firmware and OTA slots are kept. USB only, not available via RS485 |
 | `log on\|off` | log messages on/off (debugger output stays). `on` returns to the startup level `LBA_LOG_DEFAULT_LEVEL` |
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | set the runtime log level (ESP-IDF scale). Without a tag for all components (the network stack stays at INFO), otherwise only for the tag: `lin` = LIN core, `truma` = Truma application layer, or any tag. What the LIN core reports at all is fixed at compile time by `LBA_LIN_CORE_LOG_LEVEL` ([CONFIG.en.md](CONFIG.en.md)). The observer's frames appear as INFO, a lower level deliberately suppresses them |
 | `cfg …` | runtime configuration, see section 4 |
 | `lin …` | LIN master, see section 3 (master operation only) |
+
+## 2a. Pin debugger (`pin`)
+
+Changes GPIO pins at runtime, in **both roles** (master and slave). **Nothing is saved**; a restart (`reboot`) restores everything.
+The same exists over RS485 as `#:CP…#` ([RS485.en.md](RS485.en.md)).
+
+```
+pin                      all changeable pins with mode, level and pull
+pin <gpio>               show one pin
+pin <gpio> out           output (level low; if it already was an output the level stays)
+pin <gpio> in            input without pull (open)
+pin <gpio> high          input: pull-up | output: high
+pin <gpio> low           input: no pull (open) | output: low
+pin <gpio> pulldown      input: pull-down | output: low
+```
+
+Example: `pin 13 out`, `pin 13 high` (output high), `pin 13 in`, `pin 13` shows `GPIO 13: input, level 0, no pull` (the display follows the firmware language).
+
+* **Protected** (error message, hardware untouched): RX/TX of UART0 (USB, GPIO 1/3), UART1 (RS485) and UART2 (LIN) and the role pin (default GPIO 27).
+  **Not available/reserved:** GPIO 6..11 (flash) and all numbers the ESP32 does not have.
+* **Changeable** are all other pins, including **CS** and **fault**. This disturbs the running function until the restart.
+* GPIO 34..39 are input-only: no output, no pull-up/pull-down (message).
+* The displayed level is the **real level at the pin**, also for an output (shows e.g. a short circuit). A pin that neither the debugger nor the firmware has set is
+  listed as "unchanged (mode unknown)"; the firmware registers CS (output) and fault (input) at start.
+* GPIO 0, 2, 5, 12 and 15 are strapping pins: a level forced from outside at power-up changes the boot behaviour (see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)).
 
 ## 3. LIN master commands (`lin …`)
 
@@ -67,6 +93,7 @@ cfg get <key>            value, help text, range, whether a reboot is needed
 cfg set <key> <value>    sets in RAM ONLY; spaces in the value are allowed, empty = ""
 cfg save                 writes the changed values to storage
 cfg reset <key>|all      back to default (RAM; permanent only with cfg save)
+cfg load                 safe mode only: load the saved values into RAM (see start protection)
 ```
 
 After a reboot the **saved** state applies again, so a failed experiment on the bus does not stick. Values equal to the default are not stored but deleted,
@@ -147,7 +174,22 @@ internet and no NTP (e.g. a local Wi-Fi with a broker). With `clock.from_cp on` 
   checked by the test). The rename `truma.*` → `slave.*` is the only exception; an older firmware after a rollback does not read the new names.
 * On loading every value is checked; an invalid one falls back to its default individually and is reported in the log. Startup never aborts because of the
   configuration. If the configuration was written by a newer firmware a warning appears in the log.
-* Not built yet: a boot counter that ignores the stored configuration after repeated failed starts.
+
+### Start protection (safe mode)
+
+A boot counter protects against a configuration that makes the adapter crash permanently:
+
+* **Consecutive restarts caused by a crash** are counted (panic, watchdog, brownout). Planned restarts (`reboot`, RS485 `#:CR>#`, OTA, `role set`
+  followed by `reboot`, `factory-reset`), power-on and the EN button do **not** count and reset the counter to 0.
+* After `LBA_BOOT_FAIL_LIMIT` (default **3**, 0 = off) crashes in a row the next start runs in **safe mode**: the saved `cfg` configuration **and** the saved role are ignored,
+  the defaults apply (role per Kconfig, Wi-Fi off). **Nothing is deleted.** The log reports `SAFE MODE …`, `status` shows a `SAFE MODE: …` line.
+* Safe mode applies to **this start only**. If it crashes too, counting starts over. A start that survives `LBA_BOOT_STABLE_S` seconds (default 30) counts as successful and the counter is reset to 0.
+  In normal operation the counter never writes to flash (only after a crash and when it is reset).
+* **Repair:** in safe mode `cfg load` shows the saved values (loads them into RAM, effective only after the next restart, invalid values are reported).
+  Fix the wrong value with `cfg set`, `cfg save` (writes only the changed keys), `reboot`. Or `factory-reset confirm` for everything. `role set` saves the role in
+  safe mode too. Outside safe mode `cfg load` only answers that it works in safe mode only.
+* RS485 `#:CW>#` works in safe mode only if an SSID is set (true after `cfg load` and `cfg save`); otherwise `0x04 0x27`.
+* Counter: NVS namespace `lba_boot`, key `cnt`; separate from `lba_cfg`/`lba_role`. The counter survives OTA.
 
 ## Status and stack display
 

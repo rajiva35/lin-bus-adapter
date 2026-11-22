@@ -50,10 +50,10 @@ std::string line(const Config &c, const CfgKey &k) {
 
 }  // namespace
 
-void register_config_commands(Console &console, Config &config, ConfigChangedFn on_changed) {
+void register_config_commands(Console &console, Config &config, ConfigChangedFn on_changed, std::function<bool()> safe_mode) {
   Console *con = &console;
   Config *cfg = &config;
-  console.add("cfg", LBA_T_CC_HELP, [con, cfg, on_changed](const std::vector<std::string> &a) {
+  console.add("cfg", LBA_T_CC_HELP, [con, cfg, on_changed, safe_mode](const std::vector<std::string> &a) {
     const std::string sub = a.empty() ? "list" : lower(a[0]);
     if (sub == "list") {
       std::string out;
@@ -110,6 +110,15 @@ void register_config_commands(Console &console, Config &config, ConfigChangedFn 
       }
       std::string err;
       con->print(cfg->save(&err) ? LBA_T_CC_SAVED : LBA_T_CC_ERROR + err);
+    } else if (sub == "load") {
+      if (!safe_mode || !safe_mode()) {
+        con->print(LBA_T_CC_LOAD_ONLY_SAFE);
+        return;
+      }
+      std::string out = LBA_T_CC_LOADED;
+      for (const auto &m : cfg->load().messages)
+        out += "\n" + m;
+      con->print(out);
     } else if (sub == "reset") {
       if (a.size() != 2) {
         con->print(LBA_T_CC_USAGE_RESET);

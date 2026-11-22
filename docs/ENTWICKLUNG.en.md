@@ -19,7 +19,9 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   mqtt_esp.*, wifi.*          connection to esp-mqtt / Wi-Fi+SNTP (restartable, SNTP can be blocked)
   net_control.*               Wi-Fi/MQTT on/off at runtime (wifi.enable), host-testable
   clock_ctl.*                 clock: set time, direction CP Plus → ESP (clock.from_cp), host-testable
-  rs485_commands.*            RS485 commands CW (Wi-Fi), CO (OTA), Ct (clock)
+  rs485_commands.*            RS485 commands CW (Wi-Fi), CO (OTA), Ct (clock), CR (reboot), CP (pin debugger)
+  pin_control.*, pin_hw.*     pin debugger: logic (host-testable, protection list, pull/level) and ESP-IDF GPIO binding; console `pin`, RS485 `CP`
+  boot_guard.*, boot_store_nvs.*  start protection: failed-start counter (host-testable) and NVS storage (`lba_boot`/`cnt`), safe mode
   ota_update.*                OTA updater (pull only via HTTPS, rollback confirmation)
   github_asset.*, github_resolve.*  OTA source: direct link or GitHub API with token (selection host-testable, HTTP calls in github_resolve.cpp)
   status_info.h               formatting for "status" (task stacks, network line, IDF version), host-testable

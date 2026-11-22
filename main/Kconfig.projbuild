@@ -106,10 +106,31 @@ menu "LIN-Bus-Adapter (lba)"
         config LBA_LIN_FAULT_PIN
             int "Fault pin of the LIN driver (GPIO, -1 = not connected)"
             range -1 39
-            default -1
+            default 2
+            help
+                Slave role only. Default GPIO 2 (on-board LED, strapping pin). With "Fault pin inverted" the pin is an input
+                with internal pull-down: low = no fault, high = fault, so the on-board LED lights only while a fault is reported.
+                Without "inverted" the pin is an input with internal pull-up: high = no fault, low = fault.
         config LBA_LIN_FAULT_PIN_INVERTED
             bool "Fault pin inverted"
-            default n
+            default y
+    endmenu
+
+    menu "Start protection"
+        config LBA_BOOT_FAIL_LIMIT
+            int "Failed starts in a row until the saved configuration is ignored (0 = off)"
+            range 0 10
+            default 3
+            help
+                Counts consecutive restarts caused by a crash (panic, watchdog, brownout). Normal restarts (reboot command,
+                RS485 #:CR>#, OTA, power-on, EN button) do not count and reset the counter. When the counter reaches this value
+                the next start ignores the saved configuration and the saved role (defaults apply, nothing is deleted).
+        config LBA_BOOT_STABLE_S
+            int "Seconds of stable operation until a start counts as successful"
+            range 5 600
+            default 30
+            help
+                After this time the failed-start counter is reset to 0.
     endmenu
 
     menu "Truma (LIN slave)"

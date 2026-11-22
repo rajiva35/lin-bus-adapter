@@ -442,6 +442,79 @@ std::string resolve_log_tag(const std::string &t) {
   return t;
 }
 
+
+// ---- pin: freie GPIO-Pins ändern (pin_control.h) ----
+std::string pin_fail(const PinControl &pc, int pin, PinResult r) {
+  char b[200];
+  switch (r) {
+    case PinResult::NOT_AVAILABLE: snprintf(b, sizeof(b), LBA_T_PIN_NOT_AVAILABLE, pin); break;
+    case PinResult::PROTECTED: {
+      std::string name;
+      pc.check(pin, &name);
+      snprintf(b, sizeof(b), LBA_T_PIN_PROTECTED, pin, name.c_str());
+      break;
+    }
+    case PinResult::NOT_SUPPORTED: snprintf(b, sizeof(b), LBA_T_PIN_NOT_SUPPORTED, pin); break;
+    default: snprintf(b, sizeof(b), LBA_T_PIN_HW_ERROR, pin); break;
+  }
+  return b;
+}
+
+std::string pin_line(PinControl &pc, int pin) {
+  PinInfo i;
+  const PinResult r = pc.status(pin, &i);
+  if (r != PinResult::OK)
+    return pin_fail(pc, pin, r);
+  const char *mode = i.mode == PinMode::INPUT ? LBA_T_PIN_MODE_IN : (i.mode == PinMode::OUTPUT ? LBA_T_PIN_MODE_OUT : LBA_T_PIN_MODE_UNCHANGED);
+  const char *pull = "";  // nur bei Eingängen bekannt
+  if (i.pull_known)
+    pull = i.pull == PinPull::UP ? LBA_T_PIN_PULL_UP : (i.pull == PinPull::DOWN ? LBA_T_PIN_PULL_DOWN : LBA_T_PIN_PULL_NONE);
+  char b[160];
+  snprintf(b, sizeof(b), LBA_T_PIN_LINE, pin, mode, i.level ? 1 : 0, pull);
+  return b;
+}
+
+bool parse_pin(const std::string &s, int *pin) {
+  if (s.empty() || s.size() > 2)
+    return false;
+  int v = 0;
+  for (char ch : s) {
+    if (ch < '0' || ch > '9')
+      return false;
+    v = v * 10 + (ch - '0');
+  }
+  *pin = v;
+  return true;
+}
+
+void pin_command(DebugContext &c, const std::vector<std::string> &a) {
+  PinControl &pc = *c.pins;
+  int pin = 0;
+  if (a.empty() || (a.size() == 1 && lower(a[0]) == "list")) {
+    std::string out;
+    for (int p : pc.usable_pins())
+      out += (out.empty() ? "" : "\n") + pin_line(pc, p);
+    c.console->print(out + "\n" + LBA_T_PIN_LIST_FOOT);
+  } else if (a.size() == 1 && parse_pin(a[0], &pin)) {
+    c.console->print(pin_line(pc, pin));
+  } else if (a.size() == 2 && parse_pin(a[0], &pin)) {
+    const std::string act = lower(a[1]);
+    PinResult r;
+    if (act == "out") r = pc.to_output(pin);
+    else if (act == "in") r = pc.to_input(pin);
+    else if (act == "high") r = pc.set_high(pin);
+    else if (act == "low") r = pc.set_low(pin);
+    else if (act == "pulldown") r = pc.set_low_pulldown(pin);
+    else {
+      c.console->print(LBA_T_PIN_USAGE);
+      return;
+    }
+    c.console->print(r == PinResult::OK ? pin_line(pc, pin) + LBA_T_PIN_NOT_SAVED : pin_fail(pc, pin, r));
+  } else {
+    c.console->print(LBA_T_PIN_USAGE);
+  }
+}
+
 }  // namespace
 
 void register_debug_commands(DebugContext &ctx) {
@@ -473,6 +546,10 @@ void register_debug_commands(DebugContext &ctx) {
       out += "\n" + format_net_status(ns);
     if (c->ops.get_log_level)
       out += "\n" + format_log_status(c->ops.get_log_level(), c->max_log_level, c->default_log_level);
+    if (c->safe_mode) {
+      snprintf(b, sizeof(b), LBA_T_ST_SAFE_MODE, c->safe_mode_starts);
+      out += b;
+    }
     if (c->ops.config_dirty && c->ops.config_dirty())
       out += LBA_T_ST_CFG_DIRTY;
     if (c->ops.task_stacks)
@@ -518,6 +595,9 @@ void register_debug_commands(DebugContext &ctx) {
       }
     });
   }
+
+  if (c->pins != nullptr)
+    con.add("pin", LBA_T_PIN_HELP, [c](const std::vector<std::string> &a) { pin_command(*c, a); });
 
   con.add("factory-reset", LBA_T_FR_HELP,
           [c](const std::vector<std::string> &a) {

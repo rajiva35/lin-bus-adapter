@@ -45,6 +45,8 @@
 #include "esphome/core/hal.h"
 #include "adapter_commands.h"
 #include "adapter_identity.h"
+#include "boot_guard.h"
+#include "boot_store_nvs.h"
 #include "clock_ctl.h"
 #include "config.h"
 #include "config_apply.h"
@@ -61,6 +63,8 @@
 #include "net_control.h"
 #include "ota_control.h"
 #include "ota_update.h"
+#include "pin_control.h"
+#include "pin_hw.h"
 #include "role.h"
 #include "status_info.h"
 #include "rs485_commands.h"
@@ -104,6 +108,10 @@ static AdapterIdentity s_identity;      // Topics, Node-ID, Client-ID, Hostname 
 static AdapterCommands s_adapter_cmds;  // Befehle an den Adapter selbst über MQTT (OTA), nur mit ota.mqtt
 static bool s_ota_mqtt_poll = false;    // ota.mqtt an: OTA-Zustand in der Main-Loop auf MQTT melden
 static void ota_mqtt_poll();
+static NvsBootStore s_boot_store;       // Zähler der Fehlstarts (Start-Schutz), siehe boot_guard.h
+static BootGuard *s_boot_guard = nullptr;
+static bool s_safe_mode = false;        // dieser Start ignoriert die gespeicherte Konfiguration und Rolle
+static PinControl *s_pins = nullptr;    // Debugger: freie GPIO-Pins ändern (Konsole "pin", RS485 "CP"), siehe pin_control.h
 static LinRole s_requested = LinRole::SLAVE;
 static LinRole s_active = LinRole::SLAVE;
 static std::atomic<uint32_t> s_loop_alive_ms{0};  // Lebenszeichen der Main-Loop für den OTA-Gesundheitscheck
@@ -244,11 +252,13 @@ static void start_slave() {
   s_app->set_cs_pin(&s_cs_pin);
 #endif
 #if CONFIG_LBA_LIN_FAULT_PIN >= 0
-  static EspGpioPin fault_pin(CONFIG_LBA_LIN_FAULT_PIN, EspGpioPin::INPUT_PULLUP,
+  // Nicht invertiert: Eingang mit Pullup (High = kein Fehler). Invertiert: Eingang mit Pulldown (Low = kein Fehler, High = Fehler);
+  // ein Pullup würde den Pin im Ruhezustand als Fehler lesen und die LED an GPIO 2 dauerhaft leuchten lassen.
+  static EspGpioPin fault_pin(CONFIG_LBA_LIN_FAULT_PIN,
 #ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
-                              true
+                              EspGpioPin::INPUT_PULLDOWN, true
 #else
-                              false
+                              EspGpioPin::INPUT_PULLUP, false
 #endif
   );
   s_app->set_fault_pin(&fault_pin);
@@ -338,9 +348,19 @@ static void main_loop_task(void *) {
   uint32_t last_info_ms = 0;
   uint32_t last_net_ms = 0;
   uint32_t last_ota_ms = 0;
+  bool boot_confirmed = false;
   std::string last_ip;
   for (;;) {
     const uint32_t now = millis();
+    if (!boot_confirmed && now >= CONFIG_LBA_BOOT_STABLE_S * 1000u) {  // Start gelungen: Zähler der Fehlstarts zurücksetzen
+      boot_confirmed = true;
+      if (s_boot_guard != nullptr) {
+        const int n = s_boot_guard->count();
+        s_boot_guard->stable();
+        if (n > 0 && !s_safe_mode)
+          ESP_LOGI(TAG, LBA_T_BOOT_STABLE);
+      }
+    }
     if (s_net != nullptr && now - last_net_ms >= 500) {  // MQTT starten, sobald das WLAN verbunden ist
       last_net_ms = now;
       s_net->poll();
@@ -433,6 +453,35 @@ static std::string reset_reason_text() {
     case ESP_RST_SDIO: return "SDIO-Reset";
     default: return LBA_T_RST_UNKNOWN;
   }
+}
+
+// Neustart durch einen Absturz zählt für den Start-Schutz als Fehlstart. Geplante Neustarts (reboot, RS485 CR, OTA: ESP_RST_SW),
+// Einschalten (POWERON) und die EN-Taste (EXT) zählen nicht.
+static bool is_crash_reset() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+    case ESP_RST_BROWNOUT: return true;
+    default: return false;
+  }
+}
+
+// Neustart nach delay_ms (RS485 #:CR>#): Die Antwort muss vorher noch gesendet werden, der RS485-Task blockiert dafür bis zum Ende der Übertragung.
+static void schedule_reboot(uint32_t delay_ms) {
+  static esp_timer_handle_t timer = nullptr;
+  if (timer == nullptr) {
+    esp_timer_create_args_t a = {};
+    a.callback = [](void *) { esp_restart(); };
+    a.name = "lba_reboot";
+    if (esp_timer_create(&a, &timer) != ESP_OK) {
+      timer = nullptr;
+      esp_restart();  // ohne Timer sofort (die Antwort geht dann eventuell nicht mehr raus)
+      return;
+    }
+  }
+  esp_timer_start_once(timer, static_cast<uint64_t>(delay_ms) * 1000ULL);  // läuft er schon, ist der Neustart ohnehin unterwegs
 }
 
 static std::string firmware_info_text() {
@@ -545,10 +594,21 @@ extern "C" void app_main(void) {
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());
 
+  // Start-Schutz: nach mehreren Abstürzen in Folge ignoriert dieser Start die gespeicherte Konfiguration und Rolle (nichts wird gelöscht).
+  s_boot_guard = new BootGuard(&s_boot_store, CONFIG_LBA_BOOT_FAIL_LIMIT);
+  s_safe_mode = s_boot_guard->begin(is_crash_reset());
+  if (s_safe_mode)
+    ESP_LOGW(TAG, LBA_T_BOOT_SAFE_MODE, s_boot_guard->count());
+  else if (s_boot_guard->count() > 0)
+    ESP_LOGW(TAG, LBA_T_BOOT_COUNTING, s_boot_guard->count(), CONFIG_LBA_BOOT_FAIL_LIMIT);
+
   // Laufzeit-Konfiguration laden (ungültige Werte fallen einzeln auf den Standard zurück, der Start bricht nie ab).
+  // Safe Mode: nicht laden, es gelten die Standardwerte (Konstruktor); "cfg load" holt die gespeicherten Werte zum Korrigieren.
   s_cfg = new Config(config_keys(), &s_cfg_store);
-  for (const auto &m : s_cfg->load().messages)
-    ESP_LOGW(TAG, "%s", m.c_str());
+  if (!s_safe_mode) {
+    for (const auto &m : s_cfg->load().messages)
+      ESP_LOGW(TAG, "%s", m.c_str());
+  }
 
   setenv("TZ", s_cfg->get("tz").c_str(), 1);
   tzset();
@@ -556,9 +616,9 @@ extern "C" void app_main(void) {
   // ---- Rolle wählen. IO27 sofort hochohmig: bis zur Entscheidung läuft die Hardware im Slave-Modus. ----
   role_pin_release(CONFIG_LBA_ROLE_PIN);
 #ifdef CONFIG_LBA_DEFAULT_ROLE_MASTER
-  s_requested = role_load(LinRole::MASTER);
+  s_requested = s_safe_mode ? LinRole::MASTER : role_load(LinRole::MASTER);  // Safe Mode: gespeicherte Rolle ignorieren (Kconfig-Standard)
 #else
-  s_requested = role_load(LinRole::SLAVE);
+  s_requested = s_safe_mode ? LinRole::SLAVE : role_load(LinRole::SLAVE);
 #endif
   s_active = LinRole::SLAVE;
   if (s_requested == LinRole::MASTER && start_master())
@@ -662,6 +722,30 @@ extern "C" void app_main(void) {
   s_set_info("role", role_name(s_active));
   s_set_info("role_requested", role_name(s_requested));
 
+  // ---- Debugger: freie GPIO-Pins ändern (Konsole "pin", RS485 "CP"), nichts wird gespeichert ----
+  {
+    std::vector<ProtectedPin> prot = {{1, "UART0 TX (USB)"}, {3, "UART0 RX (USB)"}, {CONFIG_LBA_LIN_TX_PIN, "LIN TX"},
+                                      {CONFIG_LBA_LIN_RX_PIN, "LIN RX"}, {CONFIG_LBA_ROLE_PIN, "role pin"}};
+#if CONFIG_LBA_ENABLE_RS485
+    prot.push_back({CONFIG_LBA_RS485_TX_PIN, "RS485 TX"});
+    prot.push_back({CONFIG_LBA_RS485_RX_PIN, "RS485 RX"});
+#endif
+    s_pins = new PinControl(make_gpio_pin_hw(), prot);
+    // Pins, die die Firmware selbst setzt (änderbar, stört dann die laufende Funktion bis zum Neustart): CS in beiden Rollen, Fault im Slave
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+    s_pins->note(CONFIG_LBA_LIN_CS_PIN, PinMode::OUTPUT, PinPull::NONE);
+#endif
+#if CONFIG_LBA_LIN_FAULT_PIN >= 0
+    if (s_active == LinRole::SLAVE) {
+#ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
+      s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::INPUT, PinPull::DOWN);
+#else
+      s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::INPUT, PinPull::UP);
+#endif
+    }
+#endif
+  }
+
   // ---- USB-Konsole / Debugger (UART0) ----
 #if CONFIG_LBA_ENABLE_CONSOLE
   s_console = new Console(console_stdout_write, CONFIG_LBA_CONSOLE_ECHO);
@@ -670,6 +754,9 @@ extern "C" void app_main(void) {
 #if CONFIG_LIN_MASTER_BREAK_TESTER
   s_debug.hdr = s_hdr;
 #endif
+  s_debug.pins = s_pins;
+  s_debug.safe_mode = s_safe_mode;
+  s_debug.safe_mode_starts = s_boot_guard->count();
   s_debug.requested = s_requested;
   s_debug.active = s_active;
   s_debug.default_log_level = CONFIG_LBA_LOG_DEFAULT_LEVEL;
@@ -739,12 +826,12 @@ extern "C" void app_main(void) {
     if (s_master == nullptr)
       return LBA_T_MAIN_MASTER_INACTIVE;
     return apply_master_live(*s_cfg, *s_master) == ESP_OK ? "" : LBA_T_MAIN_LINE_NOT_RECONFIGURED;
-  });
+  }, []() { return s_safe_mode; });
   if (console_start_uart0(*s_console) != ESP_OK)
     ESP_LOGW(TAG, LBA_T_MAIN_USB_CONSOLE_FAIL);
 #endif
 
-  // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehle: rs485_commands.h (CW = WLAN, CO = OTA) ----
+  // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehle: rs485_commands.h (CW = WLAN, CO = OTA, Ct = Uhr, CR = Neustart, CP = Pins) ----
 #if CONFIG_LBA_ENABLE_RS485
   {
     Rs485Env env;  // vor dem Start des Ports registrieren: der Dispatcher wird danach nur noch gelesen
@@ -786,6 +873,8 @@ extern "C" void app_main(void) {
       if (!clock_hms_from_int(hms, &t)) return RS485_R_BAD_PARAM;
       return clock_reason(s_clock->set_time(t));
     };
+    env.reboot = []() { schedule_reboot(300); };  // #:CR>#: Antwort zuerst senden, dann neu starten
+    env.pins = s_pins;                             // #:CP...#
     register_rs485_commands(s_rs485_dispatcher, env);
   }
   Rs485Config rc;

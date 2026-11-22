@@ -5,8 +5,8 @@
 > ⚠️ **Private hobby project: building, installing and using it is entirely at your own risk and responsibility.** The LIN bus adapter is not a safety device.
 > Please be sure to read the [disclaimer](#disclaimer) at the end of this page.
 
-> **Test status:** The firmware has been tested on the host against a simulated bus. The build with ESP-IDF works for the author. **Not tested:** operation on
-> hardware. Timing values in this project are **calculated values** unless they were measured with an oscilloscope.
+> **Test status:** The firmware has been tested on the host against a simulated bus. The build with ESP-IDF works for the author. **Confirmed on the ESP32 (as of 21 Nov 2026):** Wi-Fi/MQTT,
+> OTA (GitHub and MQTT button) and RS485 with all commands (`CW`, `CO`, `Ct`). **Not tested:** operation on the real LIN bus with the TJA1021 module and the Truma heater. Timing values in this project are **calculated values** unless they were measured with an oscilloscope.
 
 This document describes the assembly of the hardware adapter that connects an ESP32 via the LIN bus to LIN-capable devices and enables control via MQTT or RS485 in a
 motorhome. The LIN bus adapter is part of the DIY smart camper control (<https://camper.biber-mania.eu/?control>), and the RS485 interface is used e.g. by this
@@ -153,9 +153,19 @@ The PCB also has (see the assembly plan):
 | RS485 | UART1 | TX 25, RX 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` | 9600 baud, 8N1, half duplex, no DE/RE pin |
 | Role switching | – | 27 | `LBA_ROLE_PIN` | high = master, high impedance = slave |
 | CS/SLP of the LIN driver | – | 4 (`-1` = off) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | both roles |
-| Fault of the LIN driver (optional) | – | off (`-1`) | `LBA_LIN_FAULT_PIN` | slave only |
+| Fault of the LIN driver (optional) | – | 2 (`-1` = off), inverted | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | slave only |
 
-Do not use ESP32 strapping pins (0, 2, 5, 12, 15) for the CS/fault pins.
+**Fault pin:** The default is **GPIO 2** (many ESP32 boards have the on-board LED there), **inverted**. The pin is an input with **pull-down**: low = no fault,
+high = fault. The LED therefore lights only while a fault is reported, not permanently. Without `_INVERTED` the pin is an input with **pull-up** (high = no fault,
+low = fault); on GPIO 2 the LED would then light at idle. The pin is evaluated **only in the slave role**: on a fault the core discards the LIN frames, and
+MQTT reports `lin/bus_fault` = `ON`. The firmware only **reads** the pin; where the fault signal comes from is up to the hardware (an active-high signal is the precondition for
+the default). With `LBA_LIN_FAULT_PIN = -1` the function is off.
+
+**Strapping pins (0, 2, 5, 12, 15):** They define the boot behaviour at power-up. According to the ESP32 datasheet GPIO 2 must be low or open to flash over USB (download mode);
+a fault signal that holds the pin high at power-up can prevent flashing. For CS and other pins avoid strapping pins where possible.
+
+**Pin debugger:** All free pins can be changed at runtime (nothing is saved): USB `pin` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)), RS485 `#:CP…#` ([RS485.en.md](RS485.en.md)).
+Protected are RX/TX of UART0 to UART2 and the role pin; CS and fault can be changed.
 
 ## 4. Roles
 

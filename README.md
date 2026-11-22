@@ -31,7 +31,7 @@
 4. **Rolle wählen** → Slave (Truma iNet-Box, Standard) oder Master (`role set master`)
 
 > **Teststand:** LIN-Kern, MQTT-Bridge, Master, RS485 und Konsole sind auf dem Host gegen echte Truma-Statusframes und simulierte LIN-Bytefolgen
-> getestet. Der Build mit ESP-IDF läuft beim Autor durch, ein **Test an Hardware/CP Plus hat noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
+> getestet. Der Build mit ESP-IDF läuft beim Autor durch, am ESP32 bestätigt sind WLAN/MQTT, OTA und RS485 (Stand 21.11.2026), ein **Test am CP Plus hat noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
 > ohne laufende Heizung prüfen.
 
 ---
@@ -50,8 +50,9 @@
   [LIN_MASTER.md](docs/LIN_MASTER.md). Die Rolle wird per USB-Konsole gewählt und über eine Hardware-Umschaltung (IO27) angezeigt.
 * **Sniffer:** Der Slave kann im Observer-Modus mit frei einstellbarer Baudrate nur mithören, auch den Verkehr eines anderen Masters. Die Frames erscheinen als INFO im Log.
 * **USB-Debugger:** Konsole für `lin …`-Befehle (Frames senden/lesen, Diagnose, Break-Test), Laufzeit-Konfiguration (`cfg`), Log-Level,
-  Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
-* **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).
+  **Pin-Debugger** (`pin`: freie GPIO-Pins ändern, nicht gespeichert), Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
+* **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen, Neustart, Pin-Debugger) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).
+* **Start-Schutz:** Nach mehreren Abstürzen in Folge startet der Adapter im Safe Mode und ignoriert die gespeicherte Konfiguration (nichts wird gelöscht) → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
 * **Uhr auch ohne WLAN/NTP:** CP-Plus-Uhr per RS485 stellen (geht ohne WLAN), per MQTT (braucht WLAN und Broker, aber kein Internet/NTP), oder umgekehrt die ESP-Uhr vom CP Plus übernehmen.
 * **OTA-Updates:** zwei App-Slots, Rollback, Pull-Update von GitHub (auch privates Repository) → [OTA.md](docs/OTA.md).
 

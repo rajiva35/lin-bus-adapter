@@ -25,6 +25,22 @@ bool ok(std::vector<uint8_t> &r) {
   return true;
 }
 
+// Fehler des CP-Status: gleiche Länge wie der Erfolg (4 Byte).
+bool fail_cp_status(std::vector<uint8_t> &r, uint8_t reason) {
+  r = {reason, RS485_FILL, RS485_FILL, RS485_ERR};
+  return true;
+}
+
+uint8_t pin_reason(PinResult p) {
+  switch (p) {
+    case PinResult::OK: return 0;
+    case PinResult::NOT_AVAILABLE: return RS485_R_PIN_UNAVAILABLE;
+    case PinResult::PROTECTED: return RS485_R_PIN_PROTECTED;
+    case PinResult::NOT_SUPPORTED: return RS485_R_PIN_NOT_SUPPORTED;
+    default: return RS485_R_INTERNAL;
+  }
+}
+
 // Ein Wert ist bei diesen Befehlen nie erlaubt (Wert 0 = keiner, auch "#:CW>0#" ist ok).
 bool no_value(const Rs485Command &c) { return c.value == 0; }
 
@@ -94,6 +110,43 @@ void register_rs485_commands(Rs485Dispatcher &d, Rs485Env env) {
       }
     }
     return fail(r, RS485_R_BAD_PARAM);
+  });
+
+  // ---- CR: Neustart ----
+  d.add("CR", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
+    if (!env.reboot)
+      return fail(r, RS485_R_NOT_AVAILABLE);
+    if (c.flag != Rs485Flag::GREATER || c.value != 0 || c.minus)  // nur #:CR># (ein verirrtes #:CR# startet nichts neu)
+      return fail(r, RS485_R_BAD_PARAM);
+    if (env.ota_info && env.ota_info().busy)
+      return fail(r, RS485_R_OTA_BUSY);
+    env.reboot();
+    return ok(r);
+  });
+
+  // ---- CP: Pin-Debugger (nichts wird gespeichert) ----
+  d.add("CP", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
+    const bool status = c.flag == Rs485Flag::LESS && c.minus;
+    if (env.pins == nullptr)
+      return status ? fail_cp_status(r, RS485_R_NOT_AVAILABLE) : fail(r, RS485_R_NOT_AVAILABLE);
+    const int32_t pin32 = c.value < 0 ? -c.value : c.value;
+    const int pin = pin32 > 99 ? 99 : static_cast<int>(pin32);  // alles über 39 ist "nicht vorhanden"
+    PinResult res;
+    if (status) {
+      PinInfo i;
+      res = env.pins->status(pin, &i);
+      if (res != PinResult::OK)
+        return fail_cp_status(r, pin_reason(res));
+      r = {static_cast<uint8_t>(i.mode), static_cast<uint8_t>(i.level ? 1 : 0), static_cast<uint8_t>(i.pull_known ? i.pull : PinPull::NONE),
+           RS485_OK};
+      return true;
+    }
+    switch (c.flag) {
+      case Rs485Flag::GREATER: res = c.minus ? env.pins->set_low_pulldown(pin) : env.pins->to_output(pin); break;
+      case Rs485Flag::LESS: res = env.pins->to_input(pin); break;
+      default: res = c.minus ? env.pins->set_low(pin) : env.pins->set_high(pin); break;
+    }
+    return res == PinResult::OK ? ok(r) : fail(r, pin_reason(res));
   });
 
   // ---- CO: OTA-Update ----

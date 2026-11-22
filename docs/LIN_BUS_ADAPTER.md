@@ -5,8 +5,8 @@
 > ⚠️ **Privates Hobbyprojekt: Nachbau, Einbau und Nutzung erfolgen vollständig auf eigene Gefahr und eigene Verantwortung.** Der LIN-Bus-Adapter ist keine
 > Sicherheitseinrichtung. Bitte unbedingt den [Haftungsausschluss](#haftungsausschluss) am Ende dieser Seite lesen.
 
-> **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. Der Build mit ESP-IDF läuft beim Autor durch. **Nicht getestet:** Betrieb an
-> Hardware. Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
+> **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. Der Build mit ESP-IDF läuft beim Autor durch. **Am ESP32 bestätigt (Stand 21.11.2026):** WLAN/MQTT,
+> OTA (GitHub und MQTT-Button) und RS485 mit allen Befehlen (`CW`, `CO`, `Ct`). **Nicht getestet:** Betrieb am echten LIN-Bus mit dem TJA1021-Modul und der Truma-Heizung. Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
 
 Dieses Dokument beschreibt den Aufbau des Hardware-Adapters, der einen ESP32 über den LIN-Bus mit LIN-Bus-fähigen Geräten verbindet und die Steuerung per MQTT oder
 RS485 im Wohnmobil ermöglicht. Der LIN-Bus-Adapter ist Teil der DIY smart Camper Steuerung (<https://camper.biber-mania.eu/?control>), und das RS485-Interface wird
@@ -154,9 +154,19 @@ Auf der Platine gibt es außerdem (siehe Bestückungsplan):
 | RS485 | UART1 | TX 25, RX 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` | 9600 Baud, 8N1, Halbduplex, kein DE/RE-Pin |
 | Rollenumschaltung | – | 27 | `LBA_ROLE_PIN` | High = Master, hochohmig = Slave |
 | CS/SLP des LIN-Treibers | – | 4 (`-1` = aus) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | beide Rollen |
-| Fault des LIN-Treibers (optional) | – | aus (`-1`) | `LBA_LIN_FAULT_PIN` | nur Slave |
+| Fault des LIN-Treibers (optional) | – | 2 (`-1` = aus), invertiert | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | nur Slave |
 
-Für CS/Fault-Pins keine Strapping-Pins des ESP32 verwenden (0, 2, 5, 12, 15).
+**Fault-Pin:** Standard ist **GPIO 2** (dort hängt auf vielen ESP32-Boards die On-Board-LED), **invertiert**. Der Pin ist ein Eingang mit **Pulldown**: Low = kein Fehler,
+High = Fehler. Die LED leuchtet damit nur, solange ein Fehler gemeldet wird, und nicht dauernd. Ohne `_INVERTED` ist der Pin ein Eingang mit **Pullup** (High = kein Fehler,
+Low = Fehler); an GPIO 2 würde die LED dann im Ruhezustand leuchten. Der Pin wird **nur in der Slave-Rolle** ausgewertet: Bei einem Fehler verwirft der Kern die LIN-Frames, und
+MQTT meldet `lin/bus_fault` = `ON`. Die Firmware **liest** den Pin nur; woher das Fehlersignal kommt, bestimmt die Hardware (ein aktiv-High-Signal ist die Voraussetzung für
+die Vorgabe). Mit `LBA_LIN_FAULT_PIN = -1` ist die Funktion aus.
+
+**Strapping-Pins (0, 2, 5, 12, 15):** Sie legen beim Einschalten das Startverhalten fest. GPIO 2 muss laut ESP32-Datenblatt zum Einspielen per USB (Download-Modus) Low oder offen sein;
+ein Fehlersignal, das den Pin beim Einschalten auf High hält, kann das Flashen verhindern. Für CS und weitere Pins nach Möglichkeit keine Strapping-Pins verwenden.
+
+**Pin-Debugger:** Alle freien Pins lassen sich zur Laufzeit ändern (nichts wird gespeichert): USB `pin` ([USB_DEBUGGER.md](USB_DEBUGGER.md)), RS485 `#:CP…#` ([RS485.md](RS485.md)).
+Geschützt sind RX/TX von UART0 bis UART2 und der Rollen-Pin; CS und Fault lassen sich ändern.
 
 ## 4. Rollen
 

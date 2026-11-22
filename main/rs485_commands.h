@@ -6,7 +6,7 @@
 // So wertet der Master eine Antwort aus (festgelegt, vom Test abgesichert): (1) das erste Byte ist 0x13 oder 0x27 -> Antwort ohne Daten;
 // oder (2) die Länge der Antwort ist je Befehl fest und das letzte Byte ist 0x13 (Erfolg) oder 0x27 (Fehler). Trifft keins von beiden zu,
 // gilt die Antwort als fehlerhaft. Deshalb: ein Daten- oder Grundbyte an erster Stelle ist nie 0x13/0x27 (Status 0..4, WLAN-Status 0..2, Ct-Richtung 0..1,
-// Gründe 1..9), das Prozentbyte darf jeden Wert haben (19 = 0x13 und 39 = 0x27 bleiben unverändert), und bei CO hat der Fehler dieselbe
+// Gründe 1..12), das Prozentbyte darf jeden Wert haben (19 = 0x13 und 39 = 0x27 bleiben unverändert), und bei CO hat der Fehler dieselbe
 // Länge wie der Erfolg: <Status> <Prozent> 0x13 gegen <Grund> 0x00 0x27 (Füllbyte). Sonst sähe "01 27" (Prozent 39) nach 2 Byte wie ein
 // Fehler aus. CW: Status <Wert> 0x13 und Fehler <Grund> 0x27 haben beide 2 Byte; CW> / CW< melden Erfolg mit 0x13 allein (Regel 1).
 // Liegt eine Information sofort vor, steht sie in der Antwort. Kann ein Ergebnis erst später abgefragt werden, kommt nur 0x13/0x27 und
@@ -26,6 +26,14 @@
 //   #:Ct<1# CP Plus stellt die ESP-Uhr (SNTP wird dann nicht benutzt); #:Ct<0# oder #:Ct<# die ESP-Uhr stellt den CP Plus (Standard).
 //           Dauerhaft gespeichert. Antwort 0x13 | Fehler 0x09 / 0x07 (Speichern fehlgeschlagen)
 //   #:Ct#   Richtung: 0x00 ESP stellt CP Plus | 0x01 CP Plus stellt ESP, gefolgt von 0x13 | 0x09 0x27
+//   #:CR>#  Neustart (Antwort 0x13, der Neustart folgt kurz danach); nur mit Flag ">" und ohne Wert, sonst Fehler 0x01. Bei laufendem OTA
+//           Fehler 0x05 (erst abbrechen). Ein Neustart auf diesem Weg zählt nicht als Fehlstart (Start-Schutz).
+//   #:CPx#  Debugger: GPIO-Pin x ändern, nichts wird gespeichert (Neustart stellt alles wieder her). Das Vorzeichen "-" gehört zum Befehl:
+//           #:CP>x# Ausgang | #:CP<x# Eingang (ohne Pull) | #:CPx# High (Eingang: Pullup, Ausgang: High) | #:CP-x# Low (Eingang: kein Pull,
+//           Ausgang: Low) | #:CP>-x# Low (Eingang: Pulldown, Ausgang: Low) | #:CP<-x# Status. Setzen: 0x13 | <Grund> 0x27.
+//           Status: <Modus> <Pegel> <Pull> 0x13 | <Grund> 0x00 0x00 0x27. Modus 0 Eingang, 1 Ausgang, 2 unverändert (unbekannt);
+//           Pegel 0/1 am Pin; Pull 0 keiner, 1 Pullup, 2 Pulldown (bei Ausgang und unverändert 0). Gründe 0x0A bis 0x0C (siehe Rs485Reason).
+//           Geschützt: RX/TX von UART0..2 und der Rollen-Pin; CS und Fault sind änderbar (stört die laufende Funktion bis zum Neustart).
 //   OTA-Status: 0x00 IDLE | 0x01 RECEIVING | 0x02 FINISHING | 0x03 REBOOTING | 0x04 FAILED (wie OtaState)
 //   Prozent:    0..100, 0xFF = unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau)
 // Fehlergründe (Byte vor 0x27), siehe Rs485Reason.
@@ -33,6 +41,7 @@
 #include <functional>
 
 #include "ota_update.h"
+#include "pin_control.h"
 #include "rs485.h"
 
 namespace lin_bus_adapter {
@@ -51,6 +60,9 @@ enum Rs485Reason : uint8_t {
   RS485_R_INTERNAL = 0x07,          // interner Fehler (z. B. Task nicht startbar, Speichern fehlgeschlagen)
   RS485_R_CP_NOT_READY = 0x08,      // CP Plus nicht bereit (unbekannt, C3-Version, Gerät nicht bereit)
   RS485_R_NOT_AVAILABLE = 0x09,     // Funktion nur im Slave-Betrieb ohne Observer verfügbar
+  RS485_R_PIN_UNAVAILABLE = 0x0A,   // CP: Pin gibt es nicht oder er ist reserviert (Flash)
+  RS485_R_PIN_PROTECTED = 0x0B,     // CP: Pin ist geschützt (RX/TX von UART0..2, Rollen-Pin)
+  RS485_R_PIN_NOT_SUPPORTED = 0x0C, // CP: Funktion am Pin nicht möglich (GPIO 34..39: Ausgang, Pullup, Pulldown)
 };
 
 struct Rs485OtaInfo {
@@ -68,6 +80,10 @@ struct Rs485Env {
   std::function<uint8_t()> clock_mode;               // 0 = ESP stellt CP Plus, 1 = CP Plus stellt ESP, 0xFF = nicht verfügbar
   std::function<uint8_t(bool from_cp)> clock_mode_set;  // 0 = ok, sonst Rs485Reason; speichert dauerhaft
   std::function<uint8_t(int32_t hms)> clock_write;      // hms 0 = aktuelle ESP-Zeit, sonst HHMMSS; 0 = ok, sonst Rs485Reason
+  // Neustart (CR>). Nicht gesetzt = Fehler 0x09. Die Funktion muss den Neustart verzögern, damit die Antwort noch gesendet wird.
+  std::function<void()> reboot;
+  // Pin-Debugger (CP). nullptr = nicht verfügbar (Fehler 0x09). Der Dispatcher braucht den Zeiger für die Laufzeit des Programms.
+  PinControl *pins{nullptr};
 };
 
 // Prozentwert für die Antwort (0xFF = Gesamtgröße unbekannt).

@@ -12,7 +12,8 @@ Auslöser tut der Updater im laufenden Betrieb nichts. Voraussetzung ist eine be
 > Erfolgsablauf, falsches Projekt, Fehlerpfade des Downloads, fehlschlagende Image-Prüfung, Busy-Flag, Abbruch,
 > Rollback-Entscheidung). Mutationstests mit absichtlich eingebauten Fehlern (Image-Prüfung, Abbruchlogik) wurden vom
 > Test erkannt.
-> **Nicht getestet:** echtes Flashen/OTA, tatsächlicher Rollback im Bootloader, Verhalten der
+> **Am Gerät getestet (Stand 21.11.2026):** echtes OTA aus dem privaten GitHub-Repository mit Token, ausgelöst per MQTT-Button (Slotwechsel ota_1 → ota_0, Bestätigung nach 30 s,
+> Fortschritt über MQTT bis 100 %) und per RS485 (`CO`). **Nicht getestet:** tatsächlicher Rollback im Bootloader, Verhalten der
 > LIN-Kommunikation während eines Updates.
 
 ## 1. Flash-Aufteilung (4 MB)

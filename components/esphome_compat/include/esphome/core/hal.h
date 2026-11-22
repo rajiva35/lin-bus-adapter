@@ -28,7 +28,7 @@ class InternalGPIOPin : public GPIOPin {
 // Einfacher GPIO auf Basis des ESP-IDF GPIO-Treibers (Implementierung in src/gpio_pin.cpp).
 class EspGpioPin : public InternalGPIOPin {
  public:
-  enum Mode { INPUT_PULLUP, INPUT_FLOATING, OUTPUT };
+  enum Mode { INPUT_PULLUP, INPUT_FLOATING, OUTPUT, INPUT_PULLDOWN };
   EspGpioPin(int pin, Mode mode, bool inverted = false) : pin_(pin), mode_(mode), inverted_(inverted) {}
   void setup() override;
   bool digital_read() override;

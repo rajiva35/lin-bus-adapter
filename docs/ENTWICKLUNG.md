@@ -19,7 +19,9 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   mqtt_esp.*, wifi.*          Anbindung an esp-mqtt / WLAN+SNTP (wiederholt start-/stoppbar, SNTP sperrbar)
   net_control.*               WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), host-testbar
   clock_ctl.*                 Uhr: Zeit setzen, Richtung CP Plus → ESP (clock.from_cp), host-testbar
-  rs485_commands.*            RS485-Befehle CW (WLAN), CO (OTA), Ct (Uhr)
+  rs485_commands.*            RS485-Befehle CW (WLAN), CO (OTA), Ct (Uhr), CR (Neustart), CP (Pin-Debugger)
+  pin_control.*, pin_hw.*     Pin-Debugger: Logik (host-testbar, Schutzliste, Pull/Pegel) und ESP-IDF-GPIO-Anbindung; Konsole `pin`, RS485 `CP`
+  boot_guard.*, boot_store_nvs.*  Start-Schutz: Zähler der Fehlstarts (host-testbar) und NVS-Speicher (`lba_boot`/`cnt`), Safe Mode
   ota_update.*                OTA-Updater (nur Pull per HTTPS, Rollback-Bestätigung)
   github_asset.*, github_resolve.*  OTA-Quelle: direkter Link oder GitHub-API mit Token (Auswahl host-testbar, HTTP-Aufrufe in github_resolve.cpp)
   status_info.h               Formatierung für "status" (Task-Stacks, Netzzeile, IDF-Version), host-testbar
@@ -92,7 +94,7 @@ Gebaut wird weiter mit `idf.py build`.
 ## Tests (ohne ESP32)
 
 ```bash
-host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Uhr, MasterMqtt, Adapter-Kennung/OTA-Steuerung, GitHub-OTA, OTA
+host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Pins/Start-Schutz, Uhr, MasterMqtt, Adapter-Kennung/OTA-Steuerung, GitHub-OTA, OTA
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 0, 3, 5, 6)
 host_test/syntax_check_main.sh    # Syntaxcheck der ESP-IDF-Dateien gegen API-Stubs, je Sprache (kein echter Build!)
 tools/check_texts.sh             # Sprachtabellen: gleiche Texte und printf-Platzhalter in allen Sprachen (läuft auch in run_tests.sh), siehe LANGUAGE.md
