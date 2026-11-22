@@ -122,8 +122,8 @@ The LIN bus adapter acts as the **sole** master on the LIN bus; no other master 
 
 ```
  Truma Heater ── LIN ── CP Plus (Master)
-                   │
-                   └── LIN-Bus-Adapter
+                  │
+                  └── LIN-Bus-Adapter
 ```
 The LIN bus adapter is connected in **parallel** to the LIN bus, just like an actual iNet Box. It does not replace anything, nor does it switch anything. There is no switching mechanism, and the connection between the CP Plus ↔ heater is never interrupted.
 
