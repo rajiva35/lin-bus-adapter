@@ -7,7 +7,7 @@
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
 ![License](https://img.shields.io/badge/License-GPLv3-brightgreen)
 
-[Warum?](#warum-dieses-projekt) • [Funktionen](#funktionen) • [Hardware](#hardware) • [Erstinstallation](#erstinstallation-usb-flash) • [Bauen](#aus-den-sourcen-bauen) • [Konfiguration](docs/CONFIG.md) • [USB-Debugger](docs/USB_DEBUGGER.md) • [RS485](docs/RS485.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.md) • [OTA](docs/OTA.md) • [Sprachen](docs/LANGUAGE.md) • [Contributing](CONTRIBUTING.md)
+[Funktionen](#funktionen) • [Hardware](#hardware) • [Erstinstallation](#erstinstallation-usb-flash) • [Bauen](#aus-den-sourcen-bauen) • [Konfiguration](docs/CONFIG.md) • [USB-Debugger](docs/USB_DEBUGGER.md) • [RS485](docs/RS485.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.md) • [OTA](docs/OTA.md) • [Sprachen](docs/LANGUAGE.md) • [Contributing](CONTRIBUTING.md)
 
 🇩🇪 Deutsch | [🇬🇧 English](README.en.md)
 
