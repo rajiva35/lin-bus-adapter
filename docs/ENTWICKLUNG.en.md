@@ -100,7 +100,7 @@ whoever confirms a step on the device or finds a deviation enters it there (Germ
 ```bash
 host_test/run_tests.sh            # bridge, LIN slave, LIN master, RS485, net/RS485 commands, console, configuration, clock, MasterMqtt, adapter identity/OTA control, GitHub OTA, OTA
 host_test/compile_core.sh 7       # compile the LIN core at log level 7 (also 0, 3, 5, 6)
-host_test/syntax_check_main.sh    # syntax check of the ESP-IDF files against API stubs, per language (not a real build!)
+host_test/syntax_check_main.sh    # compile check of the ESP-IDF files against API stubs, per language, with -O2 and -Werror=format-truncation like the IDF build (not a real build!)
 tools/check_texts.sh             # language tables: same texts and printf placeholders in all languages (also runs in run_tests.sh), see LANGUAGE.en.md
 ```
 

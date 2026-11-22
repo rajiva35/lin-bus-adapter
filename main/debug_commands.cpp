@@ -631,7 +631,7 @@ void register_debug_commands(DebugContext &ctx) {
   Console &con = *ctx.console;
 
   con.add("status", LBA_T_ST_HELP, [c](const std::vector<std::string> &) {
-    char b[255];
+    char b[255];  // längster Text: Safe-Mode-Zeile auf Deutsch (rund 185 Byte)
     snprintf(b, sizeof(b), LBA_T_ST_LINE1, role_name(c->requested), role_name(c->active),
              c->ops.uptime_s ? (unsigned) c->ops.uptime_s() : 0u, c->ops.free_heap ? (unsigned) c->ops.free_heap() : 0u);
     std::string out = b;
