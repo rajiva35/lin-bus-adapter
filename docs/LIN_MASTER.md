@@ -22,7 +22,7 @@ Dometic-Kühlschrank RC 10.4). Das exakte Protokoll ist per Reverse Engineering 
 2. **Break** (Methode „Baudrate absenken“): Baudrate auf `Baudrate × 9 / Break-Bits` senken (bei 19200 Baud und 13,5 Bit: 12800 Baud), Byte `0x00` senden (9 dominante Bits),
    Baudrate zurück. Das Stoppbit des Trägerbytes bildet den Delimiter.
 3. Echo des Break-Bytes verwerfen, dann **Sync `0x55` + PID in einem Schreibaufruf**.
-4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware).
+4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware). Die Wartezeit ist Übertragungszeit der Bytes plus die Verzögerung des UART-Treibers (siehe unten) plus 5 ms Reserve. `lin trace` zeigt bei `ECHO_ERROR` die tatsächlich zurückgelesenen Bytes (`echo rx=[00 55]`, bei keinem Byte `echo rx=none`).
 5. Je Typ: nur Header (`HEADER_ONLY`), Master sendet Daten + Prüfsumme (`PUBLISH`) oder Antwort des Slaves lesen (`SUBSCRIBE`).
 
 Ergebnis: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. Bei Fehlern bleiben die empfangenen Rohbytes erhalten.
@@ -35,9 +35,9 @@ Ergebnis: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. Be
 | Delimiter | 78 µs (1 Stoppbit bei 12800 Baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` | 312 µs (2 Stoppbits bei 6400 Baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` |
 | Header gesamt | ca. 1823 µs (Spezifikation maximal 2479 µs) | ca. 4010 µs (Spezifikation maximal 4958 µs) |
 | Frame maximal (8 Datenbytes, Faktor 1,4) | ca. 9,11 ms | ca. 20,05 ms |
-| Antwort-Timeout (8 Datenbytes) | 10 ms | 18 ms |
+| Antwort-Timeout (8 Datenbytes) | 11 ms | 19 ms |
 
-Der Antwort-Timeout ist Faktor × Antwortzeit plus 3 ms Reserve. Die Zahlen folgen aus den Formeln im Code (`lin status` zeigt dieselben berechneten Werte), sie sind nicht gemessen.
+Der Antwort-Timeout ist Faktor × Antwortzeit plus Verzögerung des UART-Treibers (ein Zeichen) plus 3 ms Reserve. Die Zahlen folgen aus den Formeln im Code (`lin status` zeigt dieselben berechneten Werte), sie sind nicht gemessen.
 
 Quelle der Spezifikationswerte: LIN-Spezifikation laut Hersteller-Dokumenten (NXP/Microchip): Header nominal 34 Bit, Antwort
 10 × (N+1) Bit, Maximalzeiten je 1,4-fach; Prüfung der Maximalzeit ist Sache von Werkzeugen/Tests, nicht der Knoten. Diese Zahlen sind für
@@ -82,6 +82,17 @@ Der **Debugger** ist kein Sondercode im Master, sondern die Konsole mit den `lin
 Der Master aktiviert `LBA_LIN_CS_PIN` (SLP_N des TJA1021) **vor** der Bus-Prüfung und wartet `LBA_LIN_CS_WAKE_MS`, damit der Transceiver aufgewacht ist
 (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Wird der Master abgelehnt, geht der Pin wieder auf inaktiv.
 
+### RX-Timeout des UART-Treibers (Echo-Fehler bei jedem Header)
+
+Der ESP-IDF-Treiber legt empfangene Bytes erst in den Ringpuffer, wenn der FIFO-Schwellwert erreicht ist oder die Leitung eine Zeit lang still war (RX-Timeout,
+Standard **10 Zeichen**). Bei 19200 Baud sind das rund 5 ms. Das Echo des Headers (2 Bytes, rund 1 ms) war damit erst nach rund 6 ms lesbar, die Echo-Wartezeit
+des Masters war aber nur 6 ms lang (nach Abzug der Übertragungszeit blieb keine Reserve): Jeder Header endete im `ECHO_ERROR`, obwohl das Signal am RX-Pin
+einwandfrei war (am Oszilloskop bestätigt). Beim Break selbst gab es keinen Fehler: Das Trägerbyte `0x00` ist für den Empfänger ein gültiges Byte, sein Stoppbit ist High.
+
+Seit 21.11.2026 stellt der Master den RX-Timeout auf **1 Zeichen** (`uart_set_rx_timeout`, in `setup()` und nach `lin baud`) und rechnet diese Verzögerung in die Echo- und
+Antwortwartezeit ein. Die Ursache ist aus dem Code und dem Verhalten des Treibers abgeleitet; die Korrektur ist auf dem Host mit einem Treibermodell geprüft, **nicht am Gerät**.
+Falls `ECHO_ERROR` am Gerät bleibt, zeigt `lin trace`, was zurückgelesen wurde.
+
 ### ScheduledFrame (allgemeines periodisches Gerät)
 
 `lin::ScheduledFrame` ist ein `MasterDevice`, das einen Auftrag (Header, Publish oder Subscribe) periodisch im Master-Task ausführt
@@ -93,7 +104,7 @@ Mechanismus trägt später Heartbeat und Status-Abfrage von CI-Bus-Geräten. Ger
 Der Break-Standardwert 13,5 Bit ist ein **Startwert ohne Messung**. Vorgehen:
 
 1. Master-Rolle, Trigger auf fallende Flanke am LIN-TX des ESP (idealerweise zusätzlich am Bus nach dem Treiber), 1 ms/div.
-2. `lin hdr 0x3D 0 50` sendet alle 50 ms einen Header (Break, Sync, PID `0x7D`) bis `lin stop`.
+2. `lin hdr 0x3D 0 50` sendet alle 50 ms einen Header (Break, Sync, PID `0x7D`) bis `lin stop`. Jeder Start setzt die Zähler von `lin status` (ok, timeout, checksum, echo, ungültig) auf 0; ein abgelehnter Start (Test läuft schon) lässt sie unverändert. Bei fester Anzahl kommt am Ende die Meldung `Header-Test beendet: N gesendet, M fehlgeschlagen`.
 3. Messen: Low-Zeit des Breaks (soll ≥ 13 Bitzeiten der gewählten Baudrate: 1,354 ms bei 9600, 0,677 ms bei 19200), Delimiter (deutlich > 104 µs), Bitbreite des Sync-Bytes (104 µs), Lücke zwischen Break-Ende
    und Sync, Header-Gesamtdauer (≤ 5,25 ms), Schwankung über viele Frames, auch bei laufendem WLAN/MQTT.
 4. Anpassen mit `lin brk bits …` und `lin brk delim …`, dauerhaft über die Kconfig-Werte `LIN_MASTER_BREAK_BITS_X10` und

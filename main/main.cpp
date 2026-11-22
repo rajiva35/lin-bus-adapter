@@ -314,9 +314,11 @@ static void net_worker_task(void *) {
   for (;;) {
     xSemaphoreTake(s_net_job_sem, portMAX_DELAY);
     (*s_net_job)();
-    // Messwert für die Stack-Größe: kleinster freier Rest seit Start des Workers (in Byte).
-    ESP_LOGD("lba_net", LBA_T_MAIN_NETW_STACK, (unsigned) uxTaskGetStackHighWaterMark(nullptr),
-             (unsigned) NET_WORKER_STACK);
+    // Nur im kritischen Bereich melden (unter kStackLowBytes); die Übersicht aller Tasks steht in "status".
+    static uint32_t reported = NET_WORKER_STACK;
+    const uint32_t free_now = (uint32_t) uxTaskGetStackHighWaterMark(nullptr);
+    if (stack_report_due(free_now, reported))
+      ESP_LOGW("lba_net", LBA_T_MAIN_NETW_STACK, (unsigned) free_now, (unsigned) NET_WORKER_STACK);
     xSemaphoreGive(s_net_done_sem);
   }
 }

@@ -69,7 +69,7 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | show/change break parameters (RAM only) |
 | `lin echo on\|off` | echo check on/off |
 | `lin cs classic\|enhanced\|enhanced-np` | default checksum |
-| `lin hdr <id> [count, 0=until stop] [interval_ms]` | repeatedly send only the header (break test). Runs as a `ScheduledFrame` in the master task, without its own task |
+| `lin hdr <id> [count, 0=until stop] [interval_ms]` | repeatedly send only the header (break test). Runs as a `ScheduledFrame` in the master task, without its own task. Resets the counters of `lin status` to 0 at start. With a fixed count it reports `Header test finished: N sent, M failed` at the end (not after `lin stop` and not with count 0) |
 | `lin stop` | end the header test |
 
 `<id>`/`<nad>`: decimal or `0x` hex. **Data bytes are always hexadecimal** (`lin tx 0x20 01 FF`). Example output:
@@ -193,7 +193,7 @@ A boot counter protects against a configuration that makes the adapter crash per
 
 ## Status and stack display
 
-Besides role and heap, `status` shows the **smallest free stack since start** of every own task (bytes). The value is a low-water mark (high-water mark in FreeRTOS terms): it never grows until the task restarts. It is only meaningful after the critical operations have run once (e.g. `cfg save`, Wi-Fi on/off, OTA). Below 512 bytes free `<-- KNAPP` ("tight") appears (own threshold, not a vendor value).
+Besides role and heap, `status` shows the **smallest free stack since start** of every own task (bytes). The value is a low-water mark (high-water mark in FreeRTOS terms): it never grows until the task restarts. It is only meaningful after the critical operations have run once (e.g. `cfg save`, Wi-Fi on/off, OTA). Below 512 bytes free `<-- KNAPP` ("tight") appears (own threshold, not a vendor value). In between, the log reports the stack **only in the critical range**: a warning `Console stack LOW: only N of M bytes free` (likewise for the network worker) appears as soon as a task falls below 512 bytes and again when it loses another 64 bytes. In the normal range there are no stack messages any more, the overview in `status` is enough.
 
 Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave: `uart_event_task`, `lin_event_task`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
 

@@ -6,7 +6,7 @@
 > Please be sure to read the [disclaimer](#disclaimer) at the end of this page.
 
 > **Test status:** The firmware has been tested on the host against a simulated bus. The build with ESP-IDF works for the author. **Confirmed on the ESP32 (as of 21 Nov 2026):** Wi-Fi/MQTT,
-> OTA (GitHub and MQTT button) and RS485 with all commands (`CW`, `CO`, `Ct`). **Not tested:** operation on the real LIN bus with the TJA1021 module and the Truma heater. Timing values in this project are **calculated values** unless they were measured with an oscilloscope.
+> OTA (GitHub and MQTT button) and RS485 with all commands (`CW`, `CO`, `Ct`, `CR`, `CP`) and the pin debugger (`pin`). **Not tested:** operation on the real LIN bus with the TJA1021 module and the Truma heater. Timing values in this project are **calculated values** unless they were measured with an oscilloscope.
 
 This document describes the assembly of the hardware adapter that connects an ESP32 via the LIN bus to LIN-capable devices and enables control via MQTT or RS485 in a
 motorhome. The LIN bus adapter is part of the DIY smart camper control (<https://camper.biber-mania.eu/?control>), and the RS485 interface is used e.g. by this

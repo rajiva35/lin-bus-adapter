@@ -6,7 +6,7 @@
 > Sicherheitseinrichtung. Bitte unbedingt den [Haftungsausschluss](#haftungsausschluss) am Ende dieser Seite lesen.
 
 > **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. Der Build mit ESP-IDF läuft beim Autor durch. **Am ESP32 bestätigt (Stand 21.11.2026):** WLAN/MQTT,
-> OTA (GitHub und MQTT-Button) und RS485 mit allen Befehlen (`CW`, `CO`, `Ct`). **Nicht getestet:** Betrieb am echten LIN-Bus mit dem TJA1021-Modul und der Truma-Heizung. Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
+> OTA (GitHub und MQTT-Button) und RS485 mit allen Befehlen (`CW`, `CO`, `Ct`, `CR`, `CP`) und der Pin-Debugger (`pin`). **Nicht getestet:** Betrieb am echten LIN-Bus mit dem TJA1021-Modul und der Truma-Heizung. Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
 
 Dieses Dokument beschreibt den Aufbau des Hardware-Adapters, der einen ESP32 über den LIN-Bus mit LIN-Bus-fähigen Geräten verbindet und die Steuerung per MQTT oder
 RS485 im Wohnmobil ermöglicht. Der LIN-Bus-Adapter ist Teil der DIY smart Camper Steuerung (<https://camper.biber-mania.eu/?control>), und das RS485-Interface wird

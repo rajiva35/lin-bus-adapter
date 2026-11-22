@@ -6,6 +6,7 @@
 // start()/stop() dürfen aus einem anderen Task (Konsole) kommen.
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
 
@@ -28,6 +29,11 @@ class ScheduledFrame : public MasterDevice {
   uint32_t failed() const { return failed_; }
   Request request() const;
 
+  // Wird im Master-Task aufgerufen, wenn der Lauf mit fester Anzahl (count > 0) fertig ist (nicht bei stop()). Argumente: gesendet, fehlgeschlagen.
+  // Ohne Sperre aufgerufen, darf also start()/stop() und die Konsole benutzen. Gilt ab dem nächsten Aufruf von poll().
+  using DoneFn = std::function<void(uint32_t sent, uint32_t failed)>;
+  void set_on_done(DoneFn fn);
+
   void poll(LinMaster &master, uint32_t now_ms) override;
 
  private:
@@ -41,6 +47,7 @@ class ScheduledFrame : public MasterDevice {
   std::atomic<bool> running_{false};
   std::atomic<uint32_t> sent_{0};
   std::atomic<uint32_t> failed_{0};
+  DoneFn on_done_;
 };
 
 }  // namespace lin

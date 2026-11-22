@@ -154,7 +154,7 @@ class LinMaster {
   const MasterConfig &config() const { return cfg_; }
   BreakConfig &break_config() { return cfg_.brk; }
   Stats stats() const { return stats_; }
-  void clear_stats() { stats_ = Stats(); }
+  void clear_stats();  // setzt die Zähler (ok, timeout, checksum, echo, invalid) auf 0; wartet ggf. auf den laufenden Frame
   bool is_up() const { return up_; }
 
  private:

@@ -69,7 +69,7 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | Break-Parameter anzeigen/ändern (nur RAM) |
 | `lin echo on\|off` | Echo-Prüfung ein/aus |
 | `lin cs classic\|enhanced\|enhanced-np` | Standard-Prüfsumme |
-| `lin hdr <id> [anzahl, 0=bis stop] [abstand_ms]` | nur Header wiederholt senden (Break-Test). Läuft als `ScheduledFrame` im Master-Task, ohne eigenen Task |
+| `lin hdr <id> [anzahl, 0=bis stop] [abstand_ms]` | nur Header wiederholt senden (Break-Test). Läuft als `ScheduledFrame` im Master-Task, ohne eigenen Task. Setzt beim Start die Zähler von `lin status` auf 0. Bei fester Anzahl meldet am Ende `Header-Test beendet: N gesendet, M fehlgeschlagen` (nicht nach `lin stop` und nicht bei Anzahl 0) |
 | `lin stop` | Header-Test beenden |
 
 `<id>`/`<nad>`: Dezimal oder `0x`-Hex. **Datenbytes sind immer hexadezimal** (`lin tx 0x20 01 FF`). Ausgabe z. B.:
@@ -197,7 +197,7 @@ Ein Boot-Zähler schützt vor einer Konfiguration, die den Adapter dauerhaft abs
 
 ## Status und Stack-Anzeige
 
-`status` zeigt neben Rolle und Heap den **kleinsten freien Stack seit dem Start** jedes eigenen Tasks (Byte, „mind. N von M frei“). Der Wert ist ein Tiefstwert (High-Water-Mark): Er wird nie größer, bis der Task neu startet. Aussagekräftig ist er erst, nachdem die kritischen Abläufe einmal gelaufen sind (z. B. `cfg save`, WLAN ein/aus, OTA). Unter 512 Byte frei erscheint `<-- KNAPP` (eigene Schwelle, kein Herstellerwert).
+`status` zeigt neben Rolle und Heap den **kleinsten freien Stack seit dem Start** jedes eigenen Tasks (Byte, „mind. N von M frei“). Der Wert ist ein Tiefstwert (High-Water-Mark): Er wird nie größer, bis der Task neu startet. Aussagekräftig ist er erst, nachdem die kritischen Abläufe einmal gelaufen sind (z. B. `cfg save`, WLAN ein/aus, OTA). Unter 512 Byte frei erscheint `<-- KNAPP` (eigene Schwelle, kein Herstellerwert). Zwischendurch meldet das Log den Stack **nur im kritischen Bereich**: Eine Warnung `Console-Stack KNAPP: nur noch N von M Byte frei` (ebenso für den Network-Worker) erscheint, sobald ein Task unter 512 Byte fällt und danach, wenn er weitere 64 Byte verliert. Im normalen Bereich gibt es keine Stack-Meldungen mehr, die Übersicht in `status` genügt.
 
 Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Netzwerk-Worker: WLAN/MQTT ein/aus), `ota_pull` (nur während eines Updates; danach der Wert des letzten Laufs, davor „noch nicht gelaufen“) und die LIN-Tasks der aktiven Rolle (Slave: `uart_event_task`, `lin_event_task`; Master: `lin_master`). Tasks der ESP-IDF selbst (WLAN, MQTT, Timer) gehören nicht dazu.
 

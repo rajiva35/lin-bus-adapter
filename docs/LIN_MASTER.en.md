@@ -22,7 +22,7 @@ RC 10.4). The exact protocol has to be determined by reverse engineering.
 2. **Break** ("lower the baud rate" method): lower the baud rate to `baud rate × 9 / break bits` (at 19200 baud and 13.5 bits: 12800 baud), send byte `0x00` (9 dominant bits), restore the baud
    rate. The stop bit of the carrier byte forms the delimiter.
 3. Discard the echo of the break byte, then **sync `0x55` + PID in one write call**.
-4. Check the echo (TX is read back on RX): deviation = `ECHO_ERROR` (collision/short circuit/no echo hardware).
+4. Check the echo (TX is read back on RX): deviation = `ECHO_ERROR` (collision/short circuit/no echo hardware). The wait is the transmission time of the bytes plus the delay of the UART driver (see below) plus 5 ms reserve. On `ECHO_ERROR` `lin trace` shows the bytes that were actually read back (`echo rx=[00 55]`, `echo rx=none` if none).
 5. Depending on the type: header only (`HEADER_ONLY`), master sends data + checksum (`PUBLISH`) or read the slave's response (`SUBSCRIBE`).
 
 Result: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. On errors the received raw bytes are kept.
@@ -35,9 +35,9 @@ Result: `OK`, `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `INVALID`, `UART_ERROR`. On e
 | Delimiter | 78 µs (1 stop bit at 12800 baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` | 312 µs (2 stop bits at 6400 baud) plus `LIN_MASTER_DELIMITER_EXTRA_US` |
 | Header total | approx. 1823 µs (specification maximum 2479 µs) | approx. 4010 µs (specification maximum 4958 µs) |
 | Maximum frame (8 data bytes, factor 1.4) | approx. 9.11 ms | approx. 20.05 ms |
-| Response timeout (8 data bytes) | 10 ms | 18 ms |
+| Response timeout (8 data bytes) | 11 ms | 19 ms |
 
-The response timeout is factor × response time plus 3 ms reserve. The numbers follow from the formulas in the code (`lin status` shows the same calculated values), they are not measured.
+The response timeout is factor × response time plus the delay of the UART driver (one character) plus 3 ms reserve. The numbers follow from the formulas in the code (`lin status` shows the same calculated values), they are not measured.
 
 Source of the specification values: LIN specification as per manufacturer documents (NXP/Microchip): header nominal 34 bits, response 10 × (N+1) bits,
 maximum times 1.4 times each; checking the maximum time is a matter for tools/tests, not for the nodes. These numbers are given for 10-bit characters (8N1, the master's default); the 8N2 column (11 bits) contains my conversions. A manufacturer erratum describes slaves that do not reliably detect a delimiter of only 1 bit, which is why the default
@@ -81,6 +81,17 @@ with the `lin …` commands. Real devices are not implemented yet.
 The master activates `LBA_LIN_CS_PIN` (SLP_N of the TJA1021) **before** the bus check and waits `LBA_LIN_CS_WAKE_MS` so the transceiver has woken up (see
 [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). If the master is rejected the pin goes inactive again.
 
+### RX timeout of the UART driver (echo error on every header)
+
+The ESP-IDF driver moves received bytes into the ring buffer only when the FIFO threshold is reached or the line has been quiet for a while (RX timeout,
+default **10 characters**). At 19200 baud that is about 5 ms. The echo of the header (2 bytes, about 1 ms) was therefore readable only after about 6 ms, but the
+master's echo wait was only 6 ms long (no reserve after the transmission time): every header ended in `ECHO_ERROR` although the signal at the RX pin
+was fine (confirmed with an oscilloscope). The break itself did not cause an error: the carrier byte `0x00` is a valid byte for the receiver, its stop bit is high.
+
+Since 21 Nov 2026 the master sets the RX timeout to **1 character** (`uart_set_rx_timeout`, in `setup()` and after `lin baud`) and includes this delay in the echo and
+response waits. The cause is derived from the code and the behaviour of the driver; the fix is tested on the host with a driver model, **not on the device**.
+If `ECHO_ERROR` remains on the device, `lin trace` shows what was read back.
+
 ### ScheduledFrame (generic periodic device)
 
 `lin::ScheduledFrame` is a `MasterDevice` that periodically executes a job (header, publish or subscribe) in the master task (grid approx. 1 ms, no
@@ -92,7 +103,7 @@ CI-bus devices. Devices must be registered **before** `start_task()`.
 The default break value of 13.5 bits is a **starting value without measurement**. Procedure:
 
 1. Master role, trigger on the falling edge at the ESP's LIN TX (ideally additionally on the bus after the driver), 1 ms/div.
-2. `lin hdr 0x3D 0 50` sends a header (break, sync, PID `0x7D`) every 50 ms until `lin stop`.
+2. `lin hdr 0x3D 0 50` sends a header (break, sync, PID `0x7D`) every 50 ms until `lin stop`. Every start resets the counters of `lin status` (ok, timeout, checksum, echo, invalid) to 0; a rejected start (test already running) leaves them unchanged. With a fixed count the message `Header test finished: N sent, M failed` appears at the end.
 3. Measure: low time of the break (should be ≥ 13 bit times of the chosen baud rate: 1.354 ms at 9600, 0.677 ms at 19200), delimiter (clearly > 104 µs), bit
    width of the sync byte (104 µs), gap between break end and sync, total header duration (≤ 5.25 ms), jitter over many frames, also with Wi-Fi/MQTT running.
 4. Adjust with `lin brk bits …` and `lin brk delim …`, permanently via the Kconfig values `LIN_MASTER_BREAK_BITS_X10` and `LIN_MASTER_DELIMITER_EXTRA_US`.

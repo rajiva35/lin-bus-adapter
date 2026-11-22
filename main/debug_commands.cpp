@@ -114,6 +114,14 @@ std::string format_lin_result(const lin::Request &rq, const lin::Result &r) {
     if (r.status == lin::Status::TIMEOUT && r.raw_len > 0)
       s += " raw=[" + hex_bytes(r.raw, r.raw_len) + "]";
   }
+  if (r.status == lin::Status::ECHO_ERROR) {  // was vom eigenen Senden zurückgelesen wurde (zeigt z. B. zu späte, fehlende oder falsche Bytes)
+    char e[64];
+    if (r.raw_len > 0)
+      snprintf(e, sizeof(e), LBA_T_LIN_ECHO_RX, hex_bytes(r.raw, r.raw_len).c_str());
+    else
+      snprintf(e, sizeof(e), "%s", LBA_T_LIN_ECHO_NONE);
+    s += e;
+  }
   char tail[48];
   snprintf(tail, sizeof(tail), " -> %s %.1f ms", lin::status_name(r.status), r.duration_us / 1000.0);
   return s + tail;
@@ -265,11 +273,23 @@ void lin_hdr(DebugContext &c, const std::vector<std::string> &a) {
   lin::Request rq;
   rq.id = static_cast<uint8_t>(id);
   rq.type = lin::ReqType::HEADER_ONLY;
+  if (c.hdr->running()) {  // ein laufender Test behält seine Zähler
+    c.console->print(LBA_T_LIN_HDR_RUNNING);
+    return;
+  }
+  Console *con = c.console;
+  c.hdr->set_on_done([con](uint32_t sent, uint32_t failed) {  // läuft im Master-Task, wenn die feste Anzahl erreicht ist
+    char d[96];
+    snprintf(d, sizeof(d), LBA_T_LIN_HDR_DONE, (unsigned long) sent, (unsigned long) failed);
+    con->print(d);
+  });
+  if (c.master != nullptr)
+    c.master->clear_stats();  // jeder Break-Test zählt bei 0 (ok, timeout, checksum, echo ...) in "lin status"
   if (!c.hdr->start(rq, static_cast<uint32_t>(period), static_cast<uint32_t>(count))) {
     c.console->print(LBA_T_LIN_HDR_RUNNING);
     return;
   }
-  char b[96];
+  char b[160];
   snprintf(b, sizeof(b), LBA_T_LIN_HDR_STARTED, (unsigned) id, lin::protected_id((uint8_t) id), count, period);
   c.console->print(b);
 }

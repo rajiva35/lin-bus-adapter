@@ -56,6 +56,18 @@ inline std::string format_idf_version(int major, int minor, int patch, const std
 // Freier Stack unter dieser Schwelle gilt als knapp (Markierung in "status"). Eigene Festlegung, kein Herstellerwert.
 constexpr uint32_t kStackLowBytes = 512;
 
+// Meldung zwischendurch (Log) zum Stack-Minimum eines Tasks: nur im kritischen Bereich (freier Rest unter kStackLowBytes) und nur, wenn der
+// Wert seit der letzten Meldung um mindestens kStackReportStepBytes gesunken ist. Sonst genügt die Zusammenfassung in "status".
+// lowest_reported: Stand der letzten Meldung, am Anfang die Stack-Größe des Tasks.
+constexpr uint32_t kStackReportStepBytes = 64;
+
+inline bool stack_report_due(uint32_t free_now, uint32_t &lowest_reported) {
+  if (free_now >= kStackLowBytes || free_now + kStackReportStepBytes > lowest_reported)
+    return false;
+  lowest_reported = free_now;
+  return true;
+}
+
 struct TaskStackInfo {
   std::string name;
   uint32_t total = 0;     // Stack-Größe in Byte

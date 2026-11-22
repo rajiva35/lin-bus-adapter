@@ -17,6 +17,11 @@ namespace lin {
 static const char *const TAG = "lin_master";
 static constexpr size_t QUEUE_MAX = 16;
 static constexpr uint32_t ECHO_TIMEOUT_MARGIN_MS = 3;
+// RX-Timeout des UART-Treibers in Zeichen (uart_set_rx_timeout). Der Treiber legt empfangene Bytes erst in den Ringpuffer, wenn der FIFO-Schwellwert
+// erreicht ist oder die Leitung so lange still ist. Der IDF-Standard sind 10 Zeichen (bei 19200 Baud rund 5 ms): Das Echo des Headers (2 Bytes,
+// rund 1 ms) wäre dann erst nach rund 6 ms lesbar und die Wartezeit des Masters (nur wenige Millisekunden) schon abgelaufen (ECHO_ERROR).
+// Mit 1 Zeichen verkürzt sich die Verzögerung auf ein Zeichen; rx_ready_ms() rechnet sie in jede Wartezeit ein.
+static constexpr uint8_t RX_TIMEOUT_SYMBOLS = 1;
 static constexpr uint32_t SILENCE_MS = 5;  // Pause nach dem letzten Antwortbyte, ab der eine Antwort mit automatischer Länge als beendet gilt
 
 // ---------------------------------------------------------------- Namen
@@ -96,6 +101,12 @@ uint8_t checksum_with_seed(const uint8_t *data, size_t n, uint8_t seed) {
 
 static uint32_t bits_per_byte(const MasterConfig &c) { return 1u + 8u + c.stop_bits; }
 
+// Zeit in ms (aufgerundet), bis n Bytes im Ringpuffer des Treibers lesbar sind: Übertragung plus Verzögerung durch den RX-Timeout.
+static uint32_t rx_ready_ms(const MasterConfig &c, uint32_t nbytes) {
+  const uint64_t bits = static_cast<uint64_t>(nbytes + RX_TIMEOUT_SYMBOLS) * bits_per_byte(c);
+  return static_cast<uint32_t>((bits * 1000u + c.baud - 1) / c.baud);
+}
+
 uint32_t frame_nominal_us(const MasterConfig &c, uint8_t len) {
   if (len == 0)
     len = 8;
@@ -114,7 +125,8 @@ uint32_t response_timeout_ms(const MasterConfig &c, uint8_t len) {
     len = 8;
   const float bit_us = 1e6f / static_cast<float>(c.baud);
   const float resp_us = c.response_factor * static_cast<float>(len + 1) * bits_per_byte(c) * bit_us;
-  return static_cast<uint32_t>(std::ceil(resp_us / 1000.0f)) + ECHO_TIMEOUT_MARGIN_MS;
+  const float latency_us = static_cast<float>(RX_TIMEOUT_SYMBOLS) * bits_per_byte(c) * bit_us;  // Verzögerung durch den RX-Timeout des Treibers
+  return static_cast<uint32_t>(std::ceil((resp_us + latency_us) / 1000.0f)) + ECHO_TIMEOUT_MARGIN_MS;
 }
 
 // ---------------------------------------------------------------- LinMaster
@@ -141,6 +153,7 @@ esp_err_t LinMaster::setup() {
   err = uart_driver_install(u, 256, 0, 0, nullptr, 0);
   if (err != ESP_OK)
     return err;
+  uart_set_rx_timeout(u, RX_TIMEOUT_SYMBOLS);  // kurze Verzögerung zwischen Empfang und Lesbarkeit (siehe RX_TIMEOUT_SYMBOLS)
   up_ = true;
   ESP_LOGI(TAG, LBA_T_LM_READY, cfg_.uart_num, cfg_.tx_pin, cfg_.rx_pin,
            (unsigned) cfg_.baud, (double) cfg_.brk.break_bits);
@@ -199,6 +212,11 @@ std::pair<Result, Result> LinMaster::execute_pair(const Request &first, uint32_t
   return out;
 }
 
+void LinMaster::clear_stats() {
+  std::lock_guard<std::mutex> lock(exec_mutex_);
+  stats_ = Stats();
+}
+
 esp_err_t LinMaster::set_line(uint32_t baud, uint8_t stop_bits) {
   BreakConfig probe = cfg_.brk;
   probe.baud = baud;
@@ -217,6 +235,8 @@ esp_err_t LinMaster::set_line(uint32_t baud, uint8_t stop_bits) {
   esp_err_t err = uart_set_baudrate(u, baud);
   if (err == ESP_OK)
     err = uart_set_stop_bits(u, stop_bits == 2 ? UART_STOP_BITS_2 : UART_STOP_BITS_1);
+  if (err == ESP_OK)
+    err = uart_set_rx_timeout(u, RX_TIMEOUT_SYMBOLS);  // der Treiber rechnet in Bitzeiten der aktuellen Zeichenlänge
   return err;
 }
 
@@ -255,8 +275,12 @@ Result LinMaster::execute_locked(const Request &rq) {
   bool echo_ok = true;
   if (cfg_.tx_echo) {
     uint8_t e[2] = {0, 0};
-    const int n = uart_read_bytes(u, e, 2, pdMS_TO_TICKS(2 * bits_per_byte(cfg_) * 1000 / cfg_.baud + ECHO_TIMEOUT_MARGIN_MS + 2));
+    const int n = uart_read_bytes(u, e, 2, pdMS_TO_TICKS(rx_ready_ms(cfg_, 2) + ECHO_TIMEOUT_MARGIN_MS + 2));
     echo_ok = n == 2 && e[0] == header[0] && e[1] == header[1];
+    if (!echo_ok) {  // was tatsächlich angekommen ist, damit "lin trace" es zeigen kann
+      r.raw_len = static_cast<uint8_t>(std::max(0, std::min(n, 2)));
+      memcpy(r.raw, e, r.raw_len);
+    }
   }
   next_allowed_us_ = start + static_cast<int64_t>(cfg_.frame_gap_ms ? cfg_.frame_gap_ms * 1000u : frame_max_us(cfg_, rq.len));
   if (!echo_ok) {
@@ -287,9 +311,11 @@ Result LinMaster::execute_locked(const Request &rq) {
     uart_write_bytes(u, frame, rq.len + 1u);
     if (cfg_.tx_echo) {
       uint8_t e[9];
-      const uint32_t to = (rq.len + 1u) * bits_per_byte(cfg_) * 1000u / cfg_.baud + ECHO_TIMEOUT_MARGIN_MS + 2;
+      const uint32_t to = rx_ready_ms(cfg_, rq.len + 1u) + ECHO_TIMEOUT_MARGIN_MS + 2;
       const int n = uart_read_bytes(u, e, rq.len + 1u, pdMS_TO_TICKS(to));
       if (n != static_cast<int>(rq.len + 1u) || memcmp(e, frame, rq.len + 1u) != 0) {
+        r.raw_len = static_cast<uint8_t>(std::max(0, std::min(n, 9)));
+        memcpy(r.raw, e, r.raw_len);
         r.status = Status::ECHO_ERROR;
         finish(rq, r, t0);
         return r;

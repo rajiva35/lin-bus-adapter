@@ -23,16 +23,16 @@ static constexpr uint32_t CONSOLE_STACK = kTaskConsole.stack;  // status_info.h
 static void console_task(void *arg) {
   auto *console = static_cast<Console *>(arg);
   uint8_t buf[32];
-  UBaseType_t reported = CONSOLE_STACK;  // lowest free stack already reported
+  uint32_t reported = CONSOLE_STACK;  // lowest free stack already reported (start: stack size)
   for (;;) {
     const int n = uart_read_bytes(UART_NUM_0, buf, sizeof(buf), pdMS_TO_TICKS(50));
     for (int i = 0; i < n; i++)
       console->feed(static_cast<char>(buf[i]));
-    if (n > 0) {  // measurement aid: log whenever the free stack minimum drops by 256 bytes or more (debug level)
-      const UBaseType_t free_now = uxTaskGetStackHighWaterMark(nullptr);
-      if (free_now + 256 <= reported) {
-        reported = free_now;
-        ESP_LOGD("lba_console", LBA_T_CONPORT_STACK, (unsigned) free_now, (unsigned) CONSOLE_STACK);
+    if (n > 0) {  // only in the critical range (below kStackLowBytes); the summary of all tasks is in "status"
+      uint32_t lowest = reported;
+      if (stack_report_due((uint32_t) uxTaskGetStackHighWaterMark(nullptr), lowest)) {
+        reported = lowest;
+        ESP_LOGW("lba_console", LBA_T_CONPORT_STACK, (unsigned) lowest, (unsigned) CONSOLE_STACK);
       }
     }
   }
