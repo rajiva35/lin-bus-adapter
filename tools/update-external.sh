@@ -1,22 +1,22 @@
 #!/bin/bash
-# update-external.sh
+# tools/update-external.sh
 # Lädt Dateien aus dem GitHub-Repository "havanti/esphome-truma" herunter, wendet die eigenen Patches aus patches/*.patch an
 # und aktualisiert erst danach die lokalen Kopien in components/truma_inetbox.
 #
-# Aufruf:
-#   ./update-external.sh                 aktualisieren (Standard)
-#   ./update-external.sh --check         nur prüfen: laden, Patches anwenden, anzeigen was sich ändern würde, nichts schreiben
-#   ./update-external.sh --make-patch    patches/truma_observer_log.patch neu erzeugen: Unterschied zwischen Upstream und den lokalen Dateien
-#                                        (nach einem manuellen Zusammenführen bei Konflikten)
+# Aufruf (aus dem Projekt-Hauptverzeichnis):
+#   ./tools/update-external.sh                 aktualisieren (Standard)
+#   ./tools/update-external.sh --check         nur prüfen: laden, Patches anwenden, anzeigen was sich ändern würde, nichts schreiben
+#   ./tools/update-external.sh --make-patch    patches/truma_observer_log.patch neu erzeugen: Unterschied zwischen Upstream und den lokalen Dateien
+#                                              (nach einem manuellen Zusammenführen bei Konflikten)
 #
 # Ablauf: Alles wird zuerst in ein temporäres Verzeichnis geladen und dort gepatcht. Nur wenn alle Patches sauber passen, werden die
 # Projektdateien überschrieben. Bei einem Konflikt bleibt das Projekt unverändert, und die frischen Upstream-Dateien liegen in
-# .upstream-new/ zum manuellen Zusammenführen. Danach: ./update-external.sh --make-patch
+# .upstream-new/ zum manuellen Zusammenführen. Danach: ./tools/update-external.sh --make-patch
 # Voraussetzung: git (für "git apply"), curl.
 
 set -e
 
-PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 COMPONENT_DIR="components/truma_inetbox"
 PATCH_DIR="$PROJECT_DIR/patches"
 PATCH_FILE="$PATCH_DIR/truma_observer_log.patch"
@@ -155,7 +155,7 @@ if [ $PATCH_OK -eq 0 ]; then
     echo "Die frischen Upstream-Dateien liegen in .upstream-new/ . Vorgehen:"
     echo "  1. Die mit '// LBA:' markierten Stellen aus components/truma_inetbox in die neuen Dateien übernehmen"
     echo "     (die Patch-Datei zeigt, welche Stellen das sind), und die Dateien nach $COMPONENT_DIR kopieren."
-    echo "  2. ./update-external.sh --make-patch    (erzeugt patches/truma_observer_log.patch neu)"
+    echo "  2. ./tools/update-external.sh --make-patch    (erzeugt patches/truma_observer_log.patch neu)"
     echo "  3. .upstream-new/ wieder löschen."
     exit 1
 fi
@@ -193,7 +193,7 @@ SHA="$(curl -fsSL "https://api.github.com/repos/$GITHUB_REPO/commits/$BRANCH" 2>
     echo ""
     echo "* Upstream: https://github.com/$GITHUB_REPO (Branch $BRANCH), Dateien aus \`$GITHUB_DIR\`"
     echo "* Stand: $(date +%Y-%m-%d)${SHA:+, Commit $SHA}"
-    echo "* Aktualisieren: \`./update-external.sh\` im Projektordner (lädt, wendet die Patches an, schreibt erst dann)"
+    echo "* Aktualisieren: \`./tools/update-external.sh\` im Projektordner (lädt, wendet die Patches an, schreibt erst dann)"
     echo ""
     echo "## Eigene Änderungen (Patches)"
     echo ""
@@ -205,7 +205,7 @@ SHA="$(curl -fsSL "https://api.github.com/repos/$GITHUB_REPO/commits/$BRANCH" 2>
     fi
     echo ""
     echo "Die geänderten Stellen sind im Code mit \`// LBA:\` markiert. Alle anderen Dateien sind unverändert von Upstream."
-    echo "Bei Konflikten beim Aktualisieren: Hinweise am Anfang von \`update-external.sh\`."
+    echo "Bei Konflikten beim Aktualisieren: Hinweise am Anfang von \`tools/update-external.sh\`."
 } > "$PROJECT_DIR/$COMPONENT_DIR/UPSTREAM.md"
 
 echo ""
