@@ -318,8 +318,9 @@ bool Config::set(const std::string &name, const std::string &value, std::string 
   std::string norm;
   if (!validate(*k, value, &norm, err))
     return false;
-  if (guard_ && !guard_(name, norm, err))
-    return false;
+  for (const auto &g : guards_)
+    if (g && !g(name, norm, err))
+      return false;
   value_[name] = norm;
   if (normalized)
     *normalized = norm;
@@ -430,7 +431,15 @@ bool Config::save_key(const std::string &name, std::string *err) {
 
 void Config::set_guard(SetGuard g) {
   std::lock_guard<std::recursive_mutex> lock(mu_);
-  guard_ = std::move(g);
+  guards_.clear();
+  if (g)
+    guards_.push_back(std::move(g));
+}
+
+void Config::add_guard(SetGuard g) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
+  if (g)
+    guards_.push_back(std::move(g));
 }
 
 }  // namespace lin_bus_adapter

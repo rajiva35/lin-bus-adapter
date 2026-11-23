@@ -2,7 +2,7 @@
 // ScheduledFrame: Master-Gerät, das einen Auftrag (Request) periodisch im Master-Task ausführt. Eine allgemeine Schnittstelle für
 //   * den Break-Test (HEADER_ONLY, "lin hdr"),
 //   * später Heartbeat (PUBLISH, z. B. Steuerframe) und Status-Abfrage (SUBSCRIBE) von CI-Bus-Geräten.
-// Alles läuft im Master-Task (LinMaster::poll-Aufruf), es gibt keinen eigenen Task. Raster = Aufrufabstand von poll() (ca. 1 ms).
+// Alles läuft im Master-Task (Scheduler: LinMaster::run_devices), es gibt keinen eigenen Task. Raster = Aufrufabstand des Scheduler (ca. 1 ms).
 // start()/stop() dürfen aus einem anderen Task (Konsole) kommen.
 #include <atomic>
 #include <cstdint>
@@ -30,11 +30,14 @@ class ScheduledFrame : public MasterDevice {
   Request request() const;
 
   // Wird im Master-Task aufgerufen, wenn der Lauf mit fester Anzahl (count > 0) fertig ist (nicht bei stop()). Argumente: gesendet, fehlgeschlagen.
-  // Ohne Sperre aufgerufen, darf also start()/stop() und die Konsole benutzen. Gilt ab dem nächsten Aufruf von poll().
+  // Ohne Sperre aufgerufen, darf also start()/stop() und die Konsole benutzen. Gilt ab der nächsten Ausführung im Scheduler.
   using DoneFn = std::function<void(uint32_t sent, uint32_t failed)>;
   void set_on_done(DoneFn fn);
 
-  void poll(LinMaster &master, uint32_t now_ms) override;
+  // Scheduler-Schnittstelle (MasterDevice): fällig, wenn die Periode um ist; next() ist idempotent, die Zeitplanung läuft in on_done().
+  bool next(uint32_t now_ms, Slot *out) override;
+  void on_done(const Slot &slot, const Result *results, size_t n, uint32_t now_ms) override;
+  void set_priority(uint8_t p) { priority_ = p; }  // 0 = höchste, Standard 128
 
  private:
   std::string name_;
@@ -44,6 +47,7 @@ class ScheduledFrame : public MasterDevice {
   uint32_t count_{0};
   uint32_t next_due_ms_{0};
   bool first_{true};
+  uint8_t priority_{128};
   std::atomic<bool> running_{false};
   std::atomic<uint32_t> sent_{0};
   std::atomic<uint32_t> failed_{0};

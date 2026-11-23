@@ -4,7 +4,7 @@
 // Wiederverwendbar: keine Abhängigkeit zu anderen Teilen dieses Projekts.
 //
 // Threading: execute() ist durch einen Mutex serialisiert und darf aus jedem Task aufgerufen werden. Über submit()
-// eingereihte Aufträge und die Geräte (MasterDevice::poll) werden im Master-Task abgearbeitet.
+// eingereihte Aufträge und die Geräte (MasterDevice::next/on_done, Scheduler in lin_scheduler.cpp) werden im Master-Task abgearbeitet.
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -22,8 +22,9 @@ namespace lin {
 // MasterDevice ableiten, hier einen Wert ergänzen und per LinMaster::add_device() anmelden.
 enum class MASTER_DEVICE : uint8_t {
   NONE = 0x00,
-  DEBUG = 0x01,  // Debugger (USB-Konsole), siehe main/debug_commands.*
-  SCHEDULED = 0x02,  // zyklisch gesendeter Frame (ScheduledFrame: Break-Test, später Heartbeat/Status-Abfrage)
+  DEBUG = 0x01,  // reserviert: der Debugger (USB-Konsole) ruft execute() direkt auf und ist kein angemeldetes Gerät
+  SCHEDULED = 0x02,  // zyklisch gesendeter Frame (ScheduledFrame: Break-Test)
+  DEVICE = 0x03,     // Gerät der Registry (main/master_registry.*, z. B. Dometic-Kühlschrank)
 };
 
 enum class Checksum : uint8_t {
@@ -103,15 +104,65 @@ uint32_t frame_nominal_us(const MasterConfig &c, uint8_t len);
 uint32_t frame_max_us(const MasterConfig &c, uint8_t len);
 uint32_t response_timeout_ms(const MasterConfig &c, uint8_t len);
 
-// Gerät am Master. poll() wird im Master-Task wiederholt aufgerufen (nur kurze Aktionen, nicht blockieren).
+// Ein Schritt einer Sequenz: ein Auftrag und die Pause davor (beim ersten Schritt ohne Wirkung).
+struct SequenceStep {
+  Request rq;
+  uint32_t wait_before_ms = 0;
+};
+constexpr size_t kMaxSequenceSteps = 8;
+
+// Was ein Gerät als Nächstes auf dem Bus will: eine Sequenz aus 1..kMaxSequenceSteps Schritten (läuft in EINEM Bus-Auftrag, ohne fremden
+// Verkehr dazwischen), die Priorität (0 = höchste) und den Zeitpunkt, zu dem sie fällig war (für die Verspätungsanzeige).
+// Das Interface ist bewusst klein: weitere Felder (Frist, geschätzte Busdauer) lassen sich später ergänzen, ohne die Geräte umzuschreiben.
+struct Slot {
+  SequenceStep steps[kMaxSequenceSteps];
+  uint8_t count = 0;
+  uint8_t priority = 128;
+  uint32_t due_ms = 0;
+
+  static Slot single(const Request &rq, uint8_t priority, uint32_t due_ms) {
+    Slot s;
+    s.steps[0].rq = rq;
+    s.count = 1;
+    s.priority = priority;
+    s.due_ms = due_ms;
+    return s;
+  }
+};
+
+// Zähler je Gerät (Scheduler). Verspätung = Start der Sequenz minus Fälligkeit; Busdauer = gemessene Dauer der ganzen Sequenz.
+struct DeviceStats {
+  uint32_t executed = 0;    // ausgeführte Sequenzen
+  uint32_t failed = 0;      // davon mit mindestens einem Schritt ungleich OK
+  uint32_t max_late_ms = 0;
+  uint32_t last_late_ms = 0;
+  uint32_t max_bus_ms = 0;
+  uint32_t interval_ms = 0; // Länge des Zeitraums, für den die Zähler oben gelten (seit dem letzten Zurücksetzen); nur beim Lesen gefüllt
+};
+
+// Gerät am Master. Der Master-Task fragt alle angemeldeten Geräte regelmäßig mit next(); ein Gerät blockiert nie selbst auf dem Bus.
 class LinMaster;
 class MasterDevice {
  public:
   virtual ~MasterDevice() = default;
   virtual MASTER_DEVICE type() const = 0;
   virtual const char *name() const = 0;
-  virtual void poll(LinMaster &master, uint32_t now_ms) { (void) master; (void) now_ms; }
+  // Will das Gerät jetzt auf den Bus? true + *out gefüllt (Priorität, Fälligkeit). Muss idempotent sein: ohne dazwischenliegendes on_done()
+  // liefert ein erneuter Aufruf dieselbe Sequenz. Läuft im Master-Task, nur kurze Aktionen, nicht blockieren.
+  virtual bool next(uint32_t now_ms, Slot *out) { (void) now_ms; (void) out; return false; }
+  // Nach der Ausführung der Sequenz, die next() geliefert hat (im Master-Task, ohne gehaltene Sperre des Masters). results[0..n) in Schrittreihenfolge.
+  virtual void on_done(const Slot &slot, const Result *results, size_t n, uint32_t now_ms) {
+    (void) slot; (void) results; (void) n; (void) now_ms;
+  }
 };
+
+// Auswahl des Scheduler: Unter allen bereiten Kandidaten gewinnt die kleinste Priorität; bei Gleichstand der Kandidat, der ab rr_start
+// (reihum) als Erster kommt. -1 = keiner bereit. Reine Logik, host-testbar.
+struct Candidate {
+  bool ready = false;
+  uint8_t priority = 128;
+};
+int pick_candidate(const Candidate *c, size_t n, size_t rr_start);
 
 using ResultCallback = std::function<void(const Result &)>;
 using TraceCallback = std::function<void(const Request &, const Result &)>;
@@ -135,11 +186,8 @@ class LinMaster {
   // Mehrere Aufträge unmittelbar nacheinander in EINEM Bus-Auftrag (der Mutex wird die ganze Zeit gehalten, kein anderer Verkehr dazwischen).
   // wait_before_ms = Pause vor diesem Schritt (beim ersten Schritt ohne Wirkung). Jeder Schritt läuft, auch wenn ein früherer fehlschlägt.
   // Typisch: Frame mit Flag senden, Pause, Frame ohne Flag senden, danach den Status lesen. Höchstens kMaxSequenceSteps Schritte.
-  struct SequenceStep {
-    Request rq;
-    uint32_t wait_before_ms = 0;
-  };
-  static constexpr size_t kMaxSequenceSteps = 8;
+  using SequenceStep = lin::SequenceStep;
+  static constexpr size_t kMaxSequenceSteps = lin::kMaxSequenceSteps;
   std::vector<Result> execute_sequence(const std::vector<SequenceStep> &steps);
 
   // Baudrate und Stoppbits zur Laufzeit ändern (Break-Berechnung folgt). ESP_ERR_INVALID_ARG bei unzulässigen Werten.
@@ -153,8 +201,18 @@ class LinMaster {
   static constexpr uint32_t kTaskStack = 4096;
   bool start_task(int core = 0, int priority = 24);
 
-  void add_device(MasterDevice *dev) { devices_.push_back(dev); }
+  // Geräte VOR start_task() anmelden: der Master-Task liest die Liste ohne Sperre.
+  void add_device(MasterDevice *dev);
   const std::vector<MasterDevice *> &devices() const { return devices_; }
+
+  // Scheduler (lin_scheduler.cpp): fragt alle Geräte mit next(), führt die Sequenz des Gewinners (Priorität, bei Gleichstand reihum) aus und
+  // meldet das Ergebnis mit on_done(). Führt höchstens EINE Sequenz aus; Rückgabe: 1 = ausgeführt, 0 = nichts fällig. Läuft im Master-Task.
+  size_t run_devices(uint32_t now_ms);
+  // Dasselbe nur für dieses eine Gerät (auch wenn es nicht angemeldet ist, dann ohne Zähler). Für Tests und Sonderfälle.
+  bool service(MasterDevice &dev, uint32_t now_ms);
+  // Zähler eines angemeldeten Geräts (nach Name); false = unbekannt. reset = true: danach beginnen alle Zähler und der Zeitraum von vorn
+  // (die Anzeige in "master list <id>" gilt so immer für das Intervall seit der letzten Anzeige und bleibt lesbar).
+  bool device_stats(const char *name, DeviceStats *out, bool reset = false);
 
   // Lauscht listen_ms auf dem Bus und liefert die Zahl empfangener Bytes (>0: ein anderer Master/Störung aktiv).
   uint32_t probe_bus(uint32_t listen_ms);
@@ -173,6 +231,7 @@ class LinMaster {
     ResultCallback cb;
   };
   Result execute_locked(const Request &rq);  // exec_mutex_ muss gehalten werden
+  void run_slot_(MasterDevice &dev, const Slot &slot, int stat_index, uint32_t now_ms);
   Checksum resolve_checksum(const Request &rq) const;
   void wait_frame_gap();
   void finish(const Request &rq, Result &r, int64_t t0_us);
@@ -187,6 +246,12 @@ class LinMaster {
   std::mutex queue_mutex_;
   std::deque<Job> queue_;
   std::vector<MasterDevice *> devices_;
+  std::vector<Slot> slot_buf_;           // je Gerät ein Platz für die Anfrage des aktuellen Durchlaufs (nur der Master-Task benutzt ihn)
+  std::vector<Candidate> cand_buf_;
+  size_t rr_{0};                         // Reihum-Start für Gleichstand
+  mutable std::mutex dev_stats_mutex_;
+  std::vector<DeviceStats> dev_stats_;   // je Gerät, gleiche Reihenfolge wie devices_
+  std::vector<int64_t> dev_stats_start_us_;  // Beginn des aktuellen Zeitraums je Gerät
 };
 
 }  // namespace lin

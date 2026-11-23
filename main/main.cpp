@@ -56,6 +56,8 @@
 #include "debug_commands.h"
 #include "lin_master.h"
 #include "lin_scheduled.h"
+#include "master_commands.h"
+#include "master_devices.h"
 #include "master_mqtt.h"
 #include "mqtt_esp.h"
 #include "github_asset.h"
@@ -94,6 +96,9 @@ static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ct
 // --- Master
 static lin::LinMaster *s_master = nullptr;
 static MasterMqtt *s_master_mqtt = nullptr;
+static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
+static MasterCommandContext s_master_cmd;          // Befehl "master"
+static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + <id>.enable je Master-Gerät
 #if CONFIG_LIN_MASTER_BREAK_TESTER
 static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft im Master-Task
 #endif
@@ -174,12 +179,32 @@ static void master_cs_release() {
 #endif
 }
 
+// RAM-Stand von <id>.enable (cfg).
+static bool master_enabled(const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(master_enable_key(id)); }
+
+// Kennungen der Master-Geräte, die seit dem Start laufen (leer ohne laufenden Master). Sie geben die Leitung vor (Debugger gesperrt).
+static std::string master_line_owners() { return s_master != nullptr ? master_active_ids(s_master_boot_sel) : std::string(); }
+
 static bool start_master() {
   lin::MasterConfig mc = lin::MasterConfig::from_kconfig();
   mc.uart_num = CONFIG_LBA_LIN_UART_NUM;
   mc.tx_pin = CONFIG_LBA_LIN_TX_PIN;
   mc.rx_pin = CONFIG_LBA_LIN_RX_PIN;
   apply_master_config(*s_cfg, mc);  // Baud, Stoppbits, Prüfsumme, Break usw. aus der Konfiguration (Standard = Kconfig)
+  // Master-Geräte: Auswahl aus den eingeschalteten (Konflikte lösen nach Tabellenreihenfolge, nichts wird im NVS gelöscht). Aktive Geräte
+  // geben die Leitung vor; sie überschreibt die Debugger-Einstellung (master.*), die gespeicherte bleibt unverändert.
+  s_master_boot_sel = resolve_master_devices(master_device_table(), master_enabled, true);
+  for (const auto &p : s_master_boot_sel.picks)
+    if (p.reason == MasterReason::CONFLICT)
+      ESP_LOGW(TAG, LBA_T_MAIN_MASTER_DEV_CONFLICT, p.desc->id, p.conflict_with.c_str());
+  {
+    const auto active = s_master_boot_sel.active_devices();
+    if (!active.empty()) {
+      lin::apply_profile(active.front()->profile, mc);
+      ESP_LOGI(TAG, LBA_T_MAIN_MASTER_LINE_FROM_DEV, master_active_ids(s_master_boot_sel).c_str(),
+               master_line_text(active.front()->profile).c_str());
+    }
+  }
   s_master = new lin::LinMaster(mc);
   if (s_master->setup() != ESP_OK) {
     ESP_LOGE(TAG, LBA_T_MAIN_MASTER_UART_FAIL);
@@ -210,6 +235,10 @@ static bool start_master() {
   s_hdr = new lin::ScheduledFrame("hdr");
   s_master->add_device(s_hdr);  // vor start_task(): die Geräteliste wird im Master-Task ohne Sperre gelesen
 #endif
+  for (const MasterDeviceDesc *d : s_master_boot_sel.active_devices()) {  // ebenfalls vor start_task()
+    s_master->add_device(d->create());  // Instanzen leben bis zum Neustart
+    ESP_LOGI(TAG, LBA_T_MAIN_MASTER_DEV_STARTED, d->id, d->version);
+  }
   s_master->start_task(0, 24);
   ESP_LOGI(TAG, LBA_T_MAIN_ROLE_MASTER, CONFIG_LBA_ROLE_PIN);
   return true;
@@ -606,7 +635,13 @@ extern "C" void app_main(void) {
 
   // Laufzeit-Konfiguration laden (ungültige Werte fallen einzeln auf den Standard zurück, der Start bricht nie ab).
   // Safe Mode: nicht laden, es gelten die Standardwerte (Konstruktor); "cfg load" holt die gespeicherten Werte zum Korrigieren.
-  s_cfg = new Config(config_keys(), &s_cfg_store);
+  s_cfg_keys = config_keys();
+  append_master_cfg_keys(&s_cfg_keys, master_device_table());  // <id>.enable je Master-Gerät
+  s_cfg = new Config(s_cfg_keys, &s_cfg_store);
+  // Einschalten eines Master-Geräts nur, wenn es zu den bereits eingeschalteten passt (gleiche Leitung, keine gemeinsamen Frame-IDs).
+  s_cfg->add_guard([](const std::string &name, const std::string &value, std::string *err) {
+    return check_master_enable(master_device_table(), name, value, master_enabled, err);
+  });
   if (!s_safe_mode) {
     for (const auto &m : s_cfg->load().messages)
       ESP_LOGW(TAG, "%s", m.c_str());
@@ -625,8 +660,15 @@ extern "C" void app_main(void) {
   s_active = LinRole::SLAVE;
   if (s_requested == LinRole::MASTER && start_master())
     s_active = LinRole::MASTER;
-  if (s_active == LinRole::SLAVE)
+  if (s_active == LinRole::SLAVE) {
+    std::string on;  // eingeschaltete Master-Geräte, die ohne Master nicht laufen können
+    for (const MasterDeviceDesc *d : master_device_table())
+      if (master_enabled(d->id))
+        on += (on.empty() ? "" : ", ") + std::string(d->id);
+    if (!on.empty())
+      ESP_LOGW(TAG, LBA_T_MAIN_MASTER_DEV_NO_MASTER, on.c_str());
     start_slave();
+  }
 
   // ---- MQTT-Anbindung je nach aktiver Rolle ----
   // Kennung: Standard aus der Kconfig, mit id.suffix (NVS, überlebt OTA, gilt nach Neustart) für mehrere Adapter an einem Broker.
@@ -671,6 +713,7 @@ extern "C" void app_main(void) {
     ac.enabled = cfg.discovery_enabled;
     ac.ota_mqtt = ota_mqtt;
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
+    s_master_mqtt->add_discovery(build_master_discovery(master_device_table(), s_master_boot_sel, ac));  // aktive Geräte; inaktive werden entfernt
     if (ota_mqtt)
       s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
@@ -807,11 +850,19 @@ extern "C" void app_main(void) {
   s_debug.ops.ota_cancel = []() { return ota_trigger_cancel(ota_control_ops()); };
   s_debug.ops.config_dirty = []() { return s_cfg != nullptr && s_cfg->any_dirty(); };
   s_debug.ops.task_stacks = []() { return collect_task_stacks(); };
+  s_debug.line_owners = []() { return master_line_owners(); };
   s_debug.master_changed = []() {
-    if (s_master != nullptr)
-      capture_master_config(*s_cfg, s_master->config());  // "lin brk/cs/echo/baud": Stand als ungespeicherte Änderung übernehmen
+    if (s_master != nullptr)  // "lin brk/cs/echo/baud": Stand als ungespeicherte Änderung übernehmen (die Leitung nicht, wenn Master-Geräte sie vorgeben)
+      capture_master_config(*s_cfg, s_master->config(), !master_line_owners().empty());
   };
   register_debug_commands(s_debug);
+  s_master_cmd.table = &master_device_table();
+  s_master_cmd.enabled = master_enabled;
+  s_master_cmd.requested_master = (s_requested == LinRole::MASTER);
+  s_master_cmd.boot_master = (s_active == LinRole::MASTER);
+  s_master_cmd.boot = s_master_boot_sel;
+  s_master_cmd.stats = [](const std::string &id, lin::DeviceStats *st) { return s_master != nullptr && s_master->device_stats(id.c_str(), st, /*reset=*/true); };  // Anzeige = Zähler danach zurücksetzen
+  register_master_commands(*s_console, s_master_cmd);
   register_config_commands(*s_console, *s_cfg, [](const std::string &key) -> std::string {
     // Nur ohne Neustart wirksame Schlüssel kommen hierher: wifi.enable und mqtt.* (sofort), master.* (sofort); wifi.ssid/pass(2)
     // gelten erst beim nächsten Einschalten von WLAN und brauchen hier nichts.
@@ -827,6 +878,16 @@ extern "C" void app_main(void) {
       return "";
     if (s_master == nullptr)
       return LBA_T_MAIN_MASTER_INACTIVE;
+    const std::string owners = master_line_owners();
+    if (!owners.empty()) {  // Master-Geräte geben die Leitung vor: Wert gespeichert, wirkt nicht (Echo/Antwortfaktor/Frame-Abstand schon)
+      apply_master_live(*s_cfg, *s_master, true);
+      if (key == "master.baud" || key == "master.stop" || key == "master.checksum" || key == "master.brk_bits" || key == "master.delim") {
+        char b[200];
+        snprintf(b, sizeof(b), LBA_T_CFG_NOTE_MASTER_LOCKED, owners.c_str());
+        return std::string(b);
+      }
+      return std::string();
+    }
     return apply_master_live(*s_cfg, *s_master) == ESP_OK ? "" : LBA_T_MAIN_LINE_NOT_RECONFIGURED;
   }, []() { return s_safe_mode; });
   if (console_start_uart0(*s_console) != ESP_OK)

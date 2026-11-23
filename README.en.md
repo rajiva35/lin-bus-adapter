@@ -76,7 +76,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
 
 All documents: [docs/](docs/) — hardware [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md) · settings [CONFIG.en.md](docs/CONFIG.en.md) ·
-development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · building a master device [MASTER_HOWTO.en.md](docs/MASTER_HOWTO.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
+development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · master devices [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md) · building a master device [MASTER_HOWTO.en.md](docs/MASTER_HOWTO.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
 
 ---
 

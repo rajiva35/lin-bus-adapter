@@ -27,6 +27,7 @@ Everything that can be operated and configured through the USB console (UART0) i
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | set the runtime log level (ESP-IDF scale). Without a tag for all components (the network stack stays at INFO), otherwise only for the tag: `lin` = LIN core, `truma` = Truma application layer, or any tag. What the LIN core reports at all is fixed at compile time by `LBA_LIN_CORE_LOG_LEVEL` ([CONFIG.en.md](CONFIG.en.md)). The observer's frames appear as INFO, a lower level deliberately suppresses them |
 | `cfg …` | runtime configuration, see section 4 |
 | `lin …` | LIN master, see section 3 (master operation only) |
+| `master` / `master list <id>` | **Master devices** of the firmware (id, fixed LIN configuration, frame IDs, state; with `<id>` also the setting and scheduler counters). Both roles. See [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 
 ## 2a. Pin debugger (`pin`)
 
@@ -83,6 +84,9 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 `lin brk/cs/echo/baud` change the running master and take over the state as an *unsaved* change in `cfg`; once a good value is found only `cfg save` is
 needed.
 
+**With an active master device** it fixes the line (baud rate, stop bits, checksum, break, delimiter): `lin baud/brk/cs` with a value are refused, `lin status` shows
+`line set by master device(s): <ids>`, and the device's values never end up in `master.*`. `lin echo` stays free. `lin tx/txrx/txtx/hdr` send with a warning line. See [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 4.
+
 ## 4. Runtime configuration (`cfg`)
 
 Everything that depends on the vehicle or environment is set here and stored in NVS. The **default values** come from `menuconfig`
@@ -128,8 +132,9 @@ via USB; `ota.token` is never shown.
 | `master.echo` | immediately | on | check the echo of the own transmit data |
 | `master.resp` | immediately | 1.4 | factor for response/frame timeout |
 | `master.gap_ms` | immediately | 0 | minimum gap between frames (0 = automatic) |
+| `<id>.enable` | reboot | `off` | **master device** on/off, one key per device (e.g. `dom_rc10.enable`), USB console only. Enabling works only if the device fits the enabled ones (same LIN line, no shared frame IDs), otherwise a message names the devices that must go off first. List of devices: `master`. Details: [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 
-`master.*` can also be set in the slave role but only takes effect once the master runs; likewise `slave.*` in the master. The role itself is stored in the
+`master.*` can also be set in the slave role but only takes effect once the master runs; likewise `slave.*` in the master. With an active master device the line values (`master.baud/stop/checksum/brk_bits/delim`) stay stored but have no effect (a note appears when setting them). The role itself is stored in the
 NVS namespace `lba_role` (`role set …`). The RS485 baud rate is fixed.
 
 **Renaming:** The keys `truma.checksum` and `truma.observer` are now called `slave.checksum` and `slave.observer` (consistent with `master.*`). Values

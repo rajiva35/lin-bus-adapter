@@ -76,7 +76,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 * **OTA-Updates:** zwei App-Slots, Rollback, Pull-Update von GitHub (auch privates Repository) → [OTA.md](docs/OTA.md).
 
 Alle Dokumente: [docs/](docs/) — Hardware [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md) · Einstellungen [CONFIG.md](docs/CONFIG.md) ·
-Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Device bauen [MASTER_HOWTO.md](docs/MASTER_HOWTO.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
+Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Devices [MASTER_DEVICES.md](docs/MASTER_DEVICES.md) · Master-Device bauen [MASTER_HOWTO.md](docs/MASTER_HOWTO.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
 
 ---
 

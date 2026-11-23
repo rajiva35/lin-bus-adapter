@@ -28,6 +28,9 @@ class MasterMqtt : public MqttListener {
   // Befehle an den Adapter selbst (z. B. OTA). Vor dem Start des Netzwerks setzen; loop() abonniert die Topics und führt die Befehle aus.
   void set_adapter_commands(AdapterCommands *c) { commands_ = c; }
   void set_info(const std::string &key, const std::string &value);  // <base>/info/<key>, retained
+  // Discovery-Nachrichten der Master-Geräte (build_master_discovery: aktive mit Entitäten, inaktive leer = entfernen). Vor dem Start des Netzwerks
+  // aufrufen, nicht danach (kein Schutz gegen den MQTT-Task).
+  void add_discovery(const std::vector<DiscoveryMessage> &m) { discovery_.insert(discovery_.end(), m.begin(), m.end()); }
 
  private:
   MqttTransport *transport_;

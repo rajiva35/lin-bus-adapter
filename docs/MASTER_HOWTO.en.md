@@ -220,68 +220,88 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 
 | File | Purpose |
 |---|---|
-| `components/lin_master/lin_master.h` | `MasterDevice` (`type()`, `name()`, `poll(LinMaster&, now_ms)`), `Request`, `Result`, `LinMaster::execute()`, `execute_pair()`, `execute_sequence()`, `add_device()`, `enum class MASTER_DEVICE` |
+| `components/lin_master/lin_master.h` | `MasterDevice` (`type()`, `name()`, `next(now_ms, Slot*)`, `on_done(...)`), `Slot`, `Request`, `Result`, `LinMaster::execute()`, `execute_pair()`, `execute_sequence()`, `add_device()`, `enum class MASTER_DEVICE` |
+| `components/lin_master/lin_profile.h` | `LinProfile` (the device's fixed LIN line), frame ID masks `ids()` / `id_range()` |
+| `components/lin_master/lin_scheduler.cpp` | scheduler: asks all active devices with `next()`, runs one sequence, counts per device |
 | `components/lin_master/lin_scheduled.*` | `ScheduledFrame`: smallest template for a device (cyclic frame, grid about 1 ms, no catching up when late) |
-| `main/main.cpp` | start the master; register devices with `add_device()` **before** `start_task()` (like the break test) |
-| `main/master_mqtt.*` | MQTT in master operation (today: `status`, `info/…` and the adapter's discovery; the devices' topics come with the devices) |
-| `host_test/test_lin_master.cpp` | slave simulation for host tests (§8) |
+| `main/master_registry.*`, `main/master_devices.*` | registry (descriptor, compatibility, switch `<id>.enable`, discovery) and the table of devices, see [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
+| `main/dometic_fridge.*` | skeleton `dom_rc10` as a template: profile, frame IDs, descriptor |
+| `main/master_mqtt.*` | MQTT in master operation (today: `status`, `info/…` and the discovery of the adapter and the active devices) |
+| `host_test/test_lin_master.cpp`, `host_test/test_master.cpp` | slave simulation and scheduler (§8), registry |
 
 **Steps:**
 
-1. Add a value to `enum class MASTER_DEVICE` in `lin_master.h` (e.g. `DOMETIC`).
-2. Derive a class from `MasterDevice`, create the files under `main/` or `components/` and add them to `CMakeLists.txt`.
-3. Keep the **frame-building function pure** (bytes in, bytes out, no UART calls): it is then testable on the host.
-4. Create the device in `main.cpp` and register it with `add_device()`.
-5. Texts (console, log) go through the tables `lba_text_*.h` as everywhere (see [LANGUAGE.en.md](LANGUAGE.en.md)); configuration keys, if needed, in `main/config.cpp` and [CONFIG.en.md](CONFIG.en.md).
+1. Derive a class from `MasterDevice` (`type()` = `DEVICE`, `name()` = id), create the files under `main/` and add them to `main/CMakeLists.txt` (template: `main/dometic_fridge.*`).
+2. **Id** (1..8 characters from `a-z 0-9 _`, because `<id>.enable` may have at most 15 characters) and **all fixed values as `constexpr`**: `LinProfile` (baud rate, stop bits, checksum, break, delimiter), frame ID mask, version, heartbeat time and the like. `static_assert(master_id_valid(kId))`. There is no configuration key except the switch.
+3. Create a `MasterDeviceDesc` with a factory function (and, if the device has entities, the discovery function) and add it to the table in `main/master_devices.cpp`. That is all: the switch `<id>.enable`, `master list`, write guard, start, line and discovery clean-up come from the entry. Do **not** register it in `main.cpp`.
+4. Keep the **frame-building function pure** (bytes in, bytes out, no UART calls): it is then testable on the host.
+5. Texts (console, log) go through the tables `lba_text_*.h` as everywhere (see [LANGUAGE.en.md](LANGUAGE.en.md)).
 
-**Minimal skeleton** (shortened; `poll()` may only perform short actions and never wait blocking, so the schedule runs on `now_ms` instead of `vTaskDelay`):
+**Minimal skeleton** (shortened; `next()` and `on_done()` run in the master task, may only perform short actions and never wait blocking, so the schedule runs on `now_ms` instead of `vTaskDelay`):
 
 ```cpp
 class DometicFridge : public lin::MasterDevice {
  public:
-  lin::MASTER_DEVICE type() const override { return lin::MASTER_DEVICE::DOMETIC; }
-  const char *name() const override { return "dometic"; }
+  static constexpr const char *kId = "dom_rc10";
+  static constexpr uint32_t kHeartbeatMs = 1000;  // fixed in the source, not adjustable via cfg
 
-  void poll(lin::LinMaster &m, uint32_t now_ms) override {
-    // 1. Read status (subscribe 0x0C, 8 bytes); checksum: the master's default (enhanced)
-    if (static_cast<int32_t>(now_ms - next_status_ms_) >= 0) {
-      next_status_ms_ = now_ms + STATUS_PERIOD_MS;
-      lin::Request rd;
-      rd.id = 0x0C; rd.type = lin::ReqType::SUBSCRIBE; rd.len = 8;
-      const lin::Result st = m.execute(rd);
-      if (st.status == lin::Status::OK) {
-        memcpy(status_, st.data, 8);
-        valid_ = true;
-        failures_ = 0;
-        // report to MQTT on change
-      } else if (++failures_ >= MAX_FAILURES) {
-        valid_ = false;                       // without a valid status nothing is written
-      }
+  lin::MASTER_DEVICE type() const override { return lin::MASTER_DEVICE::DEVICE; }
+  const char *name() const override { return kId; }
+
+  // What does the device want on the bus next? Idempotent, short, never block (the scheduler asks about every millisecond).
+  bool next(uint32_t now_ms, lin::Slot *out) override {
+    if (due(now_ms, next_status_ms_)) {  // 1. read status (subscribe 0x0C, 8 bytes); checksum: the device profile (enhanced)
+      next_ = Next::STATUS;
+      *out = lin::Slot::single(status_request(), kPrioStatus, next_status_ms_);
+      return true;
     }
-    if (!valid_) return;
-
-    // 2. Pending write (set by MQTT or console): SYNC pulse in ONE bus job
-    if (pending_) {
-      pending_ = false;
-      m.execute_sequence({{control_request(status_, wanted_, /*sync=*/true), 0},
-                          {control_request(status_, wanted_, /*sync=*/false), 40},   // 40 ms after the first
-                          {status_request(), 0}});                                   // then read the status (subscribe 0x0C)
-      // check the result of the read frame (level as wanted?), write again on deviation
-      next_status_ms_ = now_ms + STATUS_PERIOD_MS;
-      return;
+    if (!valid_) return false;  // nothing is written without a valid status
+    if (pending_) {  // 2. write job (set by MQTT or console): SYNC pulse in ONE sequence
+      next_ = Next::WRITE;
+      out->count = 3;
+      out->steps[0] = {control_request(status_, wanted_, /*sync=*/true), 0};
+      out->steps[1] = {control_request(status_, wanted_, /*sync=*/false), 40};  // 40 ms after the first
+      out->steps[2] = {status_request(), 0};                                    // then read the status (subscribe 0x0C)
+      out->priority = kPrioWrite;
+      out->due_ms = now_ms;
+      return true;
     }
+    if (due(now_ms, next_heartbeat_ms_)) {  // 3. heartbeat: the same frame without SYNC with the values from the status
+      next_ = Next::HEARTBEAT;
+      *out = lin::Slot::single(control_request(status_, wanted_, /*sync=*/false), kPrioHeartbeat, next_heartbeat_ms_);
+      return true;
+    }
+    return false;
+  }
 
-    // 3. Heartbeat (~1 s): same frame without SYNC with the values from the status
-    if (static_cast<int32_t>(now_ms - next_heartbeat_ms_) >= 0) {
-      next_heartbeat_ms_ = now_ms + HEARTBEAT_PERIOD_MS;
-      m.execute(control_request(status_, wanted_, /*sync=*/false));
+  // After execution: evaluate results, advance the schedule. The scheduler has run the sequence.
+  void on_done(const lin::Slot &, const lin::Result *r, size_t n, uint32_t now_ms) override {
+    switch (next_) {
+      case Next::STATUS:
+        next_status_ms_ = now_ms + kStatusPeriodMs;
+        if (r[0].status == lin::Status::OK) {
+          memcpy(status_, r[0].data, 8);
+          valid_ = true;
+          failures_ = 0;
+          // report changes to MQTT
+        } else if (++failures_ >= kMaxFailures) {
+          valid_ = false;
+        }
+        break;
+      case Next::WRITE:
+        pending_ = false;
+        next_status_ms_ = now_ms + kStatusPeriodMs;
+        // r[2] = status read back: level as wanted? Otherwise pending_ = true (repeat)
+        break;
+      case Next::HEARTBEAT:
+        next_heartbeat_ms_ = now_ms + kHeartbeatMs;
+        break;
     }
   }
 };
 ```
 
-`control_request()` is the pure building function from step 3 (byte layout: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). `execute()`, `execute_pair()` and `execute_sequence()` (several jobs in one bus job, like `lin txtx`) block for the frame duration (a few milliseconds, for the SYNC pulse about
-40 ms plus two frames); that is acceptable in the master's own task, but should be considered with many devices.
+`control_request()` is the pure building function from step 4 (byte layout: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). The device does **not** call `execute()` itself: the scheduler runs the sequence, in order of priority (smaller number first, round robin on a tie). A sequence occupies the bus for its duration (the SYNC pulse about 40 ms plus two frames); `master list <id>` shows the longest bus time and the delay per device.
 
 ---
 

@@ -27,6 +27,7 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | Laufzeit-Log-Level setzen (Skala von ESP-IDF). Ohne Tag für alle Komponenten (der Netzwerk-Stack bleibt bei INFO), sonst nur für den Tag: `lin` = LIN-Kern, `truma` = Truma-Anwendungsschicht, oder ein beliebiger Tag. Was der LIN-Kern überhaupt meldet, legt `LBA_LIN_CORE_LOG_LEVEL` zur Übersetzungszeit fest ([CONFIG.md](CONFIG.md)). Die Frames des Observers erscheinen als INFO, ein kleinerer Level unterdrückt sie bewusst |
 | `cfg …` | Laufzeit-Konfiguration, siehe Abschnitt 4 |
 | `lin …` | LIN-Master, siehe Abschnitt 3 (nur im Master-Betrieb) |
+| `master` / `master list <id>` | **Master-Devices** der Firmware (Kennung, feste LIN-Konfiguration, Frame-IDs, Zustand; mit `<id>` auch Einstellung und Scheduler-Zähler). Beide Rollen. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md) |
 
 ## 2a. Pin-Debugger (`pin`)
 
@@ -84,6 +85,9 @@ lesen“ braucht, nimmt `lin txrx`, wer „senden, Pause, senden“ braucht, `li
 `lin brk/cs/echo/baud` ändern den laufenden Master und übernehmen den Stand als *ungespeicherte* Änderung in `cfg`; ein gefundener guter Wert braucht
 dann nur noch `cfg save`.
 
+**Mit aktivem Master-Device** gibt dieses die Leitung vor (Baudrate, Stoppbits, Prüfsumme, Break, Delimiter): `lin baud/brk/cs` mit einem Wert werden abgelehnt, `lin status` zeigt
+`line set by master device(s): <ids>`, und die Werte des Geräts landen nie in `master.*`. `lin echo` bleibt frei. `lin tx/txrx/txtx/hdr` senden mit einer Warnzeile. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 4.
+
 ## 4. Laufzeit-Konfiguration (`cfg`)
 
 Alles, was vom Fahrzeug oder der Umgebung abhängt, wird hier eingestellt und im NVS gespeichert. Die **Standardwerte** kommen aus `menuconfig`
@@ -129,8 +133,9 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `master.echo` | sofort | an | Echo der eigenen Sendedaten prüfen |
 | `master.resp` | sofort | 1,4 | Faktor für Antwort-/Frame-Timeout |
 | `master.gap_ms` | sofort | 0 | Mindestabstand zwischen Frames (0 = automatisch) |
+| `<id>.enable` | Neustart | `off` | **Master-Device** ein/aus, ein Schlüssel je Gerät (z. B. `dom_rc10.enable`), nur über die USB-Konsole. Einschalten nur, wenn das Gerät zu den eingeschalteten passt (gleiche LIN-Leitung, keine gemeinsamen Frame-IDs), sonst Meldung mit den Geräten, die zuerst aus müssen. Liste der Geräte: `master`. Details: [MASTER_DEVICES.md](MASTER_DEVICES.md) |
 
-`master.*` lässt sich auch in der Slave-Rolle einstellen, greift aber erst, wenn der Master läuft; ebenso `slave.*` im Master. Die Rolle selbst liegt im
+`master.*` lässt sich auch in der Slave-Rolle einstellen, greift aber erst, wenn der Master läuft; ebenso `slave.*` im Master. Mit aktivem Master-Device bleiben die Leitungswerte (`master.baud/stop/checksum/brk_bits/delim`) gespeichert, wirken aber nicht (Hinweis beim Setzen). Die Rolle selbst liegt im
 NVS-Namespace `lba_role` (`role set …`). Die RS485-Baudrate ist fest.
 
 **Umbenennung:** Die Schlüssel `truma.checksum` und `truma.observer` heißen jetzt `slave.checksum` und `slave.observer` (konsistent zu `master.*`).

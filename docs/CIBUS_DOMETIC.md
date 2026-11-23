@@ -69,7 +69,7 @@ den aus dem Status gelesenen Werten, damit Änderungen am Gerät nicht überschr
 1. Master-UART muss **19200 8N1** sein (bisher fest 9600 8N2): jetzt per Kconfig `LIN_MASTER_BAUD`/`LIN_MASTER_STOP_BITS`.
 2. Standard-Prüfsumme `enhanced` mit Paritäts-PID (geändert; `enhanced-np` bleibt wählbar).
 3. Der Break-Mechanismus („Baudrate absenken“) passt zur Quelle; bei 19200 Baud ergeben 13,5 Bit rechnerisch ca. 703 µs Low (Break-Baudrate 12800). Die Quelle sendet mit ca. 18 Bit (937 µs); falls der Kühlschrank den kürzeren Break nicht annimmt, `lin brk bits 18` probieren. **Messen.**
-4. Ein Heartbeat-Task (Frame 0x0B zyklisch, Status 0x0C lesen) fehlt noch; `MasterDevice::poll()` ist dafür vorgesehen (Vorgehen: [MASTER_HOWTO.md](MASTER_HOWTO.md)).
+4. Heartbeat (Frame 0x0B zyklisch, Status 0x0C lesen) fehlt noch. Das Gerät `dom_rc10` ist als **Gerüst** in der Registry ([MASTER_DEVICES.md](MASTER_DEVICES.md)): Es legt 19200 8N1 und die Frame-IDs 0x0B/0x0C fest, sendet aber noch nichts; die Logik kommt über `MasterDevice::next()`/`on_done()` (Vorgehen: [MASTER_HOWTO.md](MASTER_HOWTO.md)).
 5. Schreiben nur nach erfolgreichem Lesen des Status (Versorgungsbits werden von dort übernommen).
 
 ## Erster Test mit dem Debugger (nur lesen)

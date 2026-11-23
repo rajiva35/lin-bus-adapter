@@ -33,27 +33,33 @@ void ScheduledFrame::set_on_done(DoneFn fn) {
   on_done_ = std::move(fn);
 }
 
-void ScheduledFrame::poll(LinMaster &master, uint32_t now_ms) {
-  Request rq;
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!running_)
-      return;
-    if (first_) {
-      first_ = false;
-      next_due_ms_ = now_ms;
-    } else if (static_cast<int32_t>(now_ms - next_due_ms_) < 0) {
-      return;
-    }
-    rq = rq_;
+bool ScheduledFrame::next(uint32_t now_ms, Slot *out) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!running_)
+    return false;
+  uint32_t due = next_due_ms_;
+  if (first_) {
+    due = now_ms;  // erster Lauf: sofort fällig (die Zeitplanung beginnt in on_done)
+  } else if (static_cast<int32_t>(now_ms - next_due_ms_) < 0) {
+    return false;
   }
-  const Result r = master.execute(rq);  // blockiert für die Frame-Dauer; stop() bleibt währenddessen möglich
+  *out = Slot::single(rq_, priority_, due);
+  return true;
+}
+
+void ScheduledFrame::on_done(const Slot &slot, const Result *results, size_t n, uint32_t now_ms) {
+  (void) slot;
+  const bool ok = n > 0 && results[0].status == Status::OK;
   DoneFn done;
   uint32_t sent = 0, failed = 0;
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (first_) {
+      first_ = false;
+      next_due_ms_ = now_ms;
+    }
     sent_++;
-    if (r.status != Status::OK)
+    if (!ok)
       failed_++;
     next_due_ms_ += period_ms_;
     // Hinterher gelaufen (z. B. Frame dauerte länger als die Periode): nicht aufholen, sondern neu anfangen.

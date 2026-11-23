@@ -286,7 +286,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
 * **Master-Betrieb:** Das **Adapter-Gerät** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`) wird in beiden Rollen angelegt, auch
   wenn noch kein Master-Gerät existiert. Im Master-Betrieb abonniert der Adapter dafür `<discovery-prefix>/status` und sendet nach jedem
   (Re)Connect und bei der „online“-Nachricht von Home Assistant erneut: zuerst `<base>/status`, dann die Discovery, dann die `info/…`-Werte.
-  Die **Truma**-Entities gibt es nur im Slave-Betrieb, die Entities der Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu.
+  Die **Truma**-Entities gibt es nur im Slave-Betrieb, die Entities der Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu: nur **aktive** Geräte (`<id>.enable`) werden gemeldet, für inaktive sendet der Adapter bei jedem Verbinden leere retained Discovery-Nachrichten, die früher angelegte Entities entfernen ([MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 5).
 * **Verfügbarkeit:** `<base>/status` (`online`/`offline`), für beide Geräte dasselbe Topic.
 * **Unbekannte Werte:** Zahlen-Sensoren und Klima-Ist-Temperaturen haben ein `value_template`, das den Payload
   `unknown` als „unbekannt“ darstellt.

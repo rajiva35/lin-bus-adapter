@@ -11,7 +11,7 @@ NetControl::NetControl(Config &cfg, NetOps ops) : cfg_(cfg), ops_(std::move(ops)
   // Prüfung beim Setzen von wifi.enable (gilt für "cfg set" auf der Konsole wie für set_wifi()).
   NetOps *ops_ptr = &ops_;
   Config *cfg_ptr = &cfg_;
-  cfg_.set_guard([ops_ptr, cfg_ptr](const std::string &name, const std::string &value, std::string *err) {
+  cfg_.add_guard([ops_ptr, cfg_ptr](const std::string &name, const std::string &value, std::string *err) {
     if (name != "wifi.enable")
       return true;
     if (value == "1" && cfg_ptr->get("wifi.ssid").empty()) {

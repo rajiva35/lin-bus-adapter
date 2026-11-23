@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Test status:** Everything here is tested on the host with a simulated bus (master: 120 checks). **Not tested:** operation on
+> **Test status:** Everything here is tested on the host with a simulated bus (master: 210 checks). **Not tested:** operation on
 > hardware, behaviour of Truma/Dometic devices, all timing values on an oscilloscope. Timing values below are **calculated values**.
 
 This page describes the master role. Hardware, pins and role switching: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). Operation through the console
@@ -78,9 +78,12 @@ timeout is skipped). Time budget per frame: default 1 s.
 
 How to build your own device: [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md).
 
-`MasterDevice` (in `lin_master.h`): `type()`, `name()`, `poll()`. Called repeatedly in the master task; a device queues jobs or runs `execute()` itself. The
-enumeration `MASTER_DEVICE` (analogous to `TRUMA_DEVICE`) contains `NONE` and `DEBUG` so far. The **debugger** is not special code in the master but the console
-with the `lin …` commands. Real devices are not implemented yet.
+`MasterDevice` (in `lin_master.h`): `type()`, `name()`, `next(now_ms, Slot*)`, `on_done(...)`. The **scheduler** (`LinMaster::run_devices`, in the master task about every millisecond) asks all
+registered devices with `next()`: a **slot** is a sequence of 1..8 steps (one bus job), a priority (0 = highest) and the due time. It picks the ready slot with the smallest priority (round robin
+on a tie), runs **one** sequence (`execute`/`execute_sequence`) and reports the result with `on_done()`. Per device it counts runs, failures, delay and longest bus time (`LinMaster::device_stats`). A device never blocks on the bus itself.
+The enumeration `MASTER_DEVICE` contains `NONE`, `DEBUG` (reserved, unused), `SCHEDULED` and `DEVICE` (registry devices). The **debugger** is not a device and not special code in the master but the console
+with the `lin …` commands; it calls `execute()` directly (bus mutex).
+Management, activation and the shared bus of several devices: [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md).
 
 ### CS/SLP pin of the transceiver
 

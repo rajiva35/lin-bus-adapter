@@ -427,8 +427,7 @@ void LinMaster::task_entry(void *arg) {
   for (;;) {
     self->run_pending();
     const uint32_t now = static_cast<uint32_t>(esp_timer_get_time() / 1000);
-    for (auto *d : self->devices_)
-      d->poll(*self, now);
+    self->run_devices(now);
     vTaskDelay(pdMS_TO_TICKS(1));
   }
 }

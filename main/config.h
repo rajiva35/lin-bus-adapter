@@ -94,7 +94,8 @@ class Config {
   // Zusätzliche Prüfung beim Setzen (nach der Typprüfung), z. B. "WLAN einschalten nur mit SSID". false + err = abgelehnt, Wert bleibt.
   // Gilt für set(), nicht für reset()/load(). Wird mit gehaltener Sperre aufgerufen: darf get() benutzen, nicht set()/save().
   using SetGuard = std::function<bool(const std::string &name, const std::string &normalized, std::string *err)>;
-  void set_guard(SetGuard g);
+  void set_guard(SetGuard g);  // ersetzt ALLE bisherigen Wächter durch diesen (nullptr: keiner)
+  void add_guard(SetGuard g);  // hängt einen weiteren an; alle werden der Reihe nach gefragt, der erste, der ablehnt, entscheidet
 
   bool is_default(const std::string &name) const;
   bool dirty(const std::string &name) const;  // RAM-Wert weicht vom gespeicherten Stand ab
@@ -112,7 +113,7 @@ class Config {
   ConfigStore *store_;
   std::map<std::string, std::string> value_;  // aktueller RAM-Wert
   std::map<std::string, std::string> saved_;  // Stand im Speicher (bzw. Standard, wenn nichts gespeichert)
-  SetGuard guard_;
+  std::vector<SetGuard> guards_;
   mutable std::recursive_mutex mu_;
   bool dirty_nolock_(const std::string &name) const;
 };

@@ -144,6 +144,11 @@ void lin_status(DebugContext &c) {
   snprintf(b, sizeof(b), LBA_T_LIN_STATS_LINE, (unsigned long) st.ok,
            (unsigned long) st.timeout, (unsigned long) st.checksum, (unsigned long) st.echo, (unsigned long) st.invalid);
   t += b;
+  const std::string owners = c.line_owners ? c.line_owners() : std::string();
+  if (!owners.empty()) {
+    snprintf(b, sizeof(b), LBA_T_LIN_LINE_FROM_DEVICES, owners.c_str());
+    t += std::string("\n") + b;
+  }
   c.console->print(t);
 }
 
@@ -464,6 +469,20 @@ void lin_command(DebugContext &c, const std::vector<std::string> &a) {
   std::vector<std::string> args = a;
   if (args.empty())
     args.push_back("status");
+  // Aktive Master-Geräte: Sie geben die Leitung vor. Ändernde Aufrufe von baud/brk/cs werden abgelehnt (Abfragen ohne Wert gehen weiter).
+  const std::string owners = c.line_owners ? c.line_owners() : std::string();
+  if (!owners.empty()) {
+    char b[300];
+    if ((sub == "baud" || sub == "brk" || sub == "cs") && args.size() >= 2) {
+      snprintf(b, sizeof(b), LBA_T_LIN_LINE_LOCKED, owners.c_str());
+      c.console->print(b);
+      return;
+    }
+    if (sub == "tx" || sub == "txrx" || sub == "txtx" || sub == "hdr") {  // Frames, die ein aktives Gerät stören können
+      snprintf(b, sizeof(b), LBA_T_LIN_DEVICE_WARN, owners.c_str());
+      c.console->print(b);
+    }
+  }
   if (sub == "status") {
     lin_status(c);
   } else if (sub == "txrx") {

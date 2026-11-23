@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 120 Prüfungen). **Nicht getestet:** Betrieb
+> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 210 Prüfungen). **Nicht getestet:** Betrieb
 > an Hardware, Verhalten der Truma-/Dometic-Geräte, alle Zeitwerte am Oszilloskop. Zeitwerte unten sind **Rechenwerte**.
 
 Diese Seite beschreibt die Master-Rolle. Hardware, Pins und Rollenumschaltung: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). Bedienung über die Konsole
@@ -79,9 +79,11 @@ Slaves, die noch nicht bereit sind, antworten nicht (Timeout wird übersprungen)
 
 Wie man ein eigenes Gerät baut: [MASTER_HOWTO.md](MASTER_HOWTO.md).
 
-`MasterDevice` (in `lin_master.h`): `type()`, `name()`, `poll()`. Im Master-Task wiederholt aufgerufen; ein Gerät reiht Aufträge ein
-oder führt `execute()` selbst aus. Die Aufzählung `MASTER_DEVICE` (analog `TRUMA_DEVICE`) enthält bisher `NONE` und `DEBUG`.
-Der **Debugger** ist kein Sondercode im Master, sondern die Konsole mit den `lin …`-Befehlen. Echte Geräte sind noch nicht umgesetzt.
+`MasterDevice` (in `lin_master.h`): `type()`, `name()`, `next(now_ms, Slot*)`, `on_done(...)`. Der **Scheduler** (`LinMaster::run_devices`, im Master-Task etwa jede Millisekunde) fragt alle
+angemeldeten Geräte mit `next()`: ein **Slot** ist eine Sequenz aus 1..8 Schritten (ein Bus-Auftrag), eine Priorität (0 = höchste) und die Fälligkeit. Er wählt den bereiten Slot mit der kleinsten Priorität (bei Gleichstand
+reihum), führt **eine** Sequenz aus (`execute`/`execute_sequence`) und meldet das Ergebnis mit `on_done()`. Je Gerät zählt er Läufe, Fehler, Verspätung und längste Busdauer (`LinMaster::device_stats`). Ein Gerät blockiert nie selbst auf dem Bus.
+Die Aufzählung `MASTER_DEVICE` enthält `NONE`, `DEBUG` (reserviert, nicht benutzt), `SCHEDULED` und `DEVICE` (Geräte der Registry). Der **Debugger** ist kein Gerät und kein Sondercode im Master, sondern die Konsole mit den `lin …`-Befehlen; er ruft `execute()` direkt auf (Bus-Mutex).
+Verwaltung, Aktivierung und gemeinsamer Bus mehrerer Geräte: [MASTER_DEVICES.md](MASTER_DEVICES.md).
 
 ### CS-/SLP-Pin des Transceivers
 
@@ -102,7 +104,7 @@ Falls `ECHO_ERROR` am Gerät bleibt, zeigt `lin trace`, was zurückgelesen wurde
 ### ScheduledFrame (allgemeines periodisches Gerät)
 
 `lin::ScheduledFrame` ist ein `MasterDevice`, das einen Auftrag (Header, Publish oder Subscribe) periodisch im Master-Task ausführt
-(Raster ca. 1 ms, kein Aufholen bei Verspätung, `start()/stop()` aus anderen Tasks erlaubt). Der Break-Test nutzt ihn; derselbe
+(über `next()`/`on_done()` des Scheduler, Raster ca. 1 ms, kein Aufholen bei Verspätung, `start()/stop()` aus anderen Tasks erlaubt). Der Break-Test nutzt ihn; derselbe
 Mechanismus trägt später Heartbeat und Status-Abfrage von CI-Bus-Geräten. Geräte müssen **vor** `start_task()` angemeldet werden.
 
 ### Break messen (Oszilloskop)

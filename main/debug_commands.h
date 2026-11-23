@@ -56,6 +56,8 @@ struct DebugContext {
   PinControl *pins = nullptr;  // Befehl "pin" (freie GPIO-Pins ändern); nicht gesetzt = es gibt den Befehl nicht
   bool safe_mode = false;      // dieser Start ignoriert die gespeicherte Konfiguration und Rolle (Start-Schutz, boot_guard.h)
   int safe_mode_starts = 0;    // Anzahl der Fehlstarts in Folge, die den Safe Mode ausgelöst haben (nur für die Anzeige)
+  // Kennungen der aktiven Master-Geräte ("a, b"); leer = keine. Mit aktiven Geräten geben diese die Leitung vor: lin baud/brk/cs ändern nichts.
+  std::function<std::string()> line_owners;
   std::function<void()> master_changed;  // nach lin brk/cs/echo/baud: Stand des Masters in die Konfiguration übernehmen (ungespeichert)
 };
 
