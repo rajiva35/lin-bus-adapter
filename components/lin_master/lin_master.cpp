@@ -23,6 +23,11 @@ static constexpr uint32_t ECHO_TIMEOUT_MARGIN_MS = 3;
 // rund 1 ms) wäre dann erst nach rund 6 ms lesbar und die Wartezeit des Masters (nur wenige Millisekunden) schon abgelaufen (ECHO_ERROR).
 // Mit 1 Zeichen verkürzt sich die Verzögerung auf ein Zeichen; rx_ready_ms() rechnet sie in jede Wartezeit ein.
 static constexpr uint8_t RX_TIMEOUT_SYMBOLS = 1;
+// FIFO-Schwelle (uart_set_rx_full_threshold): Der Treiber liefert Bytes auch dann aus, wenn so viele im FIFO liegen. IDF-Standard sind 120, also praktisch nie.
+// Der RX-Timeout allein reicht nicht: Er feuert nur nach einer Pause von mindestens einem Zeichen. Antwortet ein Slave schneller (Antwortverzug unter einem Zeichen,
+// bei 19200 Baud unter 0,52 ms), gibt es zwischen Header-Echo und Antwort keine Pause, und das Echo wird erst zusammen mit der ganzen Antwort lesbar (bei
+// 19200 Baud nach 6,3 bis 8 ms, das Echo-Fenster endet nach 7 ms: sporadisch ECHO_ERROR ohne Bytes). Mit der Schwelle 1 wird jedes Byte sofort ausgeliefert.
+static constexpr int RX_FULL_THRESHOLD = 1;
 static constexpr uint32_t SILENCE_MS = 5;  // Pause nach dem letzten Antwortbyte, ab der eine Antwort mit automatischer Länge als beendet gilt
 
 // ---------------------------------------------------------------- Namen
@@ -155,6 +160,7 @@ esp_err_t LinMaster::setup() {
   if (err != ESP_OK)
     return err;
   uart_set_rx_timeout(u, RX_TIMEOUT_SYMBOLS);  // kurze Verzögerung zwischen Empfang und Lesbarkeit (siehe RX_TIMEOUT_SYMBOLS)
+  uart_set_rx_full_threshold(u, RX_FULL_THRESHOLD);  // jedes Byte sofort ausliefern (siehe RX_FULL_THRESHOLD)
   up_ = true;
   ESP_LOGI(TAG, LBA_T_LM_READY, cfg_.uart_num, cfg_.tx_pin, cfg_.rx_pin,
            (unsigned) cfg_.baud, (double) cfg_.brk.break_bits);
@@ -250,6 +256,8 @@ esp_err_t LinMaster::set_line(uint32_t baud, uint8_t stop_bits) {
     err = uart_set_stop_bits(u, stop_bits == 2 ? UART_STOP_BITS_2 : UART_STOP_BITS_1);
   if (err == ESP_OK)
     err = uart_set_rx_timeout(u, RX_TIMEOUT_SYMBOLS);  // der Treiber rechnet in Bitzeiten der aktuellen Zeichenlänge
+  if (err == ESP_OK)
+    err = uart_set_rx_full_threshold(u, RX_FULL_THRESHOLD);
   return err;
 }
 
@@ -347,6 +355,27 @@ Result LinMaster::execute_locked(const Request &rq) {
       }
     }
     r.status = Status::OK;
+    finish(rq, r, t0);
+    return r;
+  }
+
+  // --- Rohmodus: alles lesen, was nach dem Header kommt, ohne Längen- und Prüfsummenauswertung
+  if (rq.raw_max > 0) {
+    const size_t cap = std::min<size_t>(rq.raw_max, kMaxRawBytes);
+    uint8_t rbuf[kMaxRawBytes] = {};
+    size_t n = std::min<size_t>(pre_len, cap);
+    memcpy(rbuf, pre, n);
+    if (n == 0)
+      n = static_cast<size_t>(std::max(0, uart_read_bytes(u, rbuf, 1, pdMS_TO_TICKS(rq.timeout_ms ? rq.timeout_ms : response_timeout_ms(cfg_, 8)))));
+    while (n > 0 && n < cap) {  // Byte für Byte bis zur Stille (SILENCE_MS nach dem letzten Byte) oder bis cap erreicht ist
+      const int got = uart_read_bytes(u, rbuf + n, 1, pdMS_TO_TICKS(SILENCE_MS));
+      if (got <= 0)
+        break;
+      n += static_cast<size_t>(got);
+    }
+    memcpy(r.raw, rbuf, n);
+    r.raw_len = static_cast<uint8_t>(n);
+    r.status = n > 0 ? Status::OK : Status::TIMEOUT;
     finish(rq, r, t0);
     return r;
   }

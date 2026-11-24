@@ -10,18 +10,7 @@
 > Dometic veröffentlicht**. Am Gerät prüfen (CI-Option im Menü aktivieren, Pinbelegung laut Montageanleitung). Ein falscher Steuerframe kann Betriebsart und Stufe verstellen.
 > **Nachbau auf eigene Gefahr.**
 
-> **Pflege:** Dieses Dokument wird beim Ausbau am echten Gerät mitgeführt. Jeder Schritt bekommt seinen Stand, sobald er am Gerät bestätigt ist. Deutsch und Englisch werden **gemeinsam** geändert.
-
-**Stand der Verifikation (Stand 23.11.2026):**
-
-| Schritt | Stand |
-|---|---|
-| Adapter als Master: Header senden, Echo prüfen (§3) | am Gerät bestätigt (Echo-Fehler durch den RX-Timeout des UART-Treibers behoben, siehe [LIN_MASTER.md](LIN_MASTER.md)) |
-| Kühlschrank lesen, Status `0x0C` (§4) | **am Gerät bestätigt (23.11.2026):** `lin rx 0x0c 8` mit 19200 8N1, `enhanced` (PID `0x4C` mit Parität), Prüfsumme stimmt in allen Mitschnitten, Kühlstufe (D1) und Ein/Aus (D7 Bit 7) bestätigt, Tür-Flag und Abweichungen zur Quelle in [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md) |
-| Kühlschrank steuern, Frame `0x0B` mit SYNC (§5) | offen |
-| C++-Device `DometicFridge` (§7) und Host-Tests (§8) | offen |
-| MQTT und Home Assistant für das Gerät (§9) | offen |
-| Dauerbetrieb ohne W04 (§10) | offen |
+> **Pflege:** Deutsch und Englisch werden **gemeinsam** geändert.
 
 ---
 

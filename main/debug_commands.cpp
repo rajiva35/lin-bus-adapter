@@ -93,7 +93,13 @@ std::string format_lin_result(const lin::Request &rq, const lin::Result &r) {
   char head[96];
   snprintf(head, sizeof(head), "LIN %s id=0x%02X pid=0x%02X", type_name(rq.type), r.id, r.pid);
   std::string s = head;
-  if (rq.type != lin::ReqType::HEADER_ONLY && r.status != lin::Status::INVALID && r.status != lin::Status::UART_ERROR) {
+  if (rq.raw_max > 0 && rq.type == lin::ReqType::SUBSCRIBE && (r.status == lin::Status::OK || r.status == lin::Status::TIMEOUT)) {  // Rohmodus
+    if (r.raw_len > 0) {
+      char rb[40];
+      snprintf(rb, sizeof(rb), LBA_T_LIN_RAW_BYTES, (unsigned) r.raw_len);
+      s += rb + hex_bytes(r.raw, r.raw_len) + "]";
+    }
+  } else if (rq.type != lin::ReqType::HEADER_ONLY && r.status != lin::Status::INVALID && r.status != lin::Status::UART_ERROR) {
     s += std::string(" ") + lin::checksum_name(r.checksum_used);
     if (r.len > 0 || r.status == lin::Status::OK) {
       char l[16];
@@ -195,7 +201,17 @@ void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
   for (size_t i = 2; i < a.size(); i++) {
     lin::Checksum cs;
     unsigned long len;
-    if (parse_checksum(a[i], &cs)) {
+    if (lower(a[i]) == "raw") {  // Rohmodus: alle Bytes nach dem Header, höchstens max (Standard 32, bis 64), ohne Prüfsummenauswertung
+      unsigned long mx = 32;
+      if (i + 1 < a.size() && parse_num(a[i + 1], lin::kMaxRawBytes, &mx)) {
+        if (mx == 0) {
+          c.console->print(LBA_T_LIN_USAGE_RX);
+          return;
+        }
+        i++;
+      }
+      rq.raw_max = static_cast<uint8_t>(mx);
+    } else if (parse_checksum(a[i], &cs)) {
       rq.checksum = cs;
     } else if (parse_num(a[i], 8, &len)) {
       rq.len = static_cast<uint8_t>(len);

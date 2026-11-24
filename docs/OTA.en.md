@@ -7,11 +7,6 @@ The firmware can update itself over Wi-Fi, exclusively by **pull**: the firmware
 (only with `ota.mqtt`), see section 3.1. Without a trigger the updater does nothing during normal operation. An existing Wi-Fi connection is required; Wi-Fi can be enabled with `wifi.enable` (USB
 console) or via RS485 (`#:CW>#`).
 
-> **Test status:** The updater logic is tested on the host with fakes of the ESP-IDF API (updater: 102 checks, GitHub source: 106 checks, OTA control for console and MQTT: part of `test_adapter`; success path, wrong project, download error paths, failing image
-> verification, busy flag, cancellation, rollback decision). Mutation tests with deliberately introduced errors (image verification, cancel logic) were detected
-> by the test. **Tested on the device (as of 21 Nov 2026):** real OTA from the private GitHub repository with token, triggered by the MQTT button (slot change ota_1 → ota_0, confirmation after 30 s,
-> progress over MQTT up to 100 %) and via RS485 (`CO`). **Not tested:** actual rollback in the bootloader, behaviour of the LIN communication during an update.
-
 ## 1. Flash layout (4 MB)
 
 `partitions.csv`, without factory slot:

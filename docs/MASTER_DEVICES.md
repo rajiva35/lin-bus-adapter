@@ -2,11 +2,6 @@
 
 [🇩🇪 Deutsch](MASTER_DEVICES.md) | [🇬🇧 English](MASTER_DEVICES.en.md)
 
-> **Teststand:** Logik, Schreibwächter, Auswahl, Zustände, Discovery-Nachrichten, Scheduler und Debugger-Sperre sind auf dem Host getestet
-> (`test_master`, `test_lin_master` Abschnitt 18, `test_console`, `test_config`, `test_master_mqtt`) und mit Mutationstests geprüft.
-> Der Build mit ESP-IDF läuft fehlerfrei durch (23.11.2026). **Nicht einzeln am Gerät bestätigt:** `master`, `<id>.enable`, die Sperre des Debuggers, der Scheduler mit einem aktiven Gerät (Timing mehrerer Geräte am Bus) und Home Assistant. Das Gerät `dom_rc10` ist ein
-> **Gerüst**: Es legt die LIN-Leitung fest, sendet aber noch keine Frames (Protokoll zuerst am Gerät bestätigen, siehe [MASTER_HOWTO.md](MASTER_HOWTO.md)).
-
 Im Master-Betrieb können mehrere **Master-Devices** (z. B. ein Dometic-Kühlschrank) gleichzeitig am selben LIN-Bus laufen. Dieses Dokument beschreibt,
 wie sie in der Firmware verwaltet werden. Wie man ein neues Gerät baut: [MASTER_HOWTO.md](MASTER_HOWTO.md).
 

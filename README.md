@@ -49,10 +49,6 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 3. **WLAN und MQTT einrichten** → in der USB-Konsole `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.md](docs/USB_DEBUGGER.md))
 4. **Rolle wählen** → Slave (Truma iNet-Box, Standard) oder Master (`role set master`)
 
-> **Teststand:** LIN-Kern, MQTT-Bridge, Master, RS485 und Konsole sind auf dem Host gegen echte Truma-Statusframes und simulierte LIN-Bytefolgen
-> getestet. Der Build mit ESP-IDF läuft beim Autor durch, die Adapter-Hardware ist am ESP32 getestet (Stand 23.11.2026: WLAN/MQTT, OTA, RS485, LIN-Master am Dometic-Kühlschrank), ein **Test am CP Plus hat noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
-> ohne laufende Heizung prüfen.
-
 ---
 
 ## Funktionen
@@ -86,7 +82,7 @@ Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Devices [MASTER_DEVI
 * **LIN-Bus-Adapter-Modul** mit **TJA1021**-Transceiver, Rollenumschaltung, RS485-Schnittstelle und USB-Debugger. Der LIN-Transceiver braucht 12 V
   direkt vom Bordnetz.
 
-> ⚠️ **Privates Hobbyprojekt, Nachbau, Einbau und Nutzung auf eigene Gefahr.** Siehe [Haftungsausschluss](docs/LIN_BUS_ADAPTER.md#haftungsausschluss).
+> ⚠️ **Privates Hobbyprojekt, Nachbau, Einbau und Nutzung auf eigene Gefahr. Nicht alles ist bis ins Detail getestet.** Siehe [Haftungsausschluss](docs/LIN_BUS_ADAPTER.md#haftungsausschluss).
 
 Aufbau, Stückliste, Anschlüsse, Schnittstellen und Rollen: [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md).
 

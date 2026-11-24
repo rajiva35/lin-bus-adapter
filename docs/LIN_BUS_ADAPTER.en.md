@@ -5,9 +5,6 @@
 > ⚠️ **Private hobby project: building, installing and using it is entirely at your own risk and responsibility.** The LIN bus adapter is not a safety device.
 > Please be sure to read the [disclaimer](#disclaimer) at the end of this page.
 
-> **Test status:** The firmware has been tested on the host against a simulated bus. The build with ESP-IDF runs without errors (as of 23 Nov 2026: image 1,321,821 bytes, IRAM 78.9 % and DRAM 21.8 % used). **Confirmed on the ESP32 (as of 23 Nov 2026):** The author has fully tested the adapter hardware (ESP32 with TJA1021 module): Wi-Fi/MQTT,
-> OTA (GitHub and MQTT button), RS485 with all commands (`CW`, `CO`, `Ct`, `CR`, `CP`), the pin debugger (`pin`) and the LIN master on the Dometic refrigerator (header, echo, reading status `0x0C`). **Not tested:** controlling the refrigerator (frame `0x0B`) and operation on the Truma bus (CP Plus, heater). Timing values in this project are **calculated values** unless they were measured with an oscilloscope.
-
 This document describes the assembly of the hardware adapter that connects an ESP32 via the LIN bus to LIN-capable devices and enables control via MQTT or RS485 in a
 motorhome. The LIN bus adapter is part of the DIY smart camper control (<https://camper.biber-mania.eu/?control>), and the RS485 interface is used e.g. by this
 self-built control. If you do not trust yourself to build it, feel free to contact me, we will find a solution.
@@ -229,7 +226,7 @@ All options at a glance: [CONFIG.en.md](CONFIG.en.md). (The menu titles in `menu
 
 ## Disclaimer
 
-**Use at your own risk.**
+**Use at your own risk.** Not everything has been tested down to the last detail.
 
 The LIN bus adapter in this GitHub repository is a private hobby project, free of charge and without any commercial activity. It monitors and switches real equipment in
 the vehicle (heater, gas and water tank, water pump, roof hood and roof fan, batteries). Errors in software, settings, hardware or installation can damage devices, the

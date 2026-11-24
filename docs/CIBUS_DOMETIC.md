@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](CIBUS_DOMETIC.md) | [🇬🇧 English](CIBUS_DOMETIC.en.md)
 
-**Status: Sekundärquellen; der Status-Frame 0x0C ist am Gerät bestätigt, der Steuer-Frame 0x0B nicht.** Dometic veröffentlicht die CI-Bus-Spezifikation nicht. Alles Folgende stammt aus
+**Quelle: Sekundärquellen (Community-Projekte), eigene Messungen siehe „Messungen am Gerät“.** Dometic veröffentlicht die CI-Bus-Spezifikation nicht. Alles Folgende stammt aus
 einem Community-Projekt (Stand der Recherche: 11.11.2026) und gilt dort für einen **RCL 10.4EP**, nicht für den RC 10.4. Die 10er-Serie
 (RC/RCL/RCS/RCD 10) teilt sich laut Projekt die Schnittstelle; ob das für den RC 10.4 identisch gilt, ist am Gerät zu prüfen.
 
@@ -82,7 +82,6 @@ Alle fünf Prüfsummen stimmen mit **enhanced und der Paritäts-PID 0x4C** über
   D0 = `0x22` in allen Proben (laut Tabelle der Quelle: Versorgung DC12, Modus Performance, Bit 5 gesetzt, Kompressor-Bit 6 nicht gesetzt).
 * **Neu, nicht in der Quelle:** D2 Bit 5 (`0x20`) war bei geöffneter Tür gesetzt. Das ist **eine** Beobachtung; die Bedeutung „Tür offen“ ist noch nicht bestätigt (mehrfach öffnen und schließen und prüfen, ob das Bit mitgeht).
 * **Abweichungen vom Beispiel der Quelle** (RCL 10.4EP): D3 = `0x05` (Bit 0 und 2, die Quelle zeigt `0x01`), D7 Bit 4 (`0x10`) in allen Frames gesetzt, auch bei ausgeschaltetem Gerät. Bedeutung unbekannt.
-* **Nicht geprüft:** Steuer-Frame 0x0B, SYNC-Ablauf, Heartbeat (W04), Kompressor- und Lüfterbits (Zustand während der Messungen nicht dokumentiert).
 
 Mit ausgeschalteter Echo-Prüfung kam zunächst `[55 4C 22 01 02 05 00 00]` mit `CHECKSUM`: Das war ein Fehler des Adapters (das Echo blieb im Puffer, die letzten beiden Bytes fehlten), behoben, siehe [LIN_MASTER.md](LIN_MASTER.md).
 Vereinzelt trat `ECHO_ERROR` ohne zurückgelesene Bytes auf, Ursache offen (Diagnose siehe dort).

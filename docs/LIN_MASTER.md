@@ -2,9 +2,6 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 230 Prüfungen). **Am Gerät bestätigt (Stand 23.11.2026):** Master am Dometic-Kühlschrank
-> (Header, Echo, Status `0x0C` lesen mit 19200 8N1, `enhanced`). **Nicht getestet:** Steuern des Kühlschranks (Frame `0x0B`), Betrieb an der Truma-Heizung. Zeitwerte unten sind **Rechenwerte**, soweit sie nicht ausdrücklich als gemessen bezeichnet sind.
-
 Diese Seite beschreibt die Master-Rolle. Hardware, Pins und Rollenumschaltung: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). Bedienung über die Konsole
 (`lin …`): [USB_DEBUGGER.md](USB_DEBUGGER.md). Einstellungen: Laufzeit `master.*` ([USB_DEBUGGER.md](USB_DEBUGGER.md)), Standardwerte
 [CONFIG.md](CONFIG.md).
@@ -117,7 +114,18 @@ Bei `ECHO_ERROR`, wenn **gar kein** Byte zurückkam, hält der Master den Pegel 
 * `(RX-Pin low: Bus dauerhaft dominant oder Kurzschluss?)`: RX liegt dauerhaft auf Low, etwas hält den Bus dominant (anderes Gerät, Kurzschluss, Transceiver).
 * `(RX-Pin high: nichts empfangen)`: Der Bus ist frei, das gesendete Signal kam aber nicht zurück (z. B. Transceiver nicht aktiv, TX-Pfad).
 
-**Offen:** Am Kühlschrank trat am 23.11.2026 vereinzelt `ECHO_ERROR` ohne Bytes auf, sporadisch zwischen sonst fehlerfreien Frames. Die Ursache ist **nicht geklärt**; der Pegel soll bei der nächsten Messung zeigen, ob der Bus dominant blieb.
+### Echo und Antwort ohne Pause: FIFO-Schwelle 1
+
+Der UART-Treiber legt empfangene Bytes erst in den Ringpuffer, wenn der FIFO-Schwellwert erreicht ist **oder** die Leitung mindestens `rx_timeout` Zeichen still war. Beginnt ein Slave seine Antwort schneller als ein Zeichen nach dem Header
+(bei 19200 Baud unter 0,52 ms), gibt es zwischen Echo und Antwort keine Pause: Das Echo wird erst zusammen mit der ganzen Antwort lesbar (bei 19200 Baud nach etwa 6,3 bis 8 ms), das Echo-Fenster des Masters endet aber nach 7 ms.
+Die Folge war ein sporadisches `ECHO_ERROR` ohne Bytes, am Dometic-Kühlschrank beobachtet, dessen Antwortverzug schwankt. Der Master setzt deshalb die FIFO-Schwelle auf 1 (`uart_set_rx_full_threshold`, nach dem Start und nach jeder Änderung von Baudrate oder
+Stoppbits): Jedes Byte wird sofort ausgeliefert, die Echo-Wartezeit hängt nicht mehr vom Slave ab. Die Ursache ist aus dem Treibermodell abgeleitet, der Antwortverzug des Kühlschranks wurde nicht gemessen.
+
+### Rohmodus (`lin rx <id> raw [max]`)
+
+Für Debugging und Reverse Engineering: Nach dem Header werden **alle** Bytes gelesen, die kommen, bis die Leitung still ist (5 ms nach dem letzten Byte) oder `max` erreicht ist (Standard 32, höchstens 64). Es gibt keine Längen- und
+Prüfsummenauswertung. Das Ergebnis ist `OK`, wenn mindestens ein Byte kam, sonst `TIMEOUT`. Das Header-Echo gehört nicht zu den Rohdaten; die Echo-Prüfung gilt wie sonst. Beispiel: `lin rx 0x0c raw` zeigt
+`LIN SUB id=0x0C pid=0x4C roh 11 Bytes [22 01 02 05 00 00 80 90 78 …] -> OK 9.1 ms`. Das Wartezeit-Limit für das erste Byte ist die Antwortzeit für 8 Bytes (`Request::timeout_ms` überschreibt sie).
 
 ### ScheduledFrame (allgemeines periodisches Gerät)
 

@@ -10,18 +10,7 @@
 > Dometic**. Check it on the device (enable the CI option in the menu, pin assignment per installation manual). A wrong control frame can change operating mode and level.
 > **Build at your own risk.**
 
-> **Maintenance:** This document is kept up to date while the project grows on the real device. Every step gets its status as soon as it is confirmed on the device. German and English are changed **together**.
-
-**Verification status (as of 23 Nov 2026):**
-
-| Step | Status |
-|---|---|
-| Adapter as master: send headers, check echo (§3) | confirmed on the device (echo error caused by the RX timeout of the UART driver fixed, see [LIN_MASTER.en.md](LIN_MASTER.en.md)) |
-| Read the refrigerator, status `0x0C` (§4) | **confirmed on the device (23 Nov 2026):** `lin rx 0x0c 8` with 19200 8N1, `enhanced` (PID `0x4C` with parity), checksum matches in all captures, cooling level (D1) and on/off (D7 bit 7) confirmed, door flag and deviations from the source in [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md) |
-| Control the refrigerator, frame `0x0B` with SYNC (§5) | open |
-| C++ device `DometicFridge` (§7) and host tests (§8) | open |
-| MQTT and Home Assistant for the device (§9) | open |
-| Continuous operation without W04 (§10) | open |
+> **Maintenance:** German and English are changed **together**.
 
 ---
 

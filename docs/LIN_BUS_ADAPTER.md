@@ -5,9 +5,6 @@
 > ⚠️ **Privates Hobbyprojekt: Nachbau, Einbau und Nutzung erfolgen vollständig auf eigene Gefahr und eigene Verantwortung.** Der LIN-Bus-Adapter ist keine
 > Sicherheitseinrichtung. Bitte unbedingt den [Haftungsausschluss](#haftungsausschluss) am Ende dieser Seite lesen.
 
-> **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. Der Build mit ESP-IDF läuft fehlerfrei durch (Stand 23.11.2026: Image 1 321 821 Byte, IRAM 78,9 % und DRAM 21,8 % belegt). **Am ESP32 bestätigt (Stand 23.11.2026):** Der Autor hat die Adapter-Hardware (ESP32 mit TJA1021-Modul) vollständig getestet: WLAN/MQTT,
-> OTA (GitHub und MQTT-Button), RS485 mit allen Befehlen (`CW`, `CO`, `Ct`, `CR`, `CP`), Pin-Debugger (`pin`) und der LIN-Master am Dometic-Kühlschrank (Header, Echo, Status `0x0C` lesen). **Nicht getestet:** Steuern des Kühlschranks (Frame `0x0B`) und der Betrieb am Truma-Bus (CP Plus, Heizung). Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
-
 Dieses Dokument beschreibt den Aufbau des Hardware-Adapters, der einen ESP32 über den LIN-Bus mit LIN-Bus-fähigen Geräten verbindet und die Steuerung per MQTT oder
 RS485 im Wohnmobil ermöglicht. Der LIN-Bus-Adapter ist Teil der DIY smart Camper Steuerung (<https://camper.biber-mania.eu/?control>), und das RS485-Interface wird
 z. B. von dieser Selbstbausteuerung genutzt. Falls du dir den Aufbau nicht selbst zutraust, nimm gerne Kontakt mit mir auf, da findet sich eine Lösung.
@@ -231,7 +228,7 @@ Alle Optionen im Überblick: [CONFIG.md](CONFIG.md).
 
 ## Haftungsausschluss
 
-**Nutzung auf eigene Gefahr.**
+**Nutzung auf eigene Gefahr.** Nicht alles ist bis ins Detail getestet.
 
 Der LIN-Bus-Adapter in diesem GitHub-Repository ist ein privates Hobbyprojekt, unentgeltlich und ohne Geschäftstätigkeit. Er überwacht und schaltet echte Technik im
 Fahrzeug (Heizung, Gas- und Wassertank, Wasserpumpe, Dachhaube und Dachlüfter, Batterien). Fehler in Software, Einstellungen, Hardware oder Einbau können Geräte, das

@@ -2,9 +2,6 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Test status:** Everything here is tested on the host with a simulated bus (master: 230 checks). **Confirmed on the device (as of 23 Nov 2026):** master on the Dometic refrigerator
-> (header, echo, reading status `0x0C` with 19200 8N1, `enhanced`). **Not tested:** controlling the refrigerator (frame `0x0B`), operation on the Truma heater. Timing values below are **calculated values** unless explicitly marked as measured.
-
 This page describes the master role. Hardware, pins and role switching: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). Operation through the console
 (`lin …`): [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md). Settings: runtime `master.*` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)), defaults
 [CONFIG.en.md](CONFIG.en.md).
@@ -117,7 +114,18 @@ On `ECHO_ERROR` when **no** byte came back at all, the master records the level 
 * `(RX pin low: bus held dominant or shorted?)`: RX stays low, something holds the bus dominant (another device, short circuit, transceiver).
 * `(RX pin high: nothing received)`: the bus is free but the transmitted signal did not come back (e.g. transceiver not active, TX path).
 
-**Open:** On the refrigerator `ECHO_ERROR` without bytes occurred now and then on 23 Nov 2026, sporadically between otherwise error-free frames. The cause is **not clarified**; the level is meant to show on the next measurement whether the bus stayed dominant.
+### Echo and response without a pause: FIFO threshold 1
+
+The UART driver puts received bytes into the ring buffer only when the FIFO threshold is reached **or** the line was idle for at least `rx_timeout` characters. If a slave starts its response faster than one character after the header
+(at 19200 baud under 0.52 ms) there is no pause between echo and response: the echo only becomes readable together with the whole response (at 19200 baud after about 6.3 to 8 ms) while the master's echo window ends after 7 ms.
+The result was a sporadic `ECHO_ERROR` without bytes, observed on the Dometic refrigerator whose response delay varies. The master therefore sets the FIFO threshold to 1 (`uart_set_rx_full_threshold`, after start and after every change of baud rate or
+stop bits): every byte is delivered immediately, the echo wait no longer depends on the slave. The cause is derived from the driver model, the refrigerator's response delay was not measured.
+
+### Raw mode (`lin rx <id> raw [max]`)
+
+For debugging and reverse engineering: after the header **all** bytes that arrive are read until the line is silent (5 ms after the last byte) or `max` is reached (default 32, at most 64). There is no length and
+checksum evaluation. The result is `OK` if at least one byte arrived, otherwise `TIMEOUT`. The header echo is not part of the raw data; the echo check applies as usual. Example: `lin rx 0x0c raw` shows
+`LIN SUB id=0x0C pid=0x4C raw 11 bytes [22 01 02 05 00 00 80 90 78 …] -> OK 9.1 ms`. The wait limit for the first byte is the response time for 8 bytes (`Request::timeout_ms` overrides it).
 
 ### ScheduledFrame (generic periodic device)
 

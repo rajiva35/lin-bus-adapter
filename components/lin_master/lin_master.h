@@ -51,6 +51,8 @@ enum class Status : uint8_t {
 };
 const char *status_name(Status s);
 
+constexpr uint8_t kMaxRawBytes = 64;  // Rohmodus (Request::raw_max): so viele Bytes höchstens
+
 struct Request {
   uint8_t id = 0;                    // Frame-ID 0..63 (ohne Parität)
   ReqType type = ReqType::HEADER_ONLY;
@@ -58,6 +60,8 @@ struct Request {
   uint8_t len = 0;                   // PUBLISH: 1..8 Datenbytes; SUBSCRIBE: erwartete Datenbytes 1..8, 0 = automatisch
   uint8_t data[8] = {};
   uint32_t timeout_ms = 0;           // 0 = automatisch (Faktor x nominale Antwortzeit + Reserve)
+  uint8_t raw_max = 0;               // nur SUBSCRIBE: > 0 = Rohmodus. Alle Bytes nach dem Header bis zur Stille lesen (höchstens raw_max, bis kMaxRawBytes),
+                                     // keine Längen- und Prüfsummenauswertung (Debugging/Reverse Engineering). Status OK, wenn mindestens ein Byte kam, sonst TIMEOUT
 };
 
 struct Result {
@@ -70,7 +74,7 @@ struct Result {
   uint8_t data[8] = {};
   uint8_t checksum_rx = 0;           // SUBSCRIBE: empfangene Prüfsumme
   uint8_t checksum_calc = 0;         // berechnete Prüfsumme (bei Fehler: die erwartete)
-  uint8_t raw[10] = {};              // alle Bytes der Antwortphase, auch bei Fehlern
+  uint8_t raw[kMaxRawBytes] = {};    // alle Bytes der Antwortphase, auch bei Fehlern (im Rohmodus bis kMaxRawBytes)
   uint8_t raw_len = 0;
   int8_t rx_level = -1;              // nur bei ECHO_ERROR: Pegel am RX-Pin beim Fehler (0 = low, 1 = high, -1 = nicht erfasst); low ohne Echo = Bus dauerhaft dominant?
   uint32_t duration_us = 0;

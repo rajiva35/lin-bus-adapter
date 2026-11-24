@@ -64,6 +64,7 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 | `lin trace on\|off` | print transactions from **other sources** (e.g. `lin hdr`, later master devices). Console commands (`lin rx`, `lin tx` …) always print their own result and are not shown twice. The state is in `lin status` (`trace on/off`) |
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | send a frame, 1..8 data bytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | read a response, `0` = automatic length |
+| `lin rx <id> raw [max 1..64]` | **raw mode:** all bytes after the header until silence, at most `max` (default 32), no checksum evaluation. For debugging and reverse engineering, see [LIN_MASTER.en.md](LIN_MASTER.en.md) |
 | `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | send and immediately afterwards read a response frame, one bus job without typing delay. The read also runs if the send fails. The checksum applies to both frames |
 | `lin txtx <id> <hex…> tx <id> <hex…> [rx <id> [len 0..8]] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | two transmit frames with a pause in between (`wait`, default 0) and optionally one read frame afterwards, one bus job. E.g. frame with a flag set, 40 ms, same frame without the flag, read the status (SYNC pulse). Every step runs even if an earlier one fails. The checksum applies to all frames |
 | `lin baud [<rate 1200..20000> [1\|2]]` | show or change the master's baud rate/stop bits at runtime (the break baud rate is recalculated; RAM only) |

@@ -8,14 +8,6 @@ in [RS485.md](RS485.md)), per USB-Konsole (`ota start`) oder per MQTT-Button in 
 Auslöser tut der Updater im laufenden Betrieb nichts. Voraussetzung ist eine bestehende WLAN-Verbindung; WLAN lässt sich per
 `wifi.enable` (USB-Konsole) oder per RS485 (`#:CW>#`) einschalten.
 
-> **Teststand:** Die Logik des Updaters ist auf dem Host mit Fakes der ESP-IDF-API getestet (Updater: 102 Prüfungen, GitHub-Quelle: 106 Prüfungen, OTA-Steuerung für Konsole und MQTT: Teil von `test_adapter`:
-> Erfolgsablauf, falsches Projekt, Fehlerpfade des Downloads, fehlschlagende Image-Prüfung, Busy-Flag, Abbruch,
-> Rollback-Entscheidung). Mutationstests mit absichtlich eingebauten Fehlern (Image-Prüfung, Abbruchlogik) wurden vom
-> Test erkannt.
-> **Am Gerät getestet (Stand 21.11.2026):** echtes OTA aus dem privaten GitHub-Repository mit Token, ausgelöst per MQTT-Button (Slotwechsel ota_1 → ota_0, Bestätigung nach 30 s,
-> Fortschritt über MQTT bis 100 %) und per RS485 (`CO`). **Nicht getestet:** tatsächlicher Rollback im Bootloader, Verhalten der
-> LIN-Kommunikation während eines Updates.
-
 ## 1. Flash-Aufteilung (4 MB)
 
 `partitions.csv`, ohne Factory-Slot:

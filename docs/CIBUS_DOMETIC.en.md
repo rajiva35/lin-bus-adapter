@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](CIBUS_DOMETIC.md) | [🇬🇧 English](CIBUS_DOMETIC.en.md)
 
-**Status: secondary sources; the status frame 0x0C is confirmed on the device, the control frame 0x0B is not.** Dometic does not publish the CI bus specification. Everything below comes from a community project (research as of
+**Source: secondary sources (community projects), own measurements see "Measurements on the device".** Dometic does not publish the CI bus specification. Everything below comes from a community project (research as of
 11 Nov 2026) and applies there to an **RCL 10.4EP**, not to the RC 10.4. According to the project the 10 series (RC/RCL/RCS/RCD 10) shares the interface; whether
 this is identical for the RC 10.4 has to be checked on the device.
 
@@ -81,7 +81,6 @@ All five checksums match **enhanced with the parity PID 0x4C** (recalculated). R
   D0 = `0x22` in all samples (according to the table of the source: supply DC12, mode Performance, bit 5 set, compressor bit 6 not set).
 * **New, not in the source:** D2 bit 5 (`0x20`) was set with the door open. This is **one** observation; the meaning "door open" is not confirmed yet (open and close several times and check whether the bit follows).
 * **Deviations from the source's example** (RCL 10.4EP): D3 = `0x05` (bits 0 and 2, the source shows `0x01`), D7 bit 4 (`0x10`) set in all frames, also with the device switched off. Meaning unknown.
-* **Not tested:** control frame 0x0B, SYNC sequence, heartbeat (W04), compressor and fan bits (state during the measurements not documented).
 
 With the echo check switched off the first result was `[55 4C 22 01 02 05 00 00]` with `CHECKSUM`: that was a bug of the adapter (the echo stayed in the buffer, the last two bytes were missing), fixed, see [LIN_MASTER.en.md](LIN_MASTER.en.md).
 Now and then `ECHO_ERROR` occurred without any bytes read back, cause open (diagnosis see there).
