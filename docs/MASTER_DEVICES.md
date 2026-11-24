@@ -4,7 +4,7 @@
 
 > **Teststand:** Logik, Schreibwächter, Auswahl, Zustände, Discovery-Nachrichten, Scheduler und Debugger-Sperre sind auf dem Host getestet
 > (`test_master`, `test_lin_master` Abschnitt 18, `test_console`, `test_config`, `test_master_mqtt`) und mit Mutationstests geprüft.
-> **Nicht getestet:** Betrieb am Gerät (Start mit aktiven Geräten, Timing mehrerer Geräte am Bus, Home Assistant). Das Gerät `dom_rc10` ist ein
+> Der Build mit ESP-IDF läuft fehlerfrei durch (23.11.2026). **Nicht einzeln am Gerät bestätigt:** `master`, `<id>.enable`, die Sperre des Debuggers, der Scheduler mit einem aktiven Gerät (Timing mehrerer Geräte am Bus) und Home Assistant. Das Gerät `dom_rc10` ist ein
 > **Gerüst**: Es legt die LIN-Leitung fest, sendet aber noch keine Frames (Protokoll zuerst am Gerät bestätigen, siehe [MASTER_HOWTO.md](MASTER_HOWTO.md)).
 
 Im Master-Betrieb können mehrere **Master-Devices** (z. B. ein Dometic-Kühlschrank) gleichzeitig am selben LIN-Bus laufen. Dieses Dokument beschreibt,
@@ -29,16 +29,16 @@ master list <id>       ein Gerät mit Einstellung und Scheduler-Zählern
 Beispiel (Aufbau-Stand):
 
 ```
-1 master device(s) in this firmware (adapter role: master)
+1 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
 dom_rc10  Dometic RC 10  v0.0.1
-  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x0B 0x0C
-  state: off
+  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
+  Zustand: aus
 ```
 
-Zustände: `off` · `active` · `active, off after reboot` · `on, active after reboot` · `on, not started (adapter does not run as master)` ·
-`on, not started (conflict with <id>)`. Der Befehl funktioniert in beiden Rollen (es sind Firmware-Angaben). `master list <id>` zeigt bei einem aktiven Gerät die
+Zustände: `aus` · `aktiv` · `aktiv, nach Neustart aus` · `an, nach Neustart aktiv` · `an, nicht gestartet (Adapter läuft nicht als Master)` ·
+`an, nicht gestartet (Konflikt mit <id>)`. Der Befehl funktioniert in beiden Rollen (es sind Firmware-Angaben). `master list <id>` zeigt bei einem aktiven Gerät die
 Zähler des Schedulers (siehe Abschnitt 6) und **setzt sie danach zurück**: Die Zahlen gelten immer für das Intervall seit der letzten Anzeige (die Zeile nennt dessen Länge, z. B.
-`scheduler (last 125 s, reset after display): 250 runs, 0 failed, delay last 1 ms (max 4 ms), longest bus time 52 ms`). So bleiben die Werte klein und lesbar. `master` ohne Argument zeigt keine Zähler und setzt nichts zurück.
+`Scheduler (letzte 125 s, danach zurückgesetzt): 250 Läufe, 0 fehlgeschlagen, Verspätung zuletzt 1 ms (max 4 ms), längste Busdauer 52 ms`). So bleiben die Werte klein und lesbar. `master` ohne Argument zeigt keine Zähler und setzt nichts zurück.
 
 ## 3. Mehrere Geräte: gleiche Leitung, getrennte Frame-IDs
 
@@ -53,23 +53,23 @@ Wer ein Gerät einschalten will, das nicht passt, bekommt beim `cfg set` eine Me
 
 ```
 cfg set aaa.enable on
-Cannot enable 'aaa' (19200 8N1, enhanced, break 13.5 bit): not compatible with enabled device(s): bbb (line 9600 8N2, classic, break 13.5 bit).
-Disable those first (cfg set <id>.enable off).
+'aaa' (19200 8N1, enhanced, Break 13.5 Bit) kann nicht aktiviert werden: nicht verträglich mit aktivierten Geräten: bbb (Leitung 9600 8N2, classic, Break 13.5 Bit).
+Diese zuerst deaktivieren (cfg set <id>.enable off).
 ```
 
 Zuerst die störenden Geräte ausschalten (`cfg set bbb.enable off`), dann das neue einschalten, `cfg save`, `reboot`. Ausschalten geht immer.
 
 **Prüfung beim Start:** Dieselbe Regel gilt noch einmal beim Start (z. B. wenn ein Firmware-Update das Profil eines Geräts ändert). Bei einem Konflikt gewinnt das Gerät,
-das in der Tabelle `main/master_devices.cpp` zuerst steht; die anderen starten nicht (Warnung im Log, Zustand `conflict` in `master list`). Im NVS wird nichts gelöscht.
+das in der Tabelle `main/master_devices.cpp` zuerst steht; die anderen starten nicht (Warnung im Log, Zustand „Konflikt“ in `master list`). Im NVS wird nichts gelöscht.
 Im **Safe Mode** gelten die Standardwerte, also sind alle Geräte aus und der Bus ist für den Debugger frei.
 
 Master-Devices laufen nur, wenn der Adapter als **Master** läuft. Ist `<id>.enable` gesetzt, der Adapter aber Slave (Rolle `slave`, oder der Master wurde beim Start von der
-Bus-Prüfung abgelehnt), zeigt `master list` `not started (adapter does not run as master)`.
+Bus-Prüfung abgelehnt), zeigt `master list` `an, nicht gestartet (Adapter läuft nicht als Master)`.
 
 ## 4. USB-Debugger und die LIN-Leitung
 
 * **Ohne aktives Gerät** wie bisher: `lin baud/brk/cs` und `master.*` stellen die Leitung ein.
-* **Mit aktivem Gerät** übernimmt der Debugger die Leitung der aktiven Geräte (alle haben dieselbe). `lin status` zeigt `line set by master device(s): <ids>`.
+* **Mit aktivem Gerät** übernimmt der Debugger die Leitung der aktiven Geräte (alle haben dieselbe). `lin status` zeigt `Leitung vorgegeben von Master-Gerät(en): <Kennungen>`.
   `lin baud`, `lin brk bits|delim` und `lin cs` mit einem Wert werden mit einem Hinweis **abgelehnt** (Abfragen ohne Wert gehen weiter).
   `cfg set master.baud` usw. bleibt **gespeichert**, wirkt aber erst, wenn kein Gerät aktiv ist (Hinweis bei jedem solchen `cfg set`). Die Werte der Geräte werden **nie**
   in `master.*` übernommen, auch nicht durch `lin echo` und `cfg save`.

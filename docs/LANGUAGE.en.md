@@ -13,6 +13,7 @@ The firmware prints its runtime texts (console, `help`, error messages, log) in 
 | Build overlay | `sdkconfig.defaults.<code>` | sets `CONFIG_LBA_LANGUAGE_<CODE>=y` for that language (one file per language, English included) |
 | Release | `.github/workflows/release.yml` | builds an OTA image and a complete image per language (matrix `lang`) |
 | Check | `tools/check_texts.sh` | compares all tables with each other (also runs in `host_test/run_tests.sh`) |
+| Check of the guides | `tools/check_doc_language.sh` | checks that German guides (`*.md`) show the **German** and English guides (`*.en.md`) the **English** console messages; the command itself stays English (also runs in `run_tests.sh`) |
 
 The `choice` in Kconfig technically needs a preset value (`LBA_LANGUAGE_EN`). It only applies to a local build without any overlay and is not a default language of the releases. The language that was built is shown by the build log ("Firmware language: …") and the `status` command (`Firmware` line).
 
@@ -79,6 +80,7 @@ Nothing else is needed: CMake (the `lba_text` component contains headers only), 
 
 ```bash
 bash tools/check_texts.sh             # same texts and printf placeholders as English, no dead entries
+bash tools/check_doc_language.sh     # console messages in the guides in the language of the guide
 bash host_test/syntax_check_main.sh   # compiles the ESP files once per language (no substitute for a real IDF build)
 bash host_test/run_tests.sh           # host tests (fixed to English, they call check_texts.sh too)
 ```

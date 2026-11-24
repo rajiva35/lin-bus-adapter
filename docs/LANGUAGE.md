@@ -13,6 +13,7 @@ Die Firmware gibt ihre Laufzeittexte (Konsole, `help`, Fehlermeldungen, Log) in 
 | Build-Overlay | `sdkconfig.defaults.<code>` | setzt `CONFIG_LBA_LANGUAGE_<CODE>=y` für diese Sprache (eine Datei je Sprache, auch für Englisch) |
 | Release | `.github/workflows/release.yml` | baut je Sprache ein OTA-Image und ein Gesamtimage (Matrix `lang`) |
 | Prüfung | `tools/check_texts.sh` | prüft alle Tabellen gegeneinander (läuft auch in `host_test/run_tests.sh`) |
+| Prüfung Anleitungen | `tools/check_doc_language.sh` | prüft, dass deutsche Anleitungen (`*.md`) die **deutschen** und englische (`*.en.md`) die **englischen** Konsolenmeldungen zeigen; der Befehl selbst bleibt englisch (läuft auch in `run_tests.sh`) |
 
 Die `choice` in Kconfig braucht technisch einen Vorgabewert (`LBA_LANGUAGE_EN`). Er gilt nur für einen lokalen Build ganz ohne Overlay und ist keine Standardsprache der Releases. Welche Sprache gebaut wurde, zeigen das Build-Log („Firmware language: …“) und der Befehl `status` (Zeile `Firmware`).
 
@@ -79,6 +80,7 @@ Nichts weiter nötig: CMake (die Komponente `lba_text` enthält nur Header), die
 
 ```bash
 bash tools/check_texts.sh             # gleiche Texte und printf-Platzhalter wie Englisch, keine toten Einträge
+bash tools/check_doc_language.sh     # Konsolenmeldungen in den Anleitungen in der Sprache der Anleitung
 bash host_test/syntax_check_main.sh   # übersetzt die ESP-Dateien einmal je Sprache (kein Ersatz für einen echten IDF-Build)
 bash host_test/run_tests.sh           # Host-Tests (laufen fest auf Englisch, rufen check_texts.sh mit auf)
 ```

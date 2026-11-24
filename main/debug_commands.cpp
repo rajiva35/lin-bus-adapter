@@ -115,11 +115,12 @@ std::string format_lin_result(const lin::Request &rq, const lin::Result &r) {
       s += " raw=[" + hex_bytes(r.raw, r.raw_len) + "]";
   }
   if (r.status == lin::Status::ECHO_ERROR) {  // was vom eigenen Senden zurückgelesen wurde (zeigt z. B. zu späte, fehlende oder falsche Bytes)
-    char e[64];
+    char e[128];
     if (r.raw_len > 0)
       snprintf(e, sizeof(e), LBA_T_LIN_ECHO_RX, hex_bytes(r.raw, r.raw_len).c_str());
     else
-      snprintf(e, sizeof(e), "%s", LBA_T_LIN_ECHO_NONE);
+      snprintf(e, sizeof(e), "%s%s", LBA_T_LIN_ECHO_NONE,
+               r.rx_level == 0 ? LBA_T_LIN_ECHO_PIN_LOW : (r.rx_level == 1 ? LBA_T_LIN_ECHO_PIN_HIGH : ""));
     s += e;
   }
   char tail[48];
@@ -135,7 +136,8 @@ void lin_status(DebugContext &c) {
   const auto st = m->stats();
   char b[200];
   snprintf(b, sizeof(b), LBA_T_LIN_CFG_LINE, cfg.uart_num, cfg.tx_pin,
-           cfg.rx_pin, (unsigned) cfg.baud, cfg.stop_bits, lin::checksum_name(cfg.default_checksum), cfg.tx_echo ? LBA_T_ON : LBA_T_OFF);
+           cfg.rx_pin, (unsigned) cfg.baud, cfg.stop_bits, lin::checksum_name(cfg.default_checksum), cfg.tx_echo ? LBA_T_ON : LBA_T_OFF,
+           m->trace_enabled() ? LBA_T_ON : LBA_T_OFF);
   std::string t = b;
   snprintf(b, sizeof(b), LBA_T_LIN_BREAK_LINE,
            (double) cfg.brk.break_bits, (unsigned) lin::break_baud(cfg.brk), (double) lin::break_dominant_us(cfg.brk),

@@ -60,8 +60,8 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 
 | Command | Effect |
 |---|---|
-| `lin status` | configuration, timing, counters (master only) |
-| `lin trace on\|off` | print every master transaction (console commands are not shown twice) |
+| `lin status` | configuration (incl. echo and trace on/off), timing, counters (master only) |
+| `lin trace on\|off` | print transactions from **other sources** (e.g. `lin hdr`, later master devices). Console commands (`lin rx`, `lin tx` …) always print their own result and are not shown twice. The state is in `lin status` (`trace on/off`) |
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | send a frame, 1..8 data bytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | read a response, `0` = automatic length |
 | `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | send and immediately afterwards read a response frame, one bus job without typing delay. The read also runs if the send fails. The checksum applies to both frames |
@@ -69,7 +69,7 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 | `lin baud [<rate 1200..20000> [1\|2]]` | show or change the master's baud rate/stop bits at runtime (the break baud rate is recalculated; RAM only) |
 | `lin diag <nad> <sid> [hex…]` | diagnostic request, print the response |
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | show/change break parameters (RAM only) |
-| `lin echo on\|off` | echo check on/off |
+| `lin echo on\|off` | echo check on/off. Also with "off" an existing echo is taken out of the receive buffer, just not checked (see [LIN_MASTER.en.md](LIN_MASTER.en.md)) |
 | `lin cs classic\|enhanced\|enhanced-np` | default checksum |
 | `lin hdr <id> [count, 0=until stop] [interval_ms]` | repeatedly send only the header (break test). Runs as a `ScheduledFrame` in the master task, without its own task. Resets the counters of `lin status` to 0 at start. With a fixed count it reports `Header test finished: N sent, M failed` at the end (not after `lin stop` and not with count 0) |
 | `lin stop` | end the header test |
@@ -199,7 +199,7 @@ A boot counter protects against a configuration that makes the adapter crash per
 
 ## Status and stack display
 
-Besides role and heap, `status` shows the **smallest free stack since start** of every own task (bytes). The value is a low-water mark (high-water mark in FreeRTOS terms): it never grows until the task restarts. It is only meaningful after the critical operations have run once (e.g. `cfg save`, Wi-Fi on/off, OTA). Below 512 bytes free `<-- KNAPP` ("tight") appears (own threshold, not a vendor value). In between, the log reports the stack **only in the critical range**: a warning `Console stack LOW: only N of M bytes free` (likewise for the network worker) appears as soon as a task falls below 512 bytes and again when it loses another 64 bytes. In the normal range there are no stack messages any more, the overview in `status` is enough.
+Besides role and heap, `status` shows the **smallest free stack since start** of every own task (bytes). The value is a low-water mark (high-water mark in FreeRTOS terms): it never grows until the task restarts. It is only meaningful after the critical operations have run once (e.g. `cfg save`, Wi-Fi on/off, OTA). Below 512 bytes free `<-- LOW` appears (own threshold, not a vendor value). In between, the log reports the stack **only in the critical range**: a warning `Console stack LOW: only N of M bytes free` (likewise for the network worker) appears as soon as a task falls below 512 bytes and again when it loses another 64 bytes. In the normal range there are no stack messages any more, the overview in `status` is enough.
 
 Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave: `uart_event_task`, `lin_event_task`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
 

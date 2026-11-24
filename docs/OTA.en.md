@@ -143,7 +143,7 @@ idf.py build
 ```
 
 The version is in the image (`esp_app_desc_t`) and logged at startup (`Firmware lin_bus_adapter v0.1.0, Slot 'ota_0'`) and during the update
-(`Laufend: … | Neu: …`). There is no version check (e.g. "no older versions").
+(`Running: … | New: …`). There is no version check (e.g. "no older versions").
 
 Pull requires **HTTPS** with a certificate verifiable against the bundled CA bundle (public CAs). `esp_https_ota` rejects plain-text HTTP by default; there is
 a separate IDF option in `menuconfig` (exact name not checked). A server with its own certificate would additionally need an embedded CA certificate, which is

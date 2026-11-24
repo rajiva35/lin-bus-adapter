@@ -2,8 +2,8 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 210 Prüfungen). **Nicht getestet:** Betrieb
-> an Hardware, Verhalten der Truma-/Dometic-Geräte, alle Zeitwerte am Oszilloskop. Zeitwerte unten sind **Rechenwerte**.
+> **Teststand:** Alles hier ist auf dem Host mit simuliertem Bus getestet (Master 230 Prüfungen). **Am Gerät bestätigt (Stand 23.11.2026):** Master am Dometic-Kühlschrank
+> (Header, Echo, Status `0x0C` lesen mit 19200 8N1, `enhanced`). **Nicht getestet:** Steuern des Kühlschranks (Frame `0x0B`), Betrieb an der Truma-Heizung. Zeitwerte unten sind **Rechenwerte**, soweit sie nicht ausdrücklich als gemessen bezeichnet sind.
 
 Diese Seite beschreibt die Master-Rolle. Hardware, Pins und Rollenumschaltung: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). Bedienung über die Konsole
 (`lin …`): [USB_DEBUGGER.md](USB_DEBUGGER.md). Einstellungen: Laufzeit `master.*` ([USB_DEBUGGER.md](USB_DEBUGGER.md)), Standardwerte
@@ -22,7 +22,7 @@ Dometic-Kühlschrank RC 10.4). Das exakte Protokoll ist per Reverse Engineering 
 2. **Break** (Methode „Baudrate absenken“): Baudrate auf `Baudrate × 9 / Break-Bits` senken (bei 19200 Baud und 13,5 Bit: 12800 Baud), Byte `0x00` senden (9 dominante Bits),
    Baudrate zurück. Das Stoppbit des Trägerbytes bildet den Delimiter.
 3. Echo des Break-Bytes verwerfen, dann **Sync `0x55` + PID in einem Schreibaufruf**.
-4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware). Die Wartezeit ist Übertragungszeit der Bytes plus die Verzögerung des UART-Treibers (siehe unten) plus 5 ms Reserve. `lin trace` zeigt bei `ECHO_ERROR` die tatsächlich zurückgelesenen Bytes (`echo rx=[00 55]`, bei keinem Byte `echo rx=none`).
+4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware). Die Wartezeit ist Übertragungszeit der Bytes plus die Verzögerung des UART-Treibers (siehe unten) plus 5 ms Reserve. `lin trace` zeigt bei `ECHO_ERROR` die tatsächlich zurückgelesenen Bytes (`Echo empfangen=[00 55]`, bei keinem Byte `Echo empfangen=nichts` mit dem Pegel am RX-Pin, siehe unten).
 5. Je Typ: nur Header (`HEADER_ONLY`), Master sendet Daten + Prüfsumme (`PUBLISH`) oder Antwort des Slaves lesen (`SUBSCRIBE`).
 
 **Mehrere Aufträge in einem Bus-Auftrag:** `execute_pair(first, wait_ms, second)` (Senden, Pause, Lesen oder Senden) und `execute_sequence(steps)` (bis zu 8 Schritte, je mit einer Pause davor)
@@ -98,8 +98,26 @@ des Masters war aber nur 6 ms lang (nach Abzug der Übertragungszeit blieb keine
 einwandfrei war (am Oszilloskop bestätigt). Beim Break selbst gab es keinen Fehler: Das Trägerbyte `0x00` ist für den Empfänger ein gültiges Byte, sein Stoppbit ist High.
 
 Seit 21.11.2026 stellt der Master den RX-Timeout auf **1 Zeichen** (`uart_set_rx_timeout`, in `setup()` und nach `lin baud`) und rechnet diese Verzögerung in die Echo- und
-Antwortwartezeit ein. Die Ursache ist aus dem Code und dem Verhalten des Treibers abgeleitet; die Korrektur ist auf dem Host mit einem Treibermodell geprüft, **nicht am Gerät**.
+Antwortwartezeit ein. Die Ursache ist aus dem Code und dem Verhalten des Treibers abgeleitet, die Korrektur ist am Gerät bestätigt (21.11.2026: Header ohne Echo-Fehler).
 Falls `ECHO_ERROR` am Gerät bleibt, zeigt `lin trace`, was zurückgelesen wurde.
+
+### Echo-Prüfung aus (`lin echo off`)
+
+`lin echo off` (oder `master.echo` aus) schaltet nur die **Prüfung** ab, nicht das Echo selbst: Ein LIN-Transceiver gibt alles Gesendete auf RX zurück, auch bei ausgeschalteter Prüfung. Bei `SUBSCRIBE` nimmt der Master
+das Echo (Sync + PID) deshalb trotzdem aus dem Empfangspuffer, wertet es aber nicht aus; ein Echo-Fehler entsteht dann nie. Fehlt das Echo (Aufbau ohne Rückleitung), sind die ersten empfangenen Bytes schon die Antwort und bleiben erhalten.
+Header ohne Antwort (`lin hdr`) und `PUBLISH` ändern sich nicht.
+
+**Fehler, am 23.11.2026 am Kühlschrank gefunden und behoben:** Früher blieb das Echo bei ausgeschalteter Prüfung im Puffer. Die Antwort begann dann mit `55 4C` (Sync + PID), die letzten beiden Datenbytes fehlten und die Prüfsumme
+stimmte nicht (`lin rx 0x0c 8` zeigte `[55 4C 22 01 02 05 00 00] … (erwartet 0xE7) -> CHECKSUM`). **Bekannte Grenze:** Ohne Echo-Hardware und mit ausgeschalteter Prüfung wird eine Antwort, die genau mit `0x55` und der PID beginnt, als Echo verbraucht (praktisch ausgeschlossen).
+
+### Echo-Fehler ohne Bytes: Pegel am RX-Pin
+
+Bei `ECHO_ERROR`, wenn **gar kein** Byte zurückkam, hält der Master den Pegel am RX-Pin im Fehlermoment fest. `lin trace` zeigt ihn hinter `Echo empfangen=nichts`:
+
+* `(RX-Pin low: Bus dauerhaft dominant oder Kurzschluss?)`: RX liegt dauerhaft auf Low, etwas hält den Bus dominant (anderes Gerät, Kurzschluss, Transceiver).
+* `(RX-Pin high: nichts empfangen)`: Der Bus ist frei, das gesendete Signal kam aber nicht zurück (z. B. Transceiver nicht aktiv, TX-Pfad).
+
+**Offen:** Am Kühlschrank trat am 23.11.2026 vereinzelt `ECHO_ERROR` ohne Bytes auf, sporadisch zwischen sonst fehlerfreien Frames. Die Ursache ist **nicht geklärt**; der Pegel soll bei der nächsten Messung zeigen, ob der Bus dominant blieb.
 
 ### ScheduledFrame (allgemeines periodisches Gerät)
 

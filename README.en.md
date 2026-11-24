@@ -50,7 +50,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 4. **Choose the role** → slave (Truma iNet-Box, default) or master (`role set master`)
 
 > **Test status:** LIN core, MQTT bridge, master, RS485 and console are tested on the host against real Truma status frames and simulated LIN byte
-> sequences. The build with ESP-IDF works for the author, Wi-Fi/MQTT, OTA and RS485 are confirmed on the ESP32 (as of 21 Nov 2026), a **test on the CP Plus has not taken place yet.** Please check in observer mode or without a running
+> sequences. The build with ESP-IDF works for the author, the adapter hardware is tested on the ESP32 (as of 23 Nov 2026: Wi-Fi/MQTT, OTA, RS485, LIN master on the Dometic refrigerator), a **test on the CP Plus has not taken place yet.** Please check in observer mode or without a running
 > heater first.
 
 ---

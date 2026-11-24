@@ -12,12 +12,12 @@
 
 > **Pflege:** Dieses Dokument wird beim Ausbau am echten Gerät mitgeführt. Jeder Schritt bekommt seinen Stand, sobald er am Gerät bestätigt ist. Deutsch und Englisch werden **gemeinsam** geändert.
 
-**Stand der Verifikation (Stand 22.11.2026):**
+**Stand der Verifikation (Stand 23.11.2026):**
 
 | Schritt | Stand |
 |---|---|
 | Adapter als Master: Header senden, Echo prüfen (§3) | am Gerät bestätigt (Echo-Fehler durch den RX-Timeout des UART-Treibers behoben, siehe [LIN_MASTER.md](LIN_MASTER.md)) |
-| Kühlschrank lesen, Status `0x0C` (§4) | offen |
+| Kühlschrank lesen, Status `0x0C` (§4) | **am Gerät bestätigt (23.11.2026):** `lin rx 0x0c 8` mit 19200 8N1, `enhanced` (PID `0x4C` mit Parität), Prüfsumme stimmt in allen Mitschnitten, Kühlstufe (D1) und Ein/Aus (D7 Bit 7) bestätigt, Tür-Flag und Abweichungen zur Quelle in [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md) |
 | Kühlschrank steuern, Frame `0x0B` mit SYNC (§5) | offen |
 | C++-Device `DometicFridge` (§7) und Host-Tests (§8) | offen |
 | MQTT und Home Assistant für das Gerät (§9) | offen |
@@ -119,7 +119,7 @@ lin status              # Zähler: ok=100 echo=0 erwartet
 
 * Jeder `lin hdr` setzt die Zähler von `lin status` auf 0. Bei fester Anzahl meldet der Adapter am Ende `Header-Test beendet: N gesendet, M fehlgeschlagen`.
 * **`ECHO_ERROR`:** Der Adapter liest seine eigenen Sendedaten auf RX zurück. Fehlt das Echo, stimmt etwas an der Hardware nicht (Transceiver fehlt oder defekt, Kollision, Kurzschluss).
-  `lin trace on` zeigt dann die tatsächlich zurückgelesenen Bytes (`echo rx=[00 55]`, bei keinem Byte `echo rx=none`). Nur für Experimente ohne Transceiver `lin echo off`.
+  `lin trace on` zeigt dann die tatsächlich zurückgelesenen Bytes (`Echo empfangen=[00 55]`, bei keinem Byte `Echo empfangen=nichts` mit dem Pegel am RX-Pin). Nur für Experimente ohne Transceiver `lin echo off`.
 * Mit Oszilloskop (Trigger auf die fallende Flanke am TX-Pin, 1 ms/div) bei **19200 Baud** (1 Bitzeit = 52,1 µs):
   * Break-Low mindestens 13 Bitzeiten (Spezifikation: 677 µs), der Adapter sendet standardmäßig 13,5 Bit = 703 µs. Die Dometic-Quelle sendet ca. 18 Bit (937 µs).
   * Delimiter (High nach dem Break) mindestens 1 Bitzeit (52 µs).
@@ -351,7 +351,7 @@ Zusätzlich lohnen **Mutationstests**: absichtlich Fehler einbauen (z. B. SYNC-B
 | Symptom | Wahrscheinliche Ursache | Abhilfe |
 |---|---|---|
 | `lin rx` → `TIMEOUT` oder `CHECKSUM` | Baudrate, Prüfsumme oder Break falsch | `lin baud …`, `lin cs …`, `lin brk bits …` systematisch durchprobieren |
-| `ECHO_ERROR` bei jedem Frame | Transceiver/Rückleitung fehlt oder defekt (nicht der Break) | `lin trace on` zeigt `echo rx=[…]`; Hardware prüfen |
+| `ECHO_ERROR` bei jedem Frame | Transceiver/Rückleitung fehlt oder defekt (nicht der Break) | `lin trace on` zeigt `Echo empfangen=[…]`; Hardware prüfen |
 | Status kommt, Werte passen nicht (z. B. Stufe immer 0) | Parität der PID oder Byte-Reihenfolge | `lin cs enhanced-np` testen, Rohbytes mit der Quelle vergleichen |
 | Gerät stellt nach `lin tx` **falsche** Werte ein | Vom Gerät vorgegebene Bits nicht aus dem Status übernommen | Erst `lin rx` lesen, diese Bits in den Steuerframe kopieren |
 | Nach Neustart oder OTA ist der Master weg | Rolle oder `cfg` nicht gespeichert | `role set master`, `reboot`; `cfg save` nach Parameteränderung |

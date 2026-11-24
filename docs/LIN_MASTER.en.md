@@ -2,8 +2,8 @@
 
 [🇩🇪 Deutsch](LIN_MASTER.md) | [🇬🇧 English](LIN_MASTER.en.md)
 
-> **Test status:** Everything here is tested on the host with a simulated bus (master: 210 checks). **Not tested:** operation on
-> hardware, behaviour of Truma/Dometic devices, all timing values on an oscilloscope. Timing values below are **calculated values**.
+> **Test status:** Everything here is tested on the host with a simulated bus (master: 230 checks). **Confirmed on the device (as of 23 Nov 2026):** master on the Dometic refrigerator
+> (header, echo, reading status `0x0C` with 19200 8N1, `enhanced`). **Not tested:** controlling the refrigerator (frame `0x0B`), operation on the Truma heater. Timing values below are **calculated values** unless explicitly marked as measured.
 
 This page describes the master role. Hardware, pins and role switching: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). Operation through the console
 (`lin …`): [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md). Settings: runtime `master.*` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)), defaults
@@ -22,7 +22,7 @@ RC 10.4). The exact protocol has to be determined by reverse engineering.
 2. **Break** ("lower the baud rate" method): lower the baud rate to `baud rate × 9 / break bits` (at 19200 baud and 13.5 bits: 12800 baud), send byte `0x00` (9 dominant bits), restore the baud
    rate. The stop bit of the carrier byte forms the delimiter.
 3. Discard the echo of the break byte, then **sync `0x55` + PID in one write call**.
-4. Check the echo (TX is read back on RX): deviation = `ECHO_ERROR` (collision/short circuit/no echo hardware). The wait is the transmission time of the bytes plus the delay of the UART driver (see below) plus 5 ms reserve. On `ECHO_ERROR` `lin trace` shows the bytes that were actually read back (`echo rx=[00 55]`, `echo rx=none` if none).
+4. Check the echo (TX is read back on RX): deviation = `ECHO_ERROR` (collision/short circuit/no echo hardware). The wait is the transmission time of the bytes plus the delay of the UART driver (see below) plus 5 ms reserve. On `ECHO_ERROR` `lin trace` shows the bytes that were actually read back (`echo rx=[00 55]`, `echo rx=none` if none, with the level at the RX pin, see below).
 5. Depending on the type: header only (`HEADER_ONLY`), master sends data + checksum (`PUBLISH`) or read the slave's response (`SUBSCRIBE`).
 
 **Several jobs in one bus job:** `execute_pair(first, wait_ms, second)` (send, pause, read or send) and `execute_sequence(steps)` (up to 8 steps, each with a pause before it)
@@ -98,8 +98,26 @@ master's echo wait was only 6 ms long (no reserve after the transmission time): 
 was fine (confirmed with an oscilloscope). The break itself did not cause an error: the carrier byte `0x00` is a valid byte for the receiver, its stop bit is high.
 
 Since 21 Nov 2026 the master sets the RX timeout to **1 character** (`uart_set_rx_timeout`, in `setup()` and after `lin baud`) and includes this delay in the echo and
-response waits. The cause is derived from the code and the behaviour of the driver; the fix is tested on the host with a driver model, **not on the device**.
+response waits. The cause is derived from the code and the behaviour of the driver; the fix is confirmed on the device (21 Nov 2026: header without echo error).
 If `ECHO_ERROR` remains on the device, `lin trace` shows what was read back.
+
+### Echo check off (`lin echo off`)
+
+`lin echo off` (or `master.echo` off) only switches off the **check**, not the echo itself: a LIN transceiver returns everything sent on RX, also with the check off. For `SUBSCRIBE` the master therefore
+still takes the echo (sync + PID) out of the receive buffer but does not evaluate it; an echo error then never occurs. If the echo is missing (set-up without loop-back) the first received bytes are already the response and are kept.
+Header without response (`lin hdr`) and `PUBLISH` do not change.
+
+**Bug found and fixed on the refrigerator on 23 Nov 2026:** Before, the echo stayed in the buffer with the check off. The response then began with `55 4C` (sync + PID), the last two data bytes were missing and the checksum
+did not match (`lin rx 0x0c 8` showed `[55 4C 22 01 02 05 00 00] … (expected 0xE7) -> CHECKSUM`). **Known limit:** without echo hardware and with the check off, a response that begins exactly with `0x55` and the PID is consumed as echo (practically impossible).
+
+### Echo error without bytes: level at the RX pin
+
+On `ECHO_ERROR` when **no** byte came back at all, the master records the level at the RX pin at the moment of the error. `lin trace` shows it after `echo rx=none`:
+
+* `(RX pin low: bus held dominant or shorted?)`: RX stays low, something holds the bus dominant (another device, short circuit, transceiver).
+* `(RX pin high: nothing received)`: the bus is free but the transmitted signal did not come back (e.g. transceiver not active, TX path).
+
+**Open:** On the refrigerator `ECHO_ERROR` without bytes occurred now and then on 23 Nov 2026, sporadically between otherwise error-free frames. The cause is **not clarified**; the level is meant to show on the next measurement whether the bus stayed dominant.
 
 ### ScheduledFrame (generic periodic device)
 

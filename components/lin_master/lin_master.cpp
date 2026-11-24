@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -285,6 +286,8 @@ Result LinMaster::execute_locked(const Request &rq) {
   uart_write_bytes(u, header, sizeof(header));
 
   bool echo_ok = true;
+  uint8_t pre[2] = {0, 0};  // bei Echo-Prüfung aus: gelesene Bytes, die zur Antwort gehören (kein Echo vorhanden)
+  size_t pre_len = 0;
   if (cfg_.tx_echo) {
     uint8_t e[2] = {0, 0};
     const int n = uart_read_bytes(u, e, 2, pdMS_TO_TICKS(rx_ready_ms(cfg_, 2) + ECHO_TIMEOUT_MARGIN_MS + 2));
@@ -292,7 +295,16 @@ Result LinMaster::execute_locked(const Request &rq) {
     if (!echo_ok) {  // was tatsächlich angekommen ist, damit "lin trace" es zeigen kann
       r.raw_len = static_cast<uint8_t>(std::max(0, std::min(n, 2)));
       memcpy(r.raw, e, r.raw_len);
+      r.rx_level = static_cast<int8_t>(gpio_get_level(static_cast<gpio_num_t>(cfg_.rx_pin)) ? 1 : 0);
     }
+  } else if (rq.type == ReqType::SUBSCRIBE) {
+    // Echo-Prüfung aus: Ein vorhandenes Echo (Transceiver) steht trotzdem im Empfangspuffer und muss vor der Antwort heraus, sonst beginnt die
+    // Antwort mit Sync+PID und die letzten Bytes fehlen. Es wird nur verbraucht, nicht geprüft; ein Echo-Fehler entsteht hier nie.
+    // Ohne Echo-Hardware sind die ersten gelesenen Bytes bereits die Antwort und werden als Anfang der Antwort behalten.
+    // (Bekannte Grenze: beginnt die Antwort eines Geräts ohne Echo-Hardware genau mit 0x55 und der PID, wird sie als Echo verbraucht.)
+    const int n = std::max(0, uart_read_bytes(u, pre, 2, pdMS_TO_TICKS(rx_ready_ms(cfg_, 2) + ECHO_TIMEOUT_MARGIN_MS + 2)));
+    if (!(n == 2 && pre[0] == header[0] && pre[1] == header[1]))
+      pre_len = static_cast<size_t>(n);
   }
   next_allowed_us_ = start + static_cast<int64_t>(cfg_.frame_gap_ms ? cfg_.frame_gap_ms * 1000u : frame_max_us(cfg_, rq.len));
   if (!echo_ok) {
@@ -328,6 +340,7 @@ Result LinMaster::execute_locked(const Request &rq) {
       if (n != static_cast<int>(rq.len + 1u) || memcmp(e, frame, rq.len + 1u) != 0) {
         r.raw_len = static_cast<uint8_t>(std::max(0, std::min(n, 9)));
         memcpy(r.raw, e, r.raw_len);
+        r.rx_level = static_cast<int8_t>(gpio_get_level(static_cast<gpio_num_t>(cfg_.rx_pin)) ? 1 : 0);
         r.status = Status::ECHO_ERROR;
         finish(rq, r, t0);
         return r;
@@ -340,19 +353,21 @@ Result LinMaster::execute_locked(const Request &rq) {
 
   // --- Slave antwortet
   uint8_t buf[10] = {};
-  size_t n = 0;
+  size_t n = pre_len;
+  memcpy(buf, pre, pre_len);
   const bool auto_len = rq.len == 0;
   const uint32_t timeout = rq.timeout_ms ? rq.timeout_ms : response_timeout_ms(cfg_, rq.len);
   if (auto_len) {
-    n = static_cast<size_t>(std::max(0, uart_read_bytes(u, buf, 1, pdMS_TO_TICKS(timeout))));
+    if (n == 0)
+      n = static_cast<size_t>(std::max(0, uart_read_bytes(u, buf, 1, pdMS_TO_TICKS(timeout))));
     while (n > 0 && n < 9) {
       const int got = uart_read_bytes(u, buf + n, 1, pdMS_TO_TICKS(SILENCE_MS));
       if (got <= 0)
         break;
       n += static_cast<size_t>(got);
     }
-  } else {
-    n = static_cast<size_t>(std::max(0, uart_read_bytes(u, buf, rq.len + 1u, pdMS_TO_TICKS(timeout))));
+  } else if (n < rq.len + 1u) {
+    n += static_cast<size_t>(std::max(0, uart_read_bytes(u, buf + n, rq.len + 1u - n, pdMS_TO_TICKS(timeout))));
   }
   memcpy(r.raw, buf, n);
   r.raw_len = static_cast<uint8_t>(n);

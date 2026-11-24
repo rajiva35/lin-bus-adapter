@@ -44,7 +44,7 @@ pin <gpio> low           Eingang: kein Pull (offen) | Ausgang: Low
 pin <gpio> pulldown      Eingang: Pulldown | Ausgang: Low
 ```
 
-Beispiel: `pin 13 out`, `pin 13 high` (Ausgang High), `pin 13 in`, `pin 13` zeigt `GPIO 13: input, level 0, no pull` (die Anzeige folgt der Firmwaresprache).
+Beispiel: `pin 13 out`, `pin 13 high` (Ausgang High), `pin 13 in`, `pin 13` zeigt `GPIO 13: Eingang, Pegel 0, ohne Pull` (die Anzeige folgt der Firmwaresprache, hier deutsch).
 
 * **Geschützt** (Fehlermeldung, Hardware bleibt unberührt): RX/TX von UART0 (USB, GPIO 1/3), UART1 (RS485) und UART2 (LIN) sowie der Rollen-Pin (Standard GPIO 27).
   **Nicht vorhanden/reserviert:** GPIO 6..11 (Flash) und alle Nummern, die der ESP32 nicht hat.
@@ -60,8 +60,8 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 
 | Befehl | Wirkung |
 |---|---|
-| `lin status` | Konfiguration, Zeiten, Zähler (nur Master) |
-| `lin trace on\|off` | jede Transaktion des Masters ausgeben (Befehle der Konsole nicht doppelt) |
+| `lin status` | Konfiguration (inkl. Echo und Trace ein/aus), Zeiten, Zähler (nur Master) |
+| `lin trace on\|off` | Transaktionen **anderer Quellen** ausgeben (z. B. `lin hdr`, später Master-Devices). Konsolenbefehle (`lin rx`, `lin tx` …) drucken ihr Ergebnis immer selbst und werden nicht doppelt gezeigt. Der Zustand steht in `lin status` (`trace on/off`) |
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | Frame senden, 1..8 Datenbytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | Antwort lesen, `0` = Länge automatisch |
 | `lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms 0..5000>] [classic\|enhanced\|enhanced-np]` | Senden und unmittelbar danach einen Antwort-Frame lesen, ein Bus-Auftrag ohne Tippverzögerung. Der Lesevorgang läuft auch, wenn das Senden fehlschlägt. Die Prüfsumme gilt für beide Frames |
@@ -69,7 +69,7 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 | `lin baud [<rate 1200..20000> [1\|2]]` | Baudrate/Stoppbits des Masters anzeigen oder zur Laufzeit ändern (die Break-Baudrate wird neu berechnet; nur RAM) |
 | `lin diag <nad> <sid> [hex…]` | Diagnose-Anfrage, Antwort ausgeben |
 | `lin brk` / `lin brk bits <10..30>` / `lin brk delim <µs>` | Break-Parameter anzeigen/ändern (nur RAM) |
-| `lin echo on\|off` | Echo-Prüfung ein/aus |
+| `lin echo on\|off` | Echo-Prüfung ein/aus. Auch bei „aus“ wird ein vorhandenes Echo aus dem Empfangspuffer genommen, nur nicht geprüft (siehe [LIN_MASTER.md](LIN_MASTER.md)) |
 | `lin cs classic\|enhanced\|enhanced-np` | Standard-Prüfsumme |
 | `lin hdr <id> [anzahl, 0=bis stop] [abstand_ms]` | nur Header wiederholt senden (Break-Test). Läuft als `ScheduledFrame` im Master-Task, ohne eigenen Task. Setzt beim Start die Zähler von `lin status` auf 0. Bei fester Anzahl meldet am Ende `Header-Test beendet: N gesendet, M fehlgeschlagen` (nicht nach `lin stop` und nicht bei Anzahl 0) |
 | `lin stop` | Header-Test beenden |
@@ -86,7 +86,7 @@ lesen“ braucht, nimmt `lin txrx`, wer „senden, Pause, senden“ braucht, `li
 dann nur noch `cfg save`.
 
 **Mit aktivem Master-Device** gibt dieses die Leitung vor (Baudrate, Stoppbits, Prüfsumme, Break, Delimiter): `lin baud/brk/cs` mit einem Wert werden abgelehnt, `lin status` zeigt
-`line set by master device(s): <ids>`, und die Werte des Geräts landen nie in `master.*`. `lin echo` bleibt frei. `lin tx/txrx/txtx/hdr` senden mit einer Warnzeile. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 4.
+`Leitung vorgegeben von Master-Gerät(en): <Kennungen>`, und die Werte des Geräts landen nie in `master.*`. `lin echo` bleibt frei. `lin tx/txrx/txtx/hdr` senden mit einer Warnzeile. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 4.
 
 ## 4. Laufzeit-Konfiguration (`cfg`)
 

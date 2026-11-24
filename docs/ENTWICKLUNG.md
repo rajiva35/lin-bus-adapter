@@ -104,6 +104,7 @@ host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/R
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 0, 3, 5, 6)
 host_test/syntax_check_main.sh    # Übersetzungscheck der ESP-IDF-Dateien gegen API-Stubs, je Sprache, mit -O2 und -Werror=format-truncation wie der IDF-Build (kein echter Build!)
 tools/check_texts.sh             # Sprachtabellen: gleiche Texte und printf-Platzhalter in allen Sprachen (läuft auch in run_tests.sh), siehe LANGUAGE.md
+tools/check_doc_language.sh      # Anleitungen: Konsolenmeldungen in der Sprache der Anleitung (läuft auch in run_tests.sh)
 ```
 
 Der Host-Test der Bridge verwendet die **echte** `TrumaiNetBoxApp` und speist Heater-/Timer-/Aircon-Statusframes ein (Mapping der Topics,

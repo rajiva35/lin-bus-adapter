@@ -5,8 +5,8 @@
 > ⚠️ **Privates Hobbyprojekt: Nachbau, Einbau und Nutzung erfolgen vollständig auf eigene Gefahr und eigene Verantwortung.** Der LIN-Bus-Adapter ist keine
 > Sicherheitseinrichtung. Bitte unbedingt den [Haftungsausschluss](#haftungsausschluss) am Ende dieser Seite lesen.
 
-> **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. Der Build mit ESP-IDF läuft beim Autor durch. **Am ESP32 bestätigt (Stand 21.11.2026):** WLAN/MQTT,
-> OTA (GitHub und MQTT-Button) und RS485 mit allen Befehlen (`CW`, `CO`, `Ct`, `CR`, `CP`) und der Pin-Debugger (`pin`). **Nicht getestet:** Betrieb am echten LIN-Bus mit dem TJA1021-Modul und der Truma-Heizung. Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
+> **Teststand:** Die Firmware ist auf dem Host mit simuliertem Bus getestet. Der Build mit ESP-IDF läuft fehlerfrei durch (Stand 23.11.2026: Image 1 321 821 Byte, IRAM 78,9 % und DRAM 21,8 % belegt). **Am ESP32 bestätigt (Stand 23.11.2026):** Der Autor hat die Adapter-Hardware (ESP32 mit TJA1021-Modul) vollständig getestet: WLAN/MQTT,
+> OTA (GitHub und MQTT-Button), RS485 mit allen Befehlen (`CW`, `CO`, `Ct`, `CR`, `CP`), Pin-Debugger (`pin`) und der LIN-Master am Dometic-Kühlschrank (Header, Echo, Status `0x0C` lesen). **Nicht getestet:** Steuern des Kühlschranks (Frame `0x0B`) und der Betrieb am Truma-Bus (CP Plus, Heizung). Zeitwerte in diesem Projekt sind **Rechenwerte**, solange sie nicht am Oszilloskop gemessen wurden.
 
 Dieses Dokument beschreibt den Aufbau des Hardware-Adapters, der einen ESP32 über den LIN-Bus mit LIN-Bus-fähigen Geräten verbindet und die Steuerung per MQTT oder
 RS485 im Wohnmobil ermöglicht. Der LIN-Bus-Adapter ist Teil der DIY smart Camper Steuerung (<https://camper.biber-mania.eu/?control>), und das RS485-Interface wird
@@ -35,13 +35,13 @@ Die Seite beschreibt außerdem die Schnittstellen und die beiden Rollen am LIN-B
 
 | Nr. | Komponente | Modell / Hinweis |
 |---|---|---|
-| 1 | Platine (inkl. U3, IC1) | [Eco PCB](https://shop.biber-mania.eu/) oder [Pro PCB inkl. U3 und IC1](https://shop.biber-mania.eu/) |
-| 2 | ESP32 Mini | WROOM-32 (4MB), <https://link.amazon/B0egIELUL> \* |
-| 3 | Kleinteile laut Bestückungsplan | z. B. [Reichelt-Warenkorb](https://www.reichelt.de/my/2403999) (bei Pro PCB ohne IC1) |
+| 1 | Platine + U3 | TJA1021, Link folgt |
+| 2 | ESP32 Mini | <https://link.amazon/B0egIELUL> \* |
+| 3 | Kleinteile laut Bestückungsplan | z. B. [Reichelt-Warenkorb](https://www.reichelt.de/my/2403999) |
 | 4 | Kabel | Litze ≥ 0,5 mm², verschiedene Farben empfohlen |
 | 5 | Sicherung | 1 A Flachsicherung inkl. Halter, <https://link.amazon/B02iKM3Lj> \* |
 | 6 | Optional: RS485-Modul | <https://link.amazon/B02buIWNw> \* |
-| 7 | Optional: Anschlusskabel | RJ12-Stecker 6-polig (Truma-Port), <https://link.amazon/B05qvsGRq> \* |
+| 7 | Optional: Anschlusskabel | RJ12-Stecker 6-polig (Truma-Port) |
 
 \* Hinter den mit \* gekennzeichneten Links stecken sogenannte Affiliate-Links. Wenn du ein Produkt über den Link kaufst, erhält der Autor eine kleine Provision.
 Für dich bleibt der Preis gleich, und du kannst das Projekt so unterstützen.

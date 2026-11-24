@@ -72,6 +72,7 @@ struct Result {
   uint8_t checksum_calc = 0;         // berechnete Prüfsumme (bei Fehler: die erwartete)
   uint8_t raw[10] = {};              // alle Bytes der Antwortphase, auch bei Fehlern
   uint8_t raw_len = 0;
+  int8_t rx_level = -1;              // nur bei ECHO_ERROR: Pegel am RX-Pin beim Fehler (0 = low, 1 = high, -1 = nicht erfasst); low ohne Echo = Bus dauerhaft dominant?
   uint32_t duration_us = 0;
 };
 
@@ -218,6 +219,7 @@ class LinMaster {
   uint32_t probe_bus(uint32_t listen_ms);
 
   void set_trace(TraceCallback cb) { trace_ = std::move(cb); }
+  bool trace_enabled() const { return static_cast<bool>(trace_); }  // für "lin status"
   MasterConfig &config() { return cfg_; }
   const MasterConfig &config() const { return cfg_; }
   BreakConfig &break_config() { return cfg_.brk; }

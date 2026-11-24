@@ -50,7 +50,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 4. **Rolle wählen** → Slave (Truma iNet-Box, Standard) oder Master (`role set master`)
 
 > **Teststand:** LIN-Kern, MQTT-Bridge, Master, RS485 und Konsole sind auf dem Host gegen echte Truma-Statusframes und simulierte LIN-Bytefolgen
-> getestet. Der Build mit ESP-IDF läuft beim Autor durch, am ESP32 bestätigt sind WLAN/MQTT, OTA und RS485 (Stand 21.11.2026), ein **Test am CP Plus hat noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
+> getestet. Der Build mit ESP-IDF läuft beim Autor durch, die Adapter-Hardware ist am ESP32 getestet (Stand 23.11.2026: WLAN/MQTT, OTA, RS485, LIN-Master am Dometic-Kühlschrank), ein **Test am CP Plus hat noch nicht stattgefunden.** Bitte zuerst im Observer-Modus bzw.
 > ohne laufende Heizung prüfen.
 
 ---

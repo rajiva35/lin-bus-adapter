@@ -4,7 +4,7 @@
 
 > **Test status:** Logic, write guard, selection, states, discovery messages, scheduler and debugger lock are tested on the host
 > (`test_master`, `test_lin_master` section 18, `test_console`, `test_config`, `test_master_mqtt`) and checked with mutation tests.
-> **Not tested:** operation on the device (start with active devices, timing of several devices on the bus, Home Assistant). The device `dom_rc10` is a
+> The build with ESP-IDF runs without errors (23 Nov 2026). **Not confirmed individually on the device:** `master`, `<id>.enable`, the debugger lock, the scheduler with an active device (timing of several devices on the bus) and Home Assistant. The device `dom_rc10` is a
 > **skeleton**: it fixes the LIN line but does not send frames yet (confirm the protocol on the device first, see [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md)).
 
 In master operation several **master devices** (e.g. a Dometic fridge) can run on the same LIN bus at the same time. This document describes how the firmware manages them.
