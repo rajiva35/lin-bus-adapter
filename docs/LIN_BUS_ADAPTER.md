@@ -32,13 +32,13 @@ Die Seite beschreibt außerdem die Schnittstellen und die beiden Rollen am LIN-B
 
 | Nr. | Komponente | Modell / Hinweis |
 |---|---|---|
-| 1 | Platine + U3 | TJA1021, Link folgt |
-| 2 | ESP32 Mini | <https://link.amazon/B0egIELUL> \* |
-| 3 | Kleinteile laut Bestückungsplan | z. B. [Reichelt-Warenkorb](https://www.reichelt.de/my/2403999) |
+| 1 | Platine (inkl. U3, IC1) | [Eco PCB](https://shop.biber-mania.eu/?sRef=GitHub) oder [Pro PCB inkl. U3 und IC1](https://shop.biber-mania.eu/?sRef=GitHub) |
+| 2 | ESP32 Mini | WROOM-32 (4MB), <https://link.amazon/B0egIELUL> \* |
+| 3 | Kleinteile laut Bestückungsplan | z. B. [Reichelt-Warenkorb](https://www.reichelt.de/my/2403999) (bei Pro PCB ohne IC1) |
 | 4 | Kabel | Litze ≥ 0,5 mm², verschiedene Farben empfohlen |
 | 5 | Sicherung | 1 A Flachsicherung inkl. Halter, <https://link.amazon/B02iKM3Lj> \* |
 | 6 | Optional: RS485-Modul | <https://link.amazon/B02buIWNw> \* |
-| 7 | Optional: Anschlusskabel | RJ12-Stecker 6-polig (Truma-Port) |
+| 7 | Optional: Anschlusskabel | RJ12-Stecker 6-polig (Truma-Port), <https://link.amazon/B05qvsGRq> \* |
 
 \* Hinter den mit \* gekennzeichneten Links stecken sogenannte Affiliate-Links. Wenn du ein Produkt über den Link kaufst, erhält der Autor eine kleine Provision.
 Für dich bleibt der Preis gleich, und du kannst das Projekt so unterstützen.

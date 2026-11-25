@@ -32,13 +32,13 @@ The page also describes the interfaces and the two roles on the LIN bus. Individ
 
 | No. | Component | Model / note |
 |---|---|---|
-| 1 | PCB + U3 | TJA1021, link to follow |
-| 2 | ESP32 Mini | <https://link.amazon/B0egIELUL> \* |
-| 3 | Small parts according to the assembly plan | e.g. [Reichelt shopping cart](https://www.reichelt.de/my/2403999) |
+| 1 | PCB (incl. U3, IC1) | [Eco PCB](https://shop.biber-mania.eu/?sRef=GitHub) or [Pro PCB incl. U3 und IC1](https://shop.biber-mania.eu/?sRef=GitHub) |
+| 2 | ESP32 Mini | WROOM-32 (4MB), <https://link.amazon/B0egIELUL> \* |
+| 3 | Small parts according to the assembly plan | e.g. [Reichelt shopping cart](https://www.reichelt.de/my/2403999) (with Pro PCB without IC1)|
 | 4 | Cable | stranded wire ≥ 0.5 mm², different colours recommended |
 | 5 | Fuse | 1 A blade fuse incl. holder, <https://link.amazon/B02iKM3Lj> \* |
 | 6 | Optional: RS485 module | <https://link.amazon/B02buIWNw> \* |
-| 7 | Optional: connection cable | RJ12 plug, 6-pin (Truma port) |
+| 7 | Optional: connection cable | RJ12 plug, 6-pin (Truma port), <https://link.amazon/B05qvsGRq> \* |
 
 \* Links marked with \* are so-called affiliate links. If you buy a product through the link the author receives a small commission. The price stays the same for you,
 and you can support the project this way.
