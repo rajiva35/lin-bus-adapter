@@ -29,9 +29,7 @@ bool master_table_valid(const MasterTable &t, std::string *err) {
       return false;
     };
     if (d == nullptr || !master_id_valid(d->id))
-      return fail("invalid id (1..8 characters a-z 0-9 _, starts with a letter)");
-    if (master_enable_key(d->id).size() > 15)
-      return fail("cfg key longer than 15 characters");
+      return fail("invalid id (1..11 characters a-z 0-9 _, starts with a letter)");
     if (!seen.insert(d->id).second)
       return fail("duplicate id");
     if (d->name == nullptr || *d->name == '\0' || d->version == nullptr || *d->version == '\0')

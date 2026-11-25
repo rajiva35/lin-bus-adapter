@@ -1,6 +1,6 @@
 #pragma once
 // Master-Devices: statische Registry. Jedes Gerät bringt einen Descriptor mit, der zur Compilezeit feststeht (Kennung, Name, Version,
-// LIN-Profil, Frame-IDs, Fabrikfunktion). Zur Laufzeit ist pro Gerät nur ein Wert veränderbar: der Schalter "<id>.enable" in der
+// LIN-Profil, Frame-IDs, Fabrikfunktion). Zur Laufzeit ist pro Gerät nur ein Wert veränderbar: der Schalter "dev.<id>" in der
 // Konfiguration (NVS, wirkt nach Neustart). Alles Weitere (Baudrate, Heartbeat, ...) steht fest im Quelltext des Geräts.
 //
 // Mehrere Geräte dürfen gleichzeitig aktiv sein, wenn ihre LIN-Leitung übereinstimmt (lin::same_line) und sich ihre Frame-IDs nicht
@@ -18,9 +18,9 @@
 
 namespace lin_bus_adapter {
 
-// Kennung: 1..8 Zeichen aus a-z, 0-9, _ ; beginnt mit einem Buchstaben. Grund: Der Konfigurationsschlüssel "<id>.enable" darf höchstens
-// 15 Zeichen haben (NVS-Grenze). constexpr, damit ein static_assert beim Descriptor den Build bei einer zu langen Kennung abbricht.
-constexpr size_t kMasterIdMaxLen = 8;
+// Kennung: 1..11 Zeichen aus a-z, 0-9, _ ; beginnt mit einem Buchstaben. Grund: Der Konfigurationsschlüssel "dev.<id>" darf höchstens
+// 15 Zeichen haben (NVS-Grenze), "dev." sind 4. constexpr, damit ein static_assert beim Descriptor den Build bei einer zu langen Kennung abbricht.
+constexpr size_t kMasterIdMaxLen = 11;
 constexpr bool master_id_valid(const char *id) {
   if (id == nullptr || id[0] < 'a' || id[0] > 'z')
     return false;
@@ -36,7 +36,7 @@ constexpr bool master_id_valid(const char *id) {
 }
 
 struct MasterDeviceDesc {
-  const char *id;       // z. B. "dom_rc10": Konfiguration (<id>.enable), MQTT-Topics (<base>/<id>/...), Name des MasterDevice
+  const char *id;       // z. B. "dom_rc10": Konfiguration (dev.<id>), MQTT-Topics (<base>/<id>/...), Name des MasterDevice
   const char *name;     // Anzeigename ("Dometic RC 10")
   const char *version;  // Version des Geräte-Codes (MQTT <base>/<id>/info/version)
   lin::LinProfile profile;
@@ -47,14 +47,16 @@ struct MasterDeviceDesc {
 };
 
 using MasterTable = std::vector<const MasterDeviceDesc *>;
-using EnabledFn = std::function<bool(const std::string &id)>;  // ist <id>.enable (RAM-Stand) an?
+using EnabledFn = std::function<bool(const std::string &id)>;  // ist dev.<id> (RAM-Stand) an?
 
-inline std::string master_enable_key(const std::string &id) { return id + ".enable"; }
+// Schlüssel des Geräteschalters: "dev." + Kennung. Der Schlüssel selbst ist der Schalter (BOOL ein/aus). Der Namensraum "dev." gehört den Geräten,
+// ein fester Schlüssel mit diesem Präfix wäre ein Fehler (host_test/test_master.cpp prüft das gegen config_keys()). Der Funktionsname bleibt.
+inline std::string master_enable_key(const std::string &id) { return "dev." + id; }
 
-// Prüft die Tabelle (Kennungen gültig und eindeutig, Schlüssel <= 15 Zeichen, Profil plausibel). false + err.
+// Prüft die Tabelle (Kennungen gültig, das heißt höchstens 11 Zeichen und damit ein Schlüssel "dev.<id>" mit höchstens 15 Zeichen, eindeutig, Profil plausibel). false + err.
 bool master_table_valid(const MasterTable &t, std::string *err);
 
-// Hängt je Gerät den Schalter "<id>.enable" (BOOL, Standard aus, Neustart nötig, nur Master) an die Schlüsseltabelle an.
+// Hängt je Gerät den Schalter "dev.<id>" (BOOL, Standard aus, Neustart nötig, nur Master) an die Schlüsseltabelle an.
 void append_master_cfg_keys(std::vector<CfgKey> *keys, const MasterTable &t);
 
 // ---- Verträglichkeit ----
@@ -63,7 +65,7 @@ PairConflict master_pair_conflict(const MasterDeviceDesc &a, const MasterDeviceD
 std::string master_line_text(const lin::LinProfile &p);  // z. B. "19200 8N1, enhanced, break 13.5 bit"
 std::string master_ids_text(uint64_t mask);              // z. B. "0x0B 0x0C" (ohne Diagnose-IDs), leer = "-"
 
-// Schreibwächter für "cfg set <id>.enable on": lehnt ab, wenn das Gerät mit einem anderen eingeschalteten nicht verträglich ist.
+// Schreibwächter für "cfg set dev.<id> on": lehnt ab, wenn das Gerät mit einem anderen eingeschalteten nicht verträglich ist.
 // Gilt nur für die Schlüssel der Tabelle; Ausschalten ist immer erlaubt. err = Meldung mit der Lösung (welche Geräte zuerst aus).
 bool check_master_enable(const MasterTable &t, const std::string &key, const std::string &normalized, const EnabledFn &enabled,
                          std::string *err);
@@ -95,7 +97,7 @@ struct MasterStateInfo {
   MasterState state = MasterState::OFF;
   std::string conflict_with;
 };
-// enabled = RAM-Stand von <id>.enable; boot_master = Adapter läuft seit dem Start als Master; requested_master = gewählte Rolle ist Master;
+// enabled = RAM-Stand von dev.<id>; boot_master = Adapter läuft seit dem Start als Master; requested_master = gewählte Rolle ist Master;
 // boot = Auswahl beim Start (tatsächlich gestartet nur mit boot_master); now = Vorhersage für den nächsten Start aus dem RAM-Stand.
 MasterStateInfo master_state(const MasterDeviceDesc &d, bool enabled, bool boot_master, bool requested_master, const MasterSelection &boot,
                              const MasterSelection &now);

@@ -133,7 +133,7 @@ via USB; `ota.token` is never shown.
 | `master.echo` | immediately | on | check the echo of the own transmit data |
 | `master.resp` | immediately | 1.4 | factor for response/frame timeout |
 | `master.gap_ms` | immediately | 0 | minimum gap between frames (0 = automatic) |
-| `<id>.enable` | reboot | `off` | **master device** on/off, one key per device (e.g. `dom_rc10.enable`), USB console only. Enabling works only if the device fits the enabled ones (same LIN line, no shared frame IDs), otherwise a message names the devices that must go off first. List of devices: `master`. Details: [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
+| `dev.<id>` | reboot | `off` | **master device** on/off, one key per device in the namespace `dev.` (e.g. `dev.dom_rc10`), USB console only. Enabling works only if the device fits the enabled ones (same LIN line, no shared frame IDs), otherwise a message names the devices that must go off first. List of devices: `master`. Details: [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 
 `master.*` can also be set in the slave role but only takes effect once the master runs; likewise `slave.*` in the master. With an active master device the line values (`master.baud/stop/checksum/brk_bits/delim`) stay stored but have no effect (a note appears when setting them). The role itself is stored in the
 NVS namespace `lba_role` (`role set …`). The RS485 baud rate is fixed.

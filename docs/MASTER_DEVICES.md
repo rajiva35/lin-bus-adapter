@@ -9,7 +9,7 @@ wie sie in der Firmware verwaltet werden. Wie man ein neues Gerät baut: [MASTER
 
 * Ein Master-Device ist **fester Teil der Firmware**. Alles Gerätespezifische steht als `constexpr` im Quelltext des Geräts: Name, Version, die LIN-Leitung
   (Baudrate, Stoppbits, Prüfsumme, Break, Delimiter), die benutzten Frame-IDs und Verhaltenswerte wie der Heartbeat. Zur Laufzeit ist **nichts** davon änderbar.
-* Veränderbar ist **genau ein Wert je Gerät**: der Schalter `<id>.enable` (ein/aus). Er liegt im NVS (`cfg save`), überlebt ein OTA und gilt **nach `reboot`**.
+* Veränderbar ist **genau ein Wert je Gerät**: der Schalter `dev.<id>` (ein/aus), also der Schlüssel selbst. Er liegt im NVS (`cfg save`), überlebt ein OTA und gilt **nach `reboot`**.
   Standard ist **aus**; im NVS steht nur, was vom Standard abweicht.
 * Geändert wird er nur über die **USB-Konsole** (`cfg`). Nicht über RS485, nicht über MQTT oder Home Assistant.
 * Ein **inaktives** Gerät wird behandelt, als gäbe es es nicht: kein Busverkehr, keine MQTT-Topics, keine Home-Assistant-Entitäten (frühere werden entfernt).
@@ -47,18 +47,18 @@ Echo-Prüfung, Antwortfaktor und Frame-Abstand (`master.echo`, `master.resp`, `m
 Wer ein Gerät einschalten will, das nicht passt, bekommt beim `cfg set` eine Meldung mit der Lösung und der Wert bleibt aus:
 
 ```
-cfg set aaa.enable on
+cfg set dev.aaa on
 'aaa' (19200 8N1, enhanced, Break 13.5 Bit) kann nicht aktiviert werden: nicht verträglich mit aktivierten Geräten: bbb (Leitung 9600 8N2, classic, Break 13.5 Bit).
-Diese zuerst deaktivieren (cfg set <id>.enable off).
+Diese zuerst deaktivieren (cfg set dev.<id> off).
 ```
 
-Zuerst die störenden Geräte ausschalten (`cfg set bbb.enable off`), dann das neue einschalten, `cfg save`, `reboot`. Ausschalten geht immer.
+Zuerst die störenden Geräte ausschalten (`cfg set dev.bbb off`), dann das neue einschalten, `cfg save`, `reboot`. Ausschalten geht immer.
 
 **Prüfung beim Start:** Dieselbe Regel gilt noch einmal beim Start (z. B. wenn ein Firmware-Update das Profil eines Geräts ändert). Bei einem Konflikt gewinnt das Gerät,
 das in der Tabelle `main/master_devices.cpp` zuerst steht; die anderen starten nicht (Warnung im Log, Zustand „Konflikt“ in `master list`). Im NVS wird nichts gelöscht.
 Im **Safe Mode** gelten die Standardwerte, also sind alle Geräte aus und der Bus ist für den Debugger frei.
 
-Master-Devices laufen nur, wenn der Adapter als **Master** läuft. Ist `<id>.enable` gesetzt, der Adapter aber Slave (Rolle `slave`, oder der Master wurde beim Start von der
+Master-Devices laufen nur, wenn der Adapter als **Master** läuft. Ist `dev.<id>` gesetzt, der Adapter aber Slave (Rolle `slave`, oder der Master wurde beim Start von der
 Bus-Prüfung abgelehnt), zeigt `master list` `an, nicht gestartet (Adapter läuft nicht als Master)`.
 
 ## 4. USB-Debugger und die LIN-Leitung
@@ -104,5 +104,7 @@ Der Debugger ruft `execute()` weiter direkt auf (Bus-Mutex) und ist kein Gerät 
 | `components/lin_master/lin_profile.h` | `LinProfile`, Frame-ID-Masken |
 | `components/lin_master/lin_scheduler.cpp` | Scheduler, Zähler |
 
-Die **Kennung** (`id`) hat 1..8 Zeichen aus `a-z 0-9 _` (Anfang Buchstabe), weil der Schlüssel `<id>.enable` höchstens 15 Zeichen haben darf (NVS-Grenze). Ein `static_assert` beim
+Die **Kennung** (`id`) hat 1..11 Zeichen aus `a-z 0-9 _` (Anfang Buchstabe), weil der Schlüssel `dev.<id>` höchstens 15 Zeichen haben darf (NVS-Grenze, `dev.` sind 4 Zeichen). Ein `static_assert` beim
 Gerät bricht den Build bei einer zu langen Kennung ab.
+
+Der Schalter liegt im eigenen Namensraum `dev.`; die Kennungen stehen fest im Quelltext. Dadurch kann ein Geräteschlüssel nicht mit `wifi.enable`, `mqtt.enable` oder einem anderen festen Schlüssel kollidieren. Ein fester Schlüssel mit dem Präfix `dev.` ist deshalb nicht erlaubt.

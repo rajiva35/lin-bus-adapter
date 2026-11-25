@@ -134,7 +134,7 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `master.echo` | sofort | an | Echo der eigenen Sendedaten prüfen |
 | `master.resp` | sofort | 1,4 | Faktor für Antwort-/Frame-Timeout |
 | `master.gap_ms` | sofort | 0 | Mindestabstand zwischen Frames (0 = automatisch) |
-| `<id>.enable` | Neustart | `off` | **Master-Device** ein/aus, ein Schlüssel je Gerät (z. B. `dom_rc10.enable`), nur über die USB-Konsole. Einschalten nur, wenn das Gerät zu den eingeschalteten passt (gleiche LIN-Leitung, keine gemeinsamen Frame-IDs), sonst Meldung mit den Geräten, die zuerst aus müssen. Liste der Geräte: `master`. Details: [MASTER_DEVICES.md](MASTER_DEVICES.md) |
+| `dev.<id>` | Neustart | `off` | **Master-Device** ein/aus, ein Schlüssel je Gerät im Namensraum `dev.` (z. B. `dev.dom_rc10`), nur über die USB-Konsole. Einschalten nur, wenn das Gerät zu den eingeschalteten passt (gleiche LIN-Leitung, keine gemeinsamen Frame-IDs), sonst Meldung mit den Geräten, die zuerst aus müssen. Liste der Geräte: `master`. Details: [MASTER_DEVICES.md](MASTER_DEVICES.md) |
 
 `master.*` lässt sich auch in der Slave-Rolle einstellen, greift aber erst, wenn der Master läuft; ebenso `slave.*` im Master. Mit aktivem Master-Device bleiben die Leitungswerte (`master.baud/stop/checksum/brk_bits/delim`) gespeichert, wirken aber nicht (Hinweis beim Setzen). Die Rolle selbst liegt im
 NVS-Namespace `lba_role` (`role set …`). Die RS485-Baudrate ist fest.

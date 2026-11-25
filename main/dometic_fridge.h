@@ -2,7 +2,7 @@
 // Dometic-Kühlschrank der 10er-Serie (RC 10 / RCL 10, CI-Bus). Aufbau-Stand: Das Gerät legt die LIN-Leitung fest (19200 8N1, enhanced),
 // belegt die Frame-IDs 0x0B/0x0C und meldet sich in der Registry, sendet aber noch KEINE Frames. Das Protokoll wird zuerst am Gerät
 // mit dem Debugger gelesen und bestätigt (docs/MASTER_HOWTO.md), danach kommt es hierher.
-// Alle Gerätewerte sind fest im Quelltext (constexpr). Veränderbar ist nur der Schalter dom_rc10.enable.
+// Alle Gerätewerte sind fest im Quelltext (constexpr). Veränderbar ist nur der Schalter dev.dom_rc10.
 #include "lin_master.h"
 #include "lin_profile.h"
 #include "master_registry.h"
@@ -23,7 +23,7 @@ class DometicFridge : public lin::MasterDevice {
   // next() bleibt vorerst leer (Basisklasse): kein Busverkehr, bis das Protokoll steht.
 };
 
-static_assert(master_id_valid(DometicFridge::kId), "DometicFridge::kId: 1..8 characters a-z 0-9 _ (cfg key <id>.enable <= 15 characters)");
+static_assert(master_id_valid(DometicFridge::kId), "DometicFridge::kId: 1..11 characters a-z 0-9 _ (cfg key dev.<id> <= 15 characters)");
 
 const MasterDeviceDesc &dometic_rc10_desc();
 

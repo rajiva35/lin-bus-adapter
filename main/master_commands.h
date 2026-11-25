@@ -11,7 +11,7 @@ namespace lin_bus_adapter {
 
 struct MasterCommandContext {
   const MasterTable *table = nullptr;
-  EnabledFn enabled;                    // RAM-Stand von <id>.enable (cfg)
+  EnabledFn enabled;                    // RAM-Stand von dev.<id> (cfg)
   bool requested_master = false;        // gewählte Rolle ist Master
   bool boot_master = false;             // Adapter läuft seit dem Start als Master
   MasterSelection boot;                 // Auswahl beim Start

@@ -98,7 +98,7 @@ static lin::LinMaster *s_master = nullptr;
 static MasterMqtt *s_master_mqtt = nullptr;
 static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
 static MasterCommandContext s_master_cmd;          // Befehl "master"
-static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + <id>.enable je Master-Gerät
+static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
 #if CONFIG_LIN_MASTER_BREAK_TESTER
 static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft im Master-Task
 #endif
@@ -179,7 +179,7 @@ static void master_cs_release() {
 #endif
 }
 
-// RAM-Stand von <id>.enable (cfg).
+// RAM-Stand von dev.<id> (cfg).
 static bool master_enabled(const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(master_enable_key(id)); }
 
 // Kennungen der Master-Geräte, die seit dem Start laufen (leer ohne laufenden Master). Sie geben die Leitung vor (Debugger gesperrt).
@@ -636,7 +636,7 @@ extern "C" void app_main(void) {
   // Laufzeit-Konfiguration laden (ungültige Werte fallen einzeln auf den Standard zurück, der Start bricht nie ab).
   // Safe Mode: nicht laden, es gelten die Standardwerte (Konstruktor); "cfg load" holt die gespeicherten Werte zum Korrigieren.
   s_cfg_keys = config_keys();
-  append_master_cfg_keys(&s_cfg_keys, master_device_table());  // <id>.enable je Master-Gerät
+  append_master_cfg_keys(&s_cfg_keys, master_device_table());  // dev.<id> je Master-Gerät
   s_cfg = new Config(s_cfg_keys, &s_cfg_store);
   // Einschalten eines Master-Geräts nur, wenn es zu den bereits eingeschalteten passt (gleiche Leitung, keine gemeinsamen Frame-IDs).
   s_cfg->add_guard([](const std::string &name, const std::string &value, std::string *err) {

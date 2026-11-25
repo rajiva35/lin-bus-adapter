@@ -213,7 +213,7 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 | `components/lin_master/lin_profile.h` | `LinProfile` (the device's fixed LIN line), frame ID masks `ids()` / `id_range()` |
 | `components/lin_master/lin_scheduler.cpp` | scheduler: asks all active devices with `next()`, runs one sequence, counts per device |
 | `components/lin_master/lin_scheduled.*` | `ScheduledFrame`: smallest template for a device (cyclic frame, grid about 1 ms, no catching up when late) |
-| `main/master_registry.*`, `main/master_devices.*` | registry (descriptor, compatibility, switch `<id>.enable`, discovery) and the table of devices, see [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
+| `main/master_registry.*`, `main/master_devices.*` | registry (descriptor, compatibility, switch `dev.<id>`, discovery) and the table of devices, see [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 | `main/dometic_fridge.*` | skeleton `dom_rc10` as a template: profile, frame IDs, descriptor |
 | `main/master_mqtt.*` | MQTT in master operation (today: `status`, `info/…` and the discovery of the adapter and the active devices) |
 | `host_test/test_lin_master.cpp`, `host_test/test_master.cpp` | slave simulation and scheduler (§8), registry |
@@ -221,8 +221,8 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 **Steps:**
 
 1. Derive a class from `MasterDevice` (`type()` = `DEVICE`, `name()` = id), create the files under `main/` and add them to `main/CMakeLists.txt` (template: `main/dometic_fridge.*`).
-2. **Id** (1..8 characters from `a-z 0-9 _`, because `<id>.enable` may have at most 15 characters) and **all fixed values as `constexpr`**: `LinProfile` (baud rate, stop bits, checksum, break, delimiter), frame ID mask, version, heartbeat time and the like. `static_assert(master_id_valid(kId))`. There is no configuration key except the switch.
-3. Create a `MasterDeviceDesc` with a factory function (and, if the device has entities, the discovery function) and add it to the table in `main/master_devices.cpp`. That is all: the switch `<id>.enable`, `master list`, write guard, start, line and discovery clean-up come from the entry. Do **not** register it in `main.cpp`.
+2. **Id** (1..11 characters from `a-z 0-9 _`, because `dev.<id>` may have at most 15 characters) and **all fixed values as `constexpr`**: `LinProfile` (baud rate, stop bits, checksum, break, delimiter), frame ID mask, version, heartbeat time and the like. `static_assert(master_id_valid(kId))`. There is no configuration key except the switch.
+3. Create a `MasterDeviceDesc` with a factory function (and, if the device has entities, the discovery function) and add it to the table in `main/master_devices.cpp`. That is all: the switch `dev.<id>`, `master list`, write guard, start, line and discovery clean-up come from the entry. Do **not** register it in `main.cpp`.
 4. Keep the **frame-building function pure** (bytes in, bytes out, no UART calls): it is then testable on the host.
 5. Texts (console, log) go through the tables `lba_text_*.h` as everywhere (see [LANGUAGE.en.md](LANGUAGE.en.md)).
 

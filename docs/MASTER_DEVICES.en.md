@@ -9,7 +9,7 @@ How to build a new device: [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md).
 
 * A master device is a **fixed part of the firmware**. Everything device-specific is a `constexpr` in the device's source: name, version, the LIN line
   (baud rate, stop bits, checksum, break, delimiter), the frame IDs it uses and behaviour values such as the heartbeat. **None** of this can be changed at runtime.
-* **Exactly one value per device** is changeable: the switch `<id>.enable` (on/off). It lives in NVS (`cfg save`), survives an OTA and applies **after `reboot`**.
+* **Exactly one value per device** is changeable: the switch `dev.<id>` (on/off), i.e. the key itself. It lives in NVS (`cfg save`), survives an OTA and applies **after `reboot`**.
   The default is **off**; NVS only holds what differs from the default.
 * It is changed **only over the USB console** (`cfg`). Not over RS485, not over MQTT or Home Assistant.
 * An **inactive** device is treated as if it did not exist: no bus traffic, no MQTT topics, no Home Assistant entities (earlier ones are removed).
@@ -47,18 +47,18 @@ Echo check, response factor and frame gap (`master.echo`, `master.resp`, `master
 Whoever tries to enable a device that does not fit gets a message with the solution at `cfg set`, and the value stays off:
 
 ```
-cfg set aaa.enable on
+cfg set dev.aaa on
 Cannot enable 'aaa' (19200 8N1, enhanced, break 13.5 bit): not compatible with enabled device(s): bbb (line 9600 8N2, classic, break 13.5 bit).
-Disable those first (cfg set <id>.enable off).
+Disable those first (cfg set dev.<id> off).
 ```
 
-Disable the conflicting devices first (`cfg set bbb.enable off`), then enable the new one, `cfg save`, `reboot`. Disabling is always allowed.
+Disable the conflicting devices first (`cfg set dev.bbb off`), then enable the new one, `cfg save`, `reboot`. Disabling is always allowed.
 
 **Check at start:** The same rule applies again at start (e.g. when a firmware update changes a device's profile). On a conflict the device that comes first in the table
 `main/master_devices.cpp` wins; the others do not start (warning in the log, state `conflict` in `master list`). Nothing is deleted in NVS.
 In **safe mode** the defaults apply, so all devices are off and the bus is free for the debugger.
 
-Master devices run only when the adapter runs as **master**. If `<id>.enable` is set but the adapter is a slave (role `slave`, or the master was rejected by the bus check at start),
+Master devices run only when the adapter runs as **master**. If `dev.<id>` is set but the adapter is a slave (role `slave`, or the master was rejected by the bus check at start),
 `master list` shows `not started (adapter does not run as master)`.
 
 ## 4. USB debugger and the LIN line
@@ -104,5 +104,7 @@ The debugger still calls `execute()` directly (bus mutex) and is not a registry 
 | `components/lin_master/lin_profile.h` | `LinProfile`, frame ID masks |
 | `components/lin_master/lin_scheduler.cpp` | scheduler, counters |
 
-The **id** has 1..8 characters from `a-z 0-9 _` (starting with a letter) because the key `<id>.enable` may have at most 15 characters (NVS limit). A `static_assert` at the
+The **id** has 1..11 characters from `a-z 0-9 _` (starting with a letter) because the key `dev.<id>` may have at most 15 characters (NVS limit, `dev.` is 4 characters). A `static_assert` at the
 device breaks the build for an id that is too long.
+
+The switch lives in its own namespace `dev.`; the ids are fixed in the source code. A device key therefore cannot collide with `wifi.enable`, `mqtt.enable` or any other fixed key. A fixed key with the prefix `dev.` is therefore not allowed.
