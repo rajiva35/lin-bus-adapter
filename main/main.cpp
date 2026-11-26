@@ -399,6 +399,7 @@ static void run_on_net_worker(const std::function<void()> &fn) {
 
 static void main_loop_task(void *) {
   uint32_t last_info_ms = 0;
+  int last_bus_fault = -1;  // Master: zuletzt gemeldeter Busfehler (-1 = noch nichts)
   uint32_t last_net_ms = 0;
   uint32_t last_ota_ms = 0;
   bool boot_confirmed = false;
@@ -444,6 +445,14 @@ static void main_loop_task(void *) {
       const int rssi = wifi_rssi();
       s_set_info("wifi_rssi", rssi == 0 ? "unknown" : std::to_string(rssi));
       s_set_info("uptime", std::to_string((long) (esp_timer_get_time() / 1000000)));
+    }
+    // Master: Busfehler der Master-Geräte auf <base>/info/bus_fault (nur bei Änderung; die Main-Loop läuft alle 10 ms, kürzere Blitze gehen verloren)
+    if (s_active == LinRole::MASTER && s_master != nullptr && s_set_info) {
+      const int f = s_master->bus_fault() ? 1 : 0;
+      if (f != last_bus_fault) {
+        last_bus_fault = f;
+        s_set_info("bus_fault", f ? "ON" : "OFF");
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
@@ -734,6 +743,7 @@ extern "C" void app_main(void) {
     ac.device_name = cfg.device_name;
     ac.enabled = cfg.discovery_enabled;
     ac.ota_mqtt = ota_mqtt;
+    ac.bus_fault = true;  // Entität "LIN bus fault" (<base>/info/bus_fault); im Slave-Betrieb meldet die TrumaBridge den Busfehler selbst
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
     s_master_mqtt->add_discovery(build_master_discovery(master_device_table(), s_master_boot_sel, ac));  // aktive Geräte; inaktive werden entfernt
     for (const auto &m : s_mqtt_devices)
@@ -878,6 +888,7 @@ extern "C" void app_main(void) {
   s_debug.ops.config_dirty = []() { return s_cfg != nullptr && s_cfg->any_dirty(); };
   s_debug.ops.task_stacks = []() { return collect_task_stacks(); };
   s_debug.line_owners = []() { return master_line_owners(); };
+  s_debug.fault_pin = CONFIG_LBA_LIN_FAULT_PIN;
   s_debug.master_changed = []() {
     if (s_master != nullptr)  // "lin brk/cs/echo/baud": Stand als ungespeicherte Änderung übernehmen (die Leitung nicht, wenn Master-Geräte sie vorgeben)
       capture_master_config(*s_cfg, s_master->config(), !master_line_owners().empty());
@@ -962,6 +973,12 @@ extern "C" void app_main(void) {
       if (hms == 0) return clock_reason(s_clock->sync_to_cp());
       if (!clock_hms_from_int(hms, &t)) return RS485_R_BAD_PARAM;
       return clock_reason(s_clock->set_time(t));
+    };
+    // Busfehler (CL), beide Rollen: Slave = Fault-Pin (Kern), Master = Busfehler der Master-Geräte
+    env.bus_fault = []() -> uint8_t {
+      if (s_active == LinRole::MASTER)
+        return s_master != nullptr ? (s_master->bus_fault() ? 1 : 0) : 0xFF;
+      return s_app != nullptr ? (s_app->get_lin_bus_fault() ? 1 : 0) : 0xFF;
     };
     env.reboot = []() { schedule_reboot(300); };  // #:CR>#: Antwort zuerst senden, dann neu starten
     env.pins = s_pins;                             // #:CP...#

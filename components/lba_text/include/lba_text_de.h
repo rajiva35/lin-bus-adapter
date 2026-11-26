@@ -9,6 +9,8 @@
 #define LBA_T_LIN_CFG_LINE "UART%d TX%d RX%d %u Baud 8N%u, Standard-Prüfsumme %s, Echo %s, Trace %s"
 #define LBA_T_LIN_BREAK_LINE "\nBreak %.1f Bit (Baud %u, Low %.0f us, Delimiter %.0f us), Frame max (8 Byte) %.1f ms, Antwort-Timeout %u ms"
 #define LBA_T_LIN_STATS_LINE "\nTransaktionen: ok=%lu timeout=%lu checksum=%lu echo=%lu ungueltig=%lu"
+#define LBA_T_LIN_BUS_FAULT_LINE "\nBusfehler: %s (Fault-Pin GPIO %d)"
+#define LBA_T_LIN_BUS_FAULT_NOPIN "\nBusfehler: %s (kein Fault-Pin konfiguriert)"
 #define LBA_T_LIN_USAGE_TX "Aufruf: lin tx <id 0..63> <hex-Byte> [... bis 8] [classic|enhanced|enhanced-np]"
 #define LBA_T_LIN_BAD_DATA_ARG_A "Ungültiges Argument '"
 #define LBA_T_LIN_BAD_DATA_ARG_B "' (Datenbytes hexadezimal, höchstens 8)"

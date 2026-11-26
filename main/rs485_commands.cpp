@@ -112,6 +112,16 @@ void register_rs485_commands(Rs485Dispatcher &d, Rs485Env env) {
     return fail(r, RS485_R_BAD_PARAM);
   });
 
+  // ---- CL: Busfehler abfragen (nur lesen, beide Rollen) ----
+  d.add("CL", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
+    if (!env.bus_fault)
+      return fail(r, RS485_R_NOT_AVAILABLE);
+    if (c.flag != Rs485Flag::NONE || c.value != 0 || c.minus)  // nur #:CL#
+      return fail(r, RS485_R_BAD_PARAM);
+    const uint8_t f = env.bus_fault();
+    return f > 1 ? fail(r, RS485_R_NOT_AVAILABLE) : (r = {f, RS485_OK}, true);
+  });
+
   // ---- CR: Neustart ----
   d.add("CR", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
     if (!env.reboot)

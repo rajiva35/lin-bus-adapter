@@ -48,7 +48,7 @@ The heater, timer and clock entities are only published once the CP Plus has del
 |---|---|---|
 | `command_result` | `OK <topic>` or `ERROR <topic>: <reason>` | **Not retained.** Acknowledgement of the last command. `<topic>` is the command path without base, e.g. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON` if the CP Plus made a request in the last 90 s and no LIN bus fault is present. |
-| `lin/bus_fault` | `ON`/`OFF` | The LIN driver's fault pin reports an error (only with a configured fault pin, otherwise always `OFF`). Slave role only; in the master the pin is an output without an MQTT topic. |
+| `lin/bus_fault` | `ON`/`OFF` | The LIN driver's fault pin reports an error (only with a configured fault pin, otherwise always `OFF`). Slave role only (under `<base>/slave/truma/`); in the master `info/bus_fault` applies. Via RS485: `#:CL#`. |
 | `info/version` | text | Version of the Truma application layer (`TRUMA_INETBOX_VERSION`), e.g. `1.0.52`. The image version is at `<base>/info/version` (adapter topics, see below). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Heater type reported by the CP Plus. `combi6d` = Combi D (diesel). |
 | `info/aircon_present` | `ON`/`OFF` | The CP Plus reports an air conditioner (Aventa). |
@@ -68,6 +68,7 @@ The heater, timer and clock entities are only published once the CP Plus has del
 | `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | read | Only with `ota.mqtt`: state (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), progress 0..100 (5 % steps), failure reason/refusal. |
 | `<base>/info/wifi_rssi` | number, dBm | Wi-Fi reception. |
 | `<base>/info/uptime` | number, seconds | Uptime. |
+| `<base>/info/bus_fault` | `ON`/`OFF` | **Master role only:** bus error of the master devices (`TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `UART_ERROR`) until a device has worked successfully again; HA entity "LIN bus fault" (diagnostic). The slave counterpart is the Truma's `lin/bus_fault`. |
 
 Error texts in `command_result`:
 
@@ -274,7 +275,7 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
   digit, no spaces). Without a suffix (default) everything stays as in Kconfig. The client id must be unique per broker, otherwise two adapters
   knock each other off the connection. After a change the retained discovery entries of the **old** identifiers stay in the broker (entities "unavailable")
   until they are deleted (`mosquitto_pub -r -n -t <topic>`).
-* **Master operation:** the **adapter device** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`) is created in both roles, even if no master device
+* **Master operation:** the **adapter device** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`, additionally `info/bus_fault`) is created in both roles, even if no master device
   exists yet. In master operation the adapter subscribes to `<discovery-prefix>/status` for this and resends after every (re)connect and on Home Assistant's
   "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation; the entities
   of master devices (e.g. Dometic) are added together with the devices: only **active** devices (`dev.<id>`) are reported, for inactive ones the adapter sends empty retained discovery messages at every connect, which remove entities created earlier ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 5).
@@ -370,7 +371,7 @@ Every master device with MQTT has these topics (relative to `<base>/master/<id>/
 
 ### Dometic RC 10 (`master/dom_rc10/…`)
 
-The adapter reads the status of the refrigerator every 2 seconds and publishes changes. If the refrigerator does not answer three times in a row it is `offline`; with the first valid status it is `online` again.
+The adapter reads the status of the refrigerator every 2 seconds and publishes changes. If the refrigerator does not answer three times in a row it is `offline`; with the first valid status it is `online` again. The `state` is also published if no status was ever read (refrigerator not reachable): `diagnostics.alive` is `offline`, `diagnostics.error` is `No response from fridge`.
 The values come from frame `0x0C`, see [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md).
 
 Example for `state`:
@@ -388,8 +389,8 @@ Example for `state`:
 | `status.set_step` | cooling level 1 to 5 (0 = not read plausibly) |
 | `status.compressor_on`, `status.condenser_fan_on` | compressor or condenser fan running |
 | `status.door_status` | `true` = door open |
-| `diagnostics.alive` | `online` / `offline` (like `availability`; with `offline`, `status` holds the values read last) |
-| `diagnostics.error_code`, `diagnostics.error` | error code 0 to 127 and plain text (`none`, `W04 No connection to CI master`, `unknown` for codes that are not described). Texts are always English. |
+| `diagnostics.alive` | `online` / `offline` (like `availability`; with `offline`, `status` holds the values read last, or the defaults if no status was ever read) |
+| `diagnostics.error_code`, `diagnostics.error` | error code 0 to 127 and plain text (`none`, `W04 No connection to CI master`, `unknown` for codes that are not described). Texts are always English. With `offline` the text is `No response from fridge`, the code stays the one read last (0 if no status was read). |
 | `diagnostics.fan1_available`, `diagnostics.fan2_available` | fan 1 / 2 present |
 | `diagnostics.lock`, `diagnostics.c_mode`, `diagnostics.sync`, `diagnostics.page` | bits from status byte D7 (read only), side 0 to 3 |
 
@@ -425,7 +426,7 @@ Reasons for `ERROR`:
 | Sensor | Power source, Error | `status.power_source`, `diagnostics.error` |
 | Sensor (diagnostic) | Error code | `diagnostics.error_code` |
 
-`lock`, `c_mode`, `sync` and `page` have no entity, they appear only in the JSON. All entities except "Online" additionally depend on `availability` and count as unavailable with `offline`; "Online" depends
+`lock`, `c_mode`, `sync` and `page` have no entity, they appear only in the JSON. All entities except "Online" and "Error" additionally depend on `availability` and count as unavailable with `offline`; "Online" and "Error" depend
 only on the adapter (`<base>/status`).
 
 Examples:

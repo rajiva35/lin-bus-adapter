@@ -60,7 +60,7 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 
 | Befehl | Wirkung |
 |---|---|
-| `lin status` | Konfiguration (inkl. Echo und Trace ein/aus), Zeiten, Zähler (nur Master) |
+| `lin status` | Konfiguration (inkl. Echo und Trace ein/aus), Zeiten, Zähler, Busfehler (`Busfehler: an (Fault-Pin GPIO 2)`) (nur Master) |
 | `lin trace on\|off` | Transaktionen **anderer Quellen** ausgeben (z. B. `lin hdr`, später Master-Devices). Konsolenbefehle (`lin rx`, `lin tx` …) drucken ihr Ergebnis immer selbst und werden nicht doppelt gezeigt. Der Zustand steht in `lin status` (`trace on/off`) |
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | Frame senden, 1..8 Datenbytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | Antwort lesen, `0` = Länge automatisch |

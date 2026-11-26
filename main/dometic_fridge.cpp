@@ -192,7 +192,8 @@ void DometicFridge::collect(bool full, std::vector<MqttOut> *out) {
     out->push_back({"availability", avail, true});
     last_avail_ = avail;
   }
-  if (have_status_) {
+  // Auch ohne je einen Status gelesen zu haben (Kühlschrank nicht erreichbar): "Online" = OFF und der Fehlertext müssen in HA sichtbar werden.
+  {
     const std::string json = state_json(st_, online_);
     if (full || json != last_state_) {
       out->push_back({"state", json, true});

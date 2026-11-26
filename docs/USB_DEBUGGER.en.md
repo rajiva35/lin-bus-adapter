@@ -60,7 +60,7 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 
 | Command | Effect |
 |---|---|
-| `lin status` | configuration (incl. echo and trace on/off), timing, counters (master only) |
+| `lin status` | configuration (incl. echo and trace on/off), timing, counters, bus fault (`Bus fault: on (fault pin GPIO 2)`) (master only) |
 | `lin trace on\|off` | print transactions from **other sources** (e.g. `lin hdr`, later master devices). Console commands (`lin rx`, `lin tx` …) always print their own result and are not shown twice. The state is in `lin status` (`trace on/off`) |
 | `lin tx <id> <hex…> [classic\|enhanced\|enhanced-np]` | send a frame, 1..8 data bytes |
 | `lin rx <id> [len 0..8] [classic\|enhanced\|enhanced-np]` | read a response, `0` = automatic length |

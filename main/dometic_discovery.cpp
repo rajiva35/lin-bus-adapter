@@ -102,7 +102,7 @@ void dometic_rc10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<Disco
     out->push_back(msg(c, "sensor", "error_code", j));
   }
   {  // Sensor Error (Text)
-    Json j = base(c, "error", "Error", true);
+    Json j = base(c, "error", "Error", false);  // nur vom Adapter abhängig: zeigt auch bei offline den Text "No response from fridge"
     j.s("value_template", "{{ value_json.diagnostics.error }}");
     out->push_back(msg(c, "sensor", "error", j));
   }

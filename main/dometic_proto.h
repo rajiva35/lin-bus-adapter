@@ -73,6 +73,8 @@ const char *source_text(Source s);  // "AC", "DC12", "DC24", "unknown"
 bool parse_mode(const std::string &s, Mode *out);   // Groß-/Kleinschreibung egal; nur performance/silent/turbo
 bool parse_onoff(const std::string &s, bool *out);  // ON/OFF, Groß-/Kleinschreibung egal
 bool parse_step(const std::string &s, uint8_t *out);  // "1".."5"
+// Text für diagnostics.error, solange das Gerät nicht antwortet (offline). Fester englischer Text wie die übrigen Fehlertexte.
+inline constexpr const char *kOfflineText = "No response from fridge";
 std::string error_text(uint8_t code);  // "none", "W01 Defrost NTC1 defective", ..., "unknown"
 
 // Zustand als JSON (retained auf <base>/master/dom_rc10/state): { "status": {...}, "diagnostics": {...} }.

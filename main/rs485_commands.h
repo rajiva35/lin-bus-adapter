@@ -34,6 +34,7 @@
 //           Status: <Modus> <Pegel> <Pull> 0x13 | <Grund> 0x00 0x00 0x27. Modus 0 Eingang, 1 Ausgang, 2 unverändert (unbekannt);
 //           Pegel 0/1 am Pin; Pull 0 keiner, 1 Pullup, 2 Pulldown (bei Ausgang und unverändert 0). Gründe 0x0A bis 0x0C (siehe Rs485Reason).
 //           Geschützt: RX/TX von UART0..2 und der Rollen-Pin; CS und Fault sind änderbar (stört die laufende Funktion bis zum Neustart).
+//   #:CL#   Busfehler abfragen (beide Rollen, nur lesen): 0x00 0x13 kein Fehler | 0x01 0x13 Fehler (wie MQTT bus_fault ON). Mit Flag oder Wert: 0x01 0x27.
 //   OTA-Status: 0x00 IDLE | 0x01 RECEIVING | 0x02 FINISHING | 0x03 REBOOTING | 0x04 FAILED (wie OtaState)
 //   Prozent:    0..100, 0xFF = unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau)
 // Fehlergründe (Byte vor 0x27), siehe Rs485Reason.
@@ -80,6 +81,8 @@ struct Rs485Env {
   std::function<uint8_t()> clock_mode;               // 0 = ESP stellt CP Plus, 1 = CP Plus stellt ESP, 0xFF = nicht verfügbar
   std::function<uint8_t(bool from_cp)> clock_mode_set;  // 0 = ok, sonst Rs485Reason; speichert dauerhaft
   std::function<uint8_t(int32_t hms)> clock_write;      // hms 0 = aktuelle ESP-Zeit, sonst HHMMSS; 0 = ok, sonst Rs485Reason
+  // Busfehler (CL): 0 = kein Fehler, 1 = Fehler (Slave: Fault-Pin meldet Fehler, Master: Busfehler eines Master-Geräts), 0xFF = nicht verfügbar.
+  std::function<uint8_t()> bus_fault;
   // Neustart (CR>). Nicht gesetzt = Fehler 0x09. Die Funktion muss den Neustart verzögern, damit die Antwort noch gesendet wird.
   std::function<void()> reboot;
   // Pin-Debugger (CP). nullptr = nicht verfügbar (Fehler 0x09). Der Dispatcher braucht den Zeiger für die Laufzeit des Programms.

@@ -58,6 +58,7 @@ struct DebugContext {
   int safe_mode_starts = 0;    // Anzahl der Fehlstarts in Folge, die den Safe Mode ausgelöst haben (nur für die Anzeige)
   // Kennungen der aktiven Master-Geräte ("a, b"); leer = keine. Mit aktiven Geräten geben diese die Leitung vor: lin baud/brk/cs ändern nichts.
   std::function<std::string()> line_owners;
+  int fault_pin = -1;                    // GPIO des Fault-Pins (-1 = nicht konfiguriert), nur für die Anzeige in "lin status"
   std::function<void()> master_changed;  // nach lin brk/cs/echo/baud: Stand des Masters in die Konfiguration übernehmen (ungespeichert)
 };
 

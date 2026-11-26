@@ -179,7 +179,7 @@ Low = Fehler); an GPIO 2 würde die LED dann im Ruhezustand leuchten. Mit `LBA_L
 * **Master-Rolle:** Der Pin ist ein **Ausgang** mit derselben Polarität (invertiert: High = Fehler, die LED leuchtet). Er zeigt einen Fehler auf dem Bus an: Eine Sequenz eines
   Master-Geräts endet mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR`. Der Fehler gilt, bis ein Master-Gerät eine Sequenz vollständig erfolgreich ausgeführt hat. Mit
   mehreren aktiven Geräten löscht also das nächste funktionierende Gerät den Fehler eines ausgefallenen, die LED blinkt dann bei jedem Durchlauf. Ein ungültiger Auftrag
-  (`INVALID`, der Bus wurde nicht berührt) ändert nichts. Es gibt dafür kein MQTT-Topic.
+  (`INVALID`, der Bus wurde nicht berührt) ändert nichts. MQTT meldet ihn auf `<base>/info/bus_fault` (`ON`/`OFF`, HA-Entität „LIN bus fault“ am Adapter-Gerät), per RS485 fragt `#:CL#` ihn ab; `lin status` zeigt ihn ebenfalls.
 
 **Strapping-Pins (0, 2, 5, 12, 15):** Sie legen beim Einschalten das Startverhalten fest. GPIO 2 muss laut ESP32-Datenblatt zum Einspielen per USB (Download-Modus) Low oder offen sein;
 ein Fehlersignal, das den Pin beim Einschalten auf High hält, kann das Flashen verhindern. Für CS und weitere Pins nach Möglichkeit keine Strapping-Pins verwenden.

@@ -132,7 +132,8 @@ std::string state_json(const Status &s, bool online) {
   st.b("power_on", s.power_on).s("power_source", source_text(s.source)).s("user_mode", mode_text(s.mode)).n("set_step", s.step);
   st.b("compressor_on", s.compressor_on).b("condenser_fan_on", s.condenser_fan_on).b("door_status", s.door_open);
   Json dg;
-  dg.s("alive", online ? "online" : "offline").n("error_code", s.error_code).s("error", error_text(s.error_code));
+  // Offline (keine Antwort auf dem Bus): der Text nennt das, der Code bleibt der zuletzt gelesene (0 ohne je einen Status gelesen zu haben)
+  dg.s("alive", online ? "online" : "offline").n("error_code", s.error_code).s("error", online ? error_text(s.error_code) : kOfflineText);
   dg.b("fan1_available", s.fan1_present).b("fan2_available", s.fan2_present).b("lock", s.lock).b("c_mode", s.c_mode).b("sync", s.sync);
   dg.n("page", s.page);
   Json j;

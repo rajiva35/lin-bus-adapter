@@ -152,6 +152,11 @@ void lin_status(DebugContext &c) {
   snprintf(b, sizeof(b), LBA_T_LIN_STATS_LINE, (unsigned long) st.ok,
            (unsigned long) st.timeout, (unsigned long) st.checksum, (unsigned long) st.echo, (unsigned long) st.invalid);
   t += b;
+  if (c.fault_pin >= 0)
+    snprintf(b, sizeof(b), LBA_T_LIN_BUS_FAULT_LINE, m->bus_fault() ? LBA_T_ON : LBA_T_OFF, c.fault_pin);
+  else
+    snprintf(b, sizeof(b), LBA_T_LIN_BUS_FAULT_NOPIN, m->bus_fault() ? LBA_T_ON : LBA_T_OFF);
+  t += b;
   const std::string owners = c.line_owners ? c.line_owners() : std::string();
   if (!owners.empty()) {
     snprintf(b, sizeof(b), LBA_T_LIN_LINE_FROM_DEVICES, owners.c_str());

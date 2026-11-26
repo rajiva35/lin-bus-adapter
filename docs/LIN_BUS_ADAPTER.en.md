@@ -178,7 +178,7 @@ low = fault); on GPIO 2 the LED would then light at idle. With `LBA_LIN_FAULT_PI
 * **Master role:** the pin is an **output** with the same polarity (inverted: high = fault, the LED lights). It shows an error on the bus: a sequence of a master device ends with
   `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` or `UART_ERROR`. The fault stays until a master device has completed a sequence successfully. With several active devices the next
   working device therefore clears the fault of a failed one, and the LED blinks on every pass. An invalid request (`INVALID`, the bus was not touched) changes nothing.
-  There is no MQTT topic for it.
+  MQTT reports it on `<base>/info/bus_fault` (`ON`/`OFF`, HA entity "LIN bus fault" on the adapter device), RS485 queries it with `#:CL#`; `lin status` shows it too.
 
 **Strapping pins (0, 2, 5, 12, 15):** They define the boot behaviour at power-up. According to the ESP32 datasheet GPIO 2 must be low or open to flash over USB (download mode);
 a fault signal that holds the pin high at power-up can prevent flashing. For CS and other pins avoid strapping pins where possible.

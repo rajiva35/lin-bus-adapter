@@ -51,6 +51,20 @@ DiscoveryMessage sensor(const AdapterDiscoveryConfig &cfg, const std::string &ke
   return DiscoveryMessage{config_topic(cfg, "sensor", object_id(key)), j.str()};
 }
 
+// Binärsensor des Adapters (Diagnose), Zustand ON/OFF auf <base>/<key>.
+DiscoveryMessage binary_sensor(const AdapterDiscoveryConfig &cfg, const std::string &key, const std::string &name, const char *dev_class) {
+  Json j;
+  j.s("name", name).s("unique_id", cfg.node_id + "_" + object_id(key));
+  j.s("state_topic", cfg.base_topic + "/" + key).s("payload_on", "ON").s("payload_off", "OFF");
+  j.s("availability_topic", cfg.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
+  j.s("entity_category", "diagnostic");
+  Json dev = device_block(cfg);
+  j.obj("device", dev);
+  if (dev_class && *dev_class)
+    j.s("device_class", dev_class);
+  return DiscoveryMessage{config_topic(cfg, "binary_sensor", object_id(key)), j.str()};
+}
+
 // Ein Button des Adapters (Diagnose). Home Assistant sendet bei Druck "PRESS" an command_topic.
 DiscoveryMessage button(const AdapterDiscoveryConfig &cfg, const std::string &object, const std::string &name,
                         const std::string &command_topic) {
@@ -77,6 +91,8 @@ std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConf
   out.push_back(sensor(cfg, "info/ip", "IP Address", "", ""));
   out.push_back(sensor(cfg, "info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength"));
   out.push_back(sensor(cfg, "info/uptime", "Uptime", "s", "duration"));
+  if (cfg.bus_fault)
+    out.push_back(binary_sensor(cfg, "info/bus_fault", "LIN bus fault", "problem"));
 
   // OTA über MQTT: nur mit ota.mqtt. Ohne: leere retained Nachricht entfernt Entitäten, die früher angelegt wurden (sonst bliebe ein
   // toter Button in Home Assistant stehen, der nichts mehr auslöst).
