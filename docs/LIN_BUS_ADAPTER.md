@@ -168,13 +168,18 @@ Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. 
 | RS485 | UART1 | TX 25, RX 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` | 9600 Baud, 8N1, Halbduplex, kein DE/RE-Pin |
 | Rollenumschaltung | – | 27 | `LBA_ROLE_PIN` | High = Master, hochohmig = Slave |
 | CS/SLP des LIN-Treibers | – | 4 (`-1` = aus) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | beide Rollen |
-| Fault des LIN-Treibers (optional) | – | 2 (`-1` = aus), invertiert | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | nur Slave |
+| Fault des LIN-Treibers (optional) | – | 2 (`-1` = aus), invertiert | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | beide Rollen (Slave: Eingang, Master: Ausgang) |
 
 **Fault-Pin:** Standard ist **GPIO 2** (dort hängt auf vielen ESP32-Boards die On-Board-LED), **invertiert**. Der Pin ist ein Eingang mit **Pulldown**: Low = kein Fehler,
 High = Fehler. Die LED leuchtet damit nur, solange ein Fehler gemeldet wird, und nicht dauernd. Ohne `_INVERTED` ist der Pin ein Eingang mit **Pullup** (High = kein Fehler,
-Low = Fehler); an GPIO 2 würde die LED dann im Ruhezustand leuchten. Der Pin wird **nur in der Slave-Rolle** ausgewertet: Bei einem Fehler verwirft der Kern die LIN-Frames, und
-MQTT meldet `lin/bus_fault` = `ON`. Die Firmware **liest** den Pin nur; woher das Fehlersignal kommt, bestimmt die Hardware (ein aktiv-High-Signal ist die Voraussetzung für
-die Vorgabe). Mit `LBA_LIN_FAULT_PIN = -1` ist die Funktion aus.
+Low = Fehler); an GPIO 2 würde die LED dann im Ruhezustand leuchten. Mit `LBA_LIN_FAULT_PIN = -1` ist die Funktion aus.
+
+* **Slave-Rolle:** Der Pin ist ein **Eingang**. Bei einem Fehler verwirft der Kern die LIN-Frames, und MQTT meldet `lin/bus_fault` = `ON`. Die Firmware **liest** den Pin nur;
+  woher das Fehlersignal kommt, bestimmt die Hardware (ein aktiv-High-Signal ist die Voraussetzung für die Vorgabe).
+* **Master-Rolle:** Der Pin ist ein **Ausgang** mit derselben Polarität (invertiert: High = Fehler, die LED leuchtet). Er zeigt einen Fehler auf dem Bus an: Eine Sequenz eines
+  Master-Geräts endet mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR`. Der Fehler gilt, bis ein Master-Gerät eine Sequenz vollständig erfolgreich ausgeführt hat. Mit
+  mehreren aktiven Geräten löscht also das nächste funktionierende Gerät den Fehler eines ausgefallenen, die LED blinkt dann bei jedem Durchlauf. Ein ungültiger Auftrag
+  (`INVALID`, der Bus wurde nicht berührt) ändert nichts. Es gibt dafür kein MQTT-Topic.
 
 **Strapping-Pins (0, 2, 5, 12, 15):** Sie legen beim Einschalten das Startverhalten fest. GPIO 2 muss laut ESP32-Datenblatt zum Einspielen per USB (Download-Modus) Low oder offen sein;
 ein Fehlersignal, das den Pin beim Einschalten auf High hält, kann das Flashen verhindern. Für CS und weitere Pins nach Möglichkeit keine Strapping-Pins verwenden.

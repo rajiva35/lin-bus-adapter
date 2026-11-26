@@ -49,7 +49,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 |---|---|---|
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
-| `lin/bus_fault` | `ON`/`OFF` | Fault-Pin des LIN-Treibers meldet einen Fehler (nur mit konfiguriertem Fault-Pin, sonst immer `OFF`). |
+| `lin/bus_fault` | `ON`/`OFF` | Fault-Pin des LIN-Treibers meldet einen Fehler (nur mit konfiguriertem Fault-Pin, sonst immer `OFF`). Nur Slave-Rolle; im Master ist der Pin ein Ausgang ohne MQTT-Topic. |
 | `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
@@ -435,7 +435,8 @@ Gründe bei `ERROR`:
 | Binary Sensor | Compressor running, Door, Condenser fan running | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
 | Binary Sensor | Online | `diagnostics.alive` |
 | Binary Sensor (Diagnose) | Fan 1 present, Fan 2 present | `diagnostics.fan1_available`, `diagnostics.fan2_available` |
-| Sensor | Power source, Error code, Error | `status.power_source`, `diagnostics.error_code`, `diagnostics.error` |
+| Sensor | Power source, Error | `status.power_source`, `diagnostics.error` |
+| Sensor (Diagnose) | Error code | `diagnostics.error_code` |
 
 `lock`, `c_mode`, `sync` und `page` haben keine Entität, sie stehen nur im JSON. Alle Entitäten außer „Online“ sind zusätzlich von `availability` abhängig und gelten bei `offline` als nicht verfügbar; „Online“ hängt nur
 am Adapter (`<base>/status`).

@@ -87,6 +87,13 @@ Verwaltung, Aktivierung und gemeinsamer Bus mehrerer Geräte: [MASTER_DEVICES.md
 Der Master aktiviert `LBA_LIN_CS_PIN` (SLP_N des TJA1021) **vor** der Bus-Prüfung und wartet `LBA_LIN_CS_WAKE_MS`, damit der Transceiver aufgewacht ist
 (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Wird der Master abgelehnt, geht der Pin wieder auf inaktiv.
 
+### Busfehler-Anzeige (Fault-Pin)
+
+Ist `LBA_LIN_FAULT_PIN` gesetzt (Standard GPIO 2), ist er im Master ein Ausgang und zeigt einen Fehler auf dem Bus an (Polarität und Beschaltung:
+[LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Nach jeder Sequenz eines Geräts (`run_devices`) gilt: Endet ein Schritt mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR`, wird der
+Fehler gesetzt. Läuft eine Sequenz vollständig mit `OK`, wird er gelöscht, auch wenn sie von einem anderen Gerät kommt. Ein ungültiger Auftrag (`INVALID`) ändert nichts. Der Rückruf
+`LinMaster::set_fault_callback` kommt nur bei einer Änderung. Aufträge der Konsole (`lin rx`, `lin tx` usw.) gehören keinem Gerät und ändern den Fehler nicht.
+
 ### RX-Timeout des UART-Treibers (Echo-Fehler bei jedem Header)
 
 Der ESP-IDF-Treiber legt empfangene Bytes erst in den Ringpuffer, wenn der FIFO-Schwellwert erreicht ist oder die Leitung eine Zeit lang still war (RX-Timeout,

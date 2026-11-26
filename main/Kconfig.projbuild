@@ -108,9 +108,11 @@ menu "LIN-Bus-Adapter (lba)"
             range -1 39
             default 2
             help
-                Slave role only. Default GPIO 2 (on-board LED, strapping pin). With "Fault pin inverted" the pin is an input
-                with internal pull-down: low = no fault, high = fault, so the on-board LED lights only while a fault is reported.
-                Without "inverted" the pin is an input with internal pull-up: high = no fault, low = fault.
+                Default GPIO 2 (on-board LED, strapping pin). Slave role: input, the core discards LIN frames while a fault is
+                reported. With "Fault pin inverted" the pin is an input with internal pull-down: low = no fault, high = fault, so the
+                on-board LED lights only while a fault is reported. Without "inverted" the pin is an input with internal pull-up:
+                high = no fault, low = fault. Master role: output with the same polarity; it shows a bus error of the master
+                devices (timeout, checksum, echo or UART error) until a device completes a sequence successfully.
         config LBA_LIN_FAULT_PIN_INVERTED
             bool "Fault pin inverted"
             default y

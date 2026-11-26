@@ -1,6 +1,6 @@
 // Home-Assistant-Discovery des Dometic-Kühlschranks: ein eigenes Gerät (via_device = der Adapter) mit den Entitäten unten.
 // Alle Werte kommen aus einem retained JSON (<base>/master/dom_rc10/state), Befehle gehen auf <base>/master/dom_rc10/<name>/set.
-// lock, c_mode, sync und page stehen nur im JSON, sie haben keine Entität.
+// lock, c_mode, sync und page stehen nur im JSON, sie haben keine Entität. Der Fehlercode ist eine Diagnose-Entität, der Fehlertext nicht.
 #include "dometic_fridge.h"
 #include "json.h"
 
@@ -98,7 +98,7 @@ void dometic_rc10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<Disco
   }
   {  // Sensor Error code
     Json j = base(c, "error_code", "Error code", true);
-    j.s("value_template", "{{ value_json.diagnostics.error_code }}");
+    j.s("value_template", "{{ value_json.diagnostics.error_code }}").s("entity_category", "diagnostic");
     out->push_back(msg(c, "sensor", "error_code", j));
   }
   {  // Sensor Error (Text)

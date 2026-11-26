@@ -51,7 +51,7 @@ Beispiel: `pin 13 out`, `pin 13 high` (Ausgang High), `pin 13 in`, `pin 13` zeig
 * **Änderbar** sind alle übrigen Pins, auch **CS** und **Fault**. Das stört die laufende Funktion bis zum Neustart.
 * GPIO 34..39 sind reine Eingänge: kein Ausgang, kein Pullup/Pulldown (Meldung).
 * Der angezeigte Pegel ist der **echte Pegel am Pin**, auch bei einem Ausgang (zeigt z. B. einen Kurzschluss). Ein Pin, den weder der Debugger noch die Firmware
-  gesetzt hat, steht als „unverändert (Modus unbekannt)“ in der Liste; CS (Ausgang) und Fault (Eingang) trägt die Firmware beim Start ein.
+  gesetzt hat, steht als „unverändert (Modus unbekannt)“ in der Liste; CS (Ausgang) und Fault (Eingang im Slave, Ausgang im Master) trägt die Firmware beim Start ein.
 * GPIO 0, 2, 5, 12 und 15 sind Strapping-Pins: Ein von außen erzwungener Pegel beim Einschalten ändert das Startverhalten (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)).
 
 ## 3. LIN-Master-Befehle (`lin …`)

@@ -161,6 +161,19 @@ static EspGpioPin s_cs_pin(CONFIG_LBA_LIN_CS_PIN, EspGpioPin::OUTPUT,
 );
 #endif
 
+#if CONFIG_LBA_LIN_FAULT_PIN >= 0
+// Fault-Pin in der Master-Rolle: Ausgang, der einen Busfehler der Master-Geräte anzeigt (TIMEOUT, CHECKSUM, ECHO_ERROR, UART_ERROR; siehe
+// LinMaster::set_fault_callback). Dieselbe Polarität wie in der Slave-Rolle: invertiert = High bedeutet Fehler (die LED an GPIO 2 leuchtet),
+// nicht invertiert = Low bedeutet Fehler. EspGpioPin::digital_write(true) legt "kein Fehler" an den Pin, false "Fehler" (wie digital_read() im Kern).
+static EspGpioPin s_fault_out(CONFIG_LBA_LIN_FAULT_PIN, EspGpioPin::OUTPUT,
+#ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
+                              true
+#else
+                              false
+#endif
+);
+#endif
+
 // Transceiver aktivieren (Master). Muss vor der Bus-Prüfung passieren: ein schlafender Treiber hört keinen Verkehr.
 static void master_cs_enable() {
 #if CONFIG_LBA_LIN_CS_PIN >= 0
@@ -243,6 +256,11 @@ static bool start_master() {
       s_mqtt_devices.emplace_back(d->id, d->mqtt_of(dev));
     ESP_LOGI(TAG, LBA_T_MAIN_MASTER_DEV_STARTED, d->id, d->version);
   }
+#if CONFIG_LBA_LIN_FAULT_PIN >= 0
+  s_fault_out.setup();
+  s_fault_out.digital_write(true);  // kein Fehler
+  s_master->set_fault_callback([](bool fault) { s_fault_out.digital_write(!fault); });  // im Master-Task, gpio_set_level ist thread-sicher
+#endif
   s_master->start_task(0, 24);
   ESP_LOGI(TAG, LBA_T_MAIN_ROLE_MASTER, CONFIG_LBA_ROLE_PIN);
   return true;
@@ -783,6 +801,7 @@ extern "C" void app_main(void) {
 #endif
     s_pins = new PinControl(make_gpio_pin_hw(), prot);
     // Pins, die die Firmware selbst setzt (änderbar, stört dann die laufende Funktion bis zum Neustart): CS in beiden Rollen, Fault im Slave
+    // als Eingang, im Master als Ausgang
 #if CONFIG_LBA_LIN_CS_PIN >= 0
     s_pins->note(CONFIG_LBA_LIN_CS_PIN, PinMode::OUTPUT, PinPull::NONE);
 #endif
@@ -793,6 +812,8 @@ extern "C" void app_main(void) {
 #else
       s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::INPUT, PinPull::UP);
 #endif
+    } else {
+      s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::OUTPUT, PinPull::NONE);
     }
 #endif
   }

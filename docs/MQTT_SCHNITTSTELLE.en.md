@@ -48,7 +48,7 @@ The heater, timer and clock entities are only published once the CP Plus has del
 |---|---|---|
 | `command_result` | `OK <topic>` or `ERROR <topic>: <reason>` | **Not retained.** Acknowledgement of the last command. `<topic>` is the command path without base, e.g. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON` if the CP Plus made a request in the last 90 s and no LIN bus fault is present. |
-| `lin/bus_fault` | `ON`/`OFF` | The LIN driver's fault pin reports an error (only with a configured fault pin, otherwise always `OFF`). |
+| `lin/bus_fault` | `ON`/`OFF` | The LIN driver's fault pin reports an error (only with a configured fault pin, otherwise always `OFF`). Slave role only; in the master the pin is an output without an MQTT topic. |
 | `info/version` | text | Version of the Truma application layer (`TRUMA_INETBOX_VERSION`), e.g. `1.0.52`. The image version is at `<base>/info/version` (adapter topics, see below). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Heater type reported by the CP Plus. `combi6d` = Combi D (diesel). |
 | `info/aircon_present` | `ON`/`OFF` | The CP Plus reports an air conditioner (Aventa). |
@@ -422,7 +422,8 @@ Reasons for `ERROR`:
 | Binary sensor | Compressor running, Door, Condenser fan running | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
 | Binary sensor | Online | `diagnostics.alive` |
 | Binary sensor (diagnostic) | Fan 1 present, Fan 2 present | `diagnostics.fan1_available`, `diagnostics.fan2_available` |
-| Sensor | Power source, Error code, Error | `status.power_source`, `diagnostics.error_code`, `diagnostics.error` |
+| Sensor | Power source, Error | `status.power_source`, `diagnostics.error` |
+| Sensor (diagnostic) | Error code | `diagnostics.error_code` |
 
 `lock`, `c_mode`, `sync` and `page` have no entity, they appear only in the JSON. All entities except "Online" additionally depend on `availability` and count as unavailable with `offline`; "Online" depends
 only on the adapter (`<base>/status`).

@@ -167,13 +167,18 @@ The LIN bus adapter is connected in **parallel** to the LIN bus, just like an ac
 | RS485 | UART1 | TX 25, RX 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` | 9600 baud, 8N1, half duplex, no DE/RE pin |
 | Role switching | – | 27 | `LBA_ROLE_PIN` | high = master, high impedance = slave |
 | CS/SLP of the LIN driver | – | 4 (`-1` = off) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | both roles |
-| Fault of the LIN driver (optional) | – | 2 (`-1` = off), inverted | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | slave only |
+| Fault of the LIN driver (optional) | – | 2 (`-1` = off), inverted | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | both roles (slave: input, master: output) |
 
 **Fault pin:** The default is **GPIO 2** (many ESP32 boards have the on-board LED there), **inverted**. The pin is an input with **pull-down**: low = no fault,
 high = fault. The LED therefore lights only while a fault is reported, not permanently. Without `_INVERTED` the pin is an input with **pull-up** (high = no fault,
-low = fault); on GPIO 2 the LED would then light at idle. The pin is evaluated **only in the slave role**: on a fault the core discards the LIN frames, and
-MQTT reports `lin/bus_fault` = `ON`. The firmware only **reads** the pin; where the fault signal comes from is up to the hardware (an active-high signal is the precondition for
-the default). With `LBA_LIN_FAULT_PIN = -1` the function is off.
+low = fault); on GPIO 2 the LED would then light at idle. With `LBA_LIN_FAULT_PIN = -1` the function is off.
+
+* **Slave role:** the pin is an **input**. On a fault the core discards the LIN frames, and MQTT reports `lin/bus_fault` = `ON`. The firmware only **reads** the pin; where the
+  fault signal comes from is up to the hardware (an active-high signal is the precondition for the default).
+* **Master role:** the pin is an **output** with the same polarity (inverted: high = fault, the LED lights). It shows an error on the bus: a sequence of a master device ends with
+  `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` or `UART_ERROR`. The fault stays until a master device has completed a sequence successfully. With several active devices the next
+  working device therefore clears the fault of a failed one, and the LED blinks on every pass. An invalid request (`INVALID`, the bus was not touched) changes nothing.
+  There is no MQTT topic for it.
 
 **Strapping pins (0, 2, 5, 12, 15):** They define the boot behaviour at power-up. According to the ESP32 datasheet GPIO 2 must be low or open to flash over USB (download mode);
 a fault signal that holds the pin high at power-up can prevent flashing. For CS and other pins avoid strapping pins where possible.

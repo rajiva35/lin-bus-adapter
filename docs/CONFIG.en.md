@@ -23,7 +23,7 @@ Values can also be placed beforehand in `sdkconfig.defaults` or a `sdkconfig.def
 | `LBA_LIN_UART_NUM`, `_TX_PIN`, `_RX_PIN` | UART2, 17, 16 | LIN UART and pins ([LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)) |
 | `LBA_LIN_CS_PIN`, `_INVERTED` | 4, no | CS/SLP pin of the LIN driver (`-1` = not connected). Applies in **both roles** |
 | `LBA_LIN_CS_WAKE_MS` | 10 | wait after activating the CS pin in the master before the bus check starts |
-| `LBA_LIN_FAULT_PIN`, `_INVERTED` | 2, yes | fault pin of the LIN driver (slave only, `-1` = off). Inverted: input with pull-down, high = fault (the LED on GPIO 2 lights only on a fault); not inverted: pull-up, low = fault. GPIO 2 is a strapping pin ([LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)) |
+| `LBA_LIN_FAULT_PIN`, `_INVERTED` | 2, yes | fault pin of the LIN driver (`-1` = off). Slave: input, master: output for bus errors. Inverted: pull-down, high = fault (the LED on GPIO 2 lights only on a fault); not inverted: pull-up, low = fault. GPIO 2 is a strapping pin ([LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)) |
 | `LBA_BOOT_FAIL_LIMIT` | 3 | start protection: crashes in a row after which the next start ignores the saved configuration and role (safe mode, `0` = off). See [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md) |
 | `LBA_BOOT_STABLE_S` | 30 | seconds after which a start counts as successful and the failed-start counter is reset |
 | `LBA_ROLE_PIN` | 27 | GPIO for role switching |

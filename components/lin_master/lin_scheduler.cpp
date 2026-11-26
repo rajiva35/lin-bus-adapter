@@ -33,6 +33,21 @@ void LinMaster::add_device(MasterDevice *dev) {
 
 static bool slot_valid(const Slot &s) { return s.count >= 1 && s.count <= kMaxSequenceSteps; }
 
+void LinMaster::update_fault_(const std::vector<Result> &res) {
+  bool fault = false, all_ok = !res.empty();
+  for (const auto &r : res) {
+    if (is_bus_fault(r.status))
+      fault = true;
+    if (r.status != Status::OK)
+      all_ok = false;
+  }
+  // Fehler: setzen. Alles OK: löschen (jedes Gerät, auch ein anderes als das fehlgeschlagene). Nur INVALID: keine Aussage über den Bus.
+  if (!fault && !all_ok)
+    return;
+  if (bus_fault_.exchange(fault) != fault && fault_cb_)
+    fault_cb_(fault);
+}
+
 void LinMaster::run_slot_(MasterDevice &dev, const Slot &slot, int stat_index, uint32_t now_ms) {
   const int64_t t0 = esp_timer_get_time();
   std::vector<Result> res;
@@ -58,6 +73,7 @@ void LinMaster::run_slot_(MasterDevice &dev, const Slot &slot, int stat_index, u
     st.max_late_ms = std::max(st.max_late_ms, st.last_late_ms);
     st.max_bus_ms = std::max(st.max_bus_ms, bus_ms);
   }
+  update_fault_(res);
   dev.on_done(slot, res.data(), res.size(), now_ms);  // ohne gehaltene Sperre des Masters
 }
 

@@ -5,6 +5,7 @@
 //
 // Threading: execute() ist durch einen Mutex serialisiert und darf aus jedem Task aufgerufen werden. Über submit()
 // eingereihte Aufträge und die Geräte (MasterDevice::next/on_done, Scheduler in lin_scheduler.cpp) werden im Master-Task abgearbeitet.
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -203,7 +204,8 @@ class LinMaster {
   size_t run_pending();  // arbeitet die Queue synchron ab (vom Task und in Tests benutzt)
   // Name und Stack-Größe des Master-Tasks (start_task); der Konsolenbefehl "status" liest den freien Stack über den Namen.
   static constexpr const char *kTaskName = "lin_master";
-  static constexpr uint32_t kTaskStack = 4096;
+  // 6144 statt 4096: am Gerät lag der Tiefstwert bei 1104 von 4096 Byte frei (73 % belegt, mit Kühlschrank-Gerät), die übrigen Tasks unter 50 %.
+  static constexpr uint32_t kTaskStack = 6144;
   bool start_task(int core = 0, int priority = 24);
 
   // Geräte VOR start_task() anmelden: der Master-Task liest die Liste ohne Sperre.
@@ -218,6 +220,16 @@ class LinMaster {
   // Zähler eines angemeldeten Geräts (nach Name); false = unbekannt. reset = true: danach beginnen alle Zähler und der Zeitraum von vorn
   // (die Anzeige in "master list <id>" gilt so immer für das Intervall seit der letzten Anzeige und bleibt lesbar).
   bool device_stats(const char *name, DeviceStats *out, bool reset = false);
+
+  // Busfehler-Anzeige (Fault-Pin in der Master-Rolle). Nach jeder Sequenz eines Geräts (run_devices/service): ein Fehlschlag (siehe
+  // is_bus_fault) setzt den Fehler, ein vollständig erfolgreicher Durchlauf eines beliebigen Geräts löscht ihn wieder. Mit mehreren Geräten
+  // gilt der Fehler also nur, bis das nächste Gerät erfolgreich gearbeitet hat (die LED blinkt, wenn ein Gerät ausfällt und ein anderes läuft).
+  // Der Rückruf kommt nur bei einer Änderung, im Master-Task und ohne gehaltene Sperre. Vor start_task() setzen.
+  using FaultCallback = std::function<void(bool fault)>;
+  void set_fault_callback(FaultCallback cb) { fault_cb_ = std::move(cb); }
+  bool bus_fault() const { return bus_fault_; }
+  // Zählt als Busfehler: TIMEOUT, CHECKSUM, ECHO_ERROR, UART_ERROR. Nicht: OK und INVALID (ungültiger Auftrag, der Bus wurde nicht berührt).
+  static bool is_bus_fault(Status s) { return s == Status::TIMEOUT || s == Status::CHECKSUM || s == Status::ECHO_ERROR || s == Status::UART_ERROR; }
 
   // Lauscht listen_ms auf dem Bus und liefert die Zahl empfangener Bytes (>0: ein anderer Master/Störung aktiv).
   uint32_t probe_bus(uint32_t listen_ms);
@@ -238,6 +250,7 @@ class LinMaster {
   };
   Result execute_locked(const Request &rq);  // exec_mutex_ muss gehalten werden
   void run_slot_(MasterDevice &dev, const Slot &slot, int stat_index, uint32_t now_ms);
+  void update_fault_(const std::vector<Result> &res);
   Checksum resolve_checksum(const Request &rq) const;
   void wait_frame_gap();
   void finish(const Request &rq, Result &r, int64_t t0_us);
@@ -246,6 +259,8 @@ class LinMaster {
   MasterConfig cfg_;
   Stats stats_;
   TraceCallback trace_;
+  FaultCallback fault_cb_;
+  std::atomic<bool> bus_fault_{false};
   bool up_{false};
   int64_t next_allowed_us_{0};
   std::mutex exec_mutex_;
