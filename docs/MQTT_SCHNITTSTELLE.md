@@ -2,18 +2,19 @@
 
 [🇩🇪 Deutsch](MQTT_SCHNITTSTELLE.md) | [🇬🇧 English](MQTT_SCHNITTSTELLE.en.md)
 
-Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters im Slave-Betrieb (Truma-iNet-Box-Emulation).
+Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters: im Slave-Betrieb die Truma-iNet-Box-Emulation (Abschnitte 1 bis 9), im Master-Betrieb die Master-Geräte (Abschnitt 10).
 
 **Topic-Aufbau.** Der Adapter hat ein **Basis-Topic** (Standard `lin_bus_adapter`, fest im Code, `menuconfig` → *LIN-Bus-Adapter (lba)* → *MQTT*;
-Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Darunter liegen zwei Bereiche:
+Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Darunter liegen drei Bereiche, nach Rolle getrennt:
 
 | Bereich | Topic | Inhalt |
 |---|---|---|
 | Adapter | `<base>/status`, `<base>/info/…`, `<base>/ota/…` | Verfügbarkeit, Image-Version, Rolle, WLAN, Laufzeit, OTA (nur mit `ota.mqtt`). Rollenunabhängig, gibt es auch im Master-Betrieb. |
-| Truma | `<base>/truma/…` | Alle Werte und Befehle der Truma-Anwendung (Heizung, Klima, Timer, Uhr). Gerätekomponenten weiterer Geräte bekommen ein eigenes Unterthema, z. B. später `<base>/dometic_rc10/…`. |
+| Slave | `<base>/slave/truma/…` | Alle Werte und Befehle der Truma-Anwendung (Heizung, Klima, Timer, Uhr). Nur im Slave-Betrieb. |
+| Master | `<base>/master/<id>/…` | Werte und Befehle eines Master-Geräts, z. B. `<base>/master/dom_rc10/…` (Abschnitt 10). Nur im Master-Betrieb und nur für aktive Geräte. |
 
 Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angegeben, `heater/room/mode` bedeutet also
-`lin_bus_adapter/truma/heater/room/mode`. Die Adapter-Topics sind in Abschnitt 2 ausdrücklich als solche gekennzeichnet.
+`lin_bus_adapter/slave/truma/heater/room/mode`. Die Adapter-Topics sind in Abschnitt 2 ausdrücklich als solche gekennzeichnet.
 
 ## 1. Grundregeln
 
@@ -53,7 +54,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
 
-**Adapter-Topics** (`<base>/…`, **nicht** unter `truma/`; im Slave- und im Master-Betrieb vorhanden, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)):
+**Adapter-Topics** (`<base>/…`, **nicht** unter `slave/truma/`; im Slave- und im Master-Betrieb vorhanden, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)):
 
 | Topic | Werte | Beschreibung |
 |---|---|---|
@@ -214,13 +215,13 @@ Der CP Plus braucht Start, Stop und alle Parameter in **einem** Telegramm. Darum
 Beispiel: Timer 07:00–07:45, Raum 20 °C, Eco, kein Warmwasser, Diesel:
 
 ```bash
-mosquitto_pub -t lin_bus_adapter/truma/timer/start/set             -m 07:00
-mosquitto_pub -t lin_bus_adapter/truma/timer/stop/set              -m 07:45
-mosquitto_pub -t lin_bus_adapter/truma/timer/room_temperature/set  -m 20
-mosquitto_pub -t lin_bus_adapter/truma/timer/heating_mode/set      -m eco
-mosquitto_pub -t lin_bus_adapter/truma/timer/water_temperature/set -m off
-mosquitto_pub -t lin_bus_adapter/truma/timer/energy_mix/set        -m diesel
-mosquitto_pub -t lin_bus_adapter/truma/timer/active/set            -m ON      # erst jetzt geht es an den CP Plus
+mosquitto_pub -t lin_bus_adapter/slave/truma/timer/start/set             -m 07:00
+mosquitto_pub -t lin_bus_adapter/slave/truma/timer/stop/set              -m 07:45
+mosquitto_pub -t lin_bus_adapter/slave/truma/timer/room_temperature/set  -m 20
+mosquitto_pub -t lin_bus_adapter/slave/truma/timer/heating_mode/set      -m eco
+mosquitto_pub -t lin_bus_adapter/slave/truma/timer/water_temperature/set -m off
+mosquitto_pub -t lin_bus_adapter/slave/truma/timer/energy_mix/set        -m diesel
+mosquitto_pub -t lin_bus_adapter/slave/truma/timer/active/set            -m ON      # erst jetzt geht es an den CP Plus
 ```
 
 ## 6. Klimaanlage Aventa (`aircon/…`, `aircon_auto/…`)
@@ -332,27 +333,27 @@ ausgeschaltet ist (Soll `0` bzw. `15`); das entspricht dem Verhalten der ESPHome
 mosquitto_sub -v -t 'lin_bus_adapter/#'
 
 # Raumheizung auf 21 °C, Gebläse Boost
-mosquitto_pub -t lin_bus_adapter/truma/heater/room/target_temperature/set -m 21
-mosquitto_pub -t lin_bus_adapter/truma/heater/fan_mode/set -m boost
+mosquitto_pub -t lin_bus_adapter/slave/truma/heater/room/target_temperature/set -m 21
+mosquitto_pub -t lin_bus_adapter/slave/truma/heater/fan_mode/set -m boost
 
 # Raumheizung aus
-mosquitto_pub -t lin_bus_adapter/truma/heater/room/mode/set -m off
+mosquitto_pub -t lin_bus_adapter/slave/truma/heater/room/mode/set -m off
 
 # Warmwasser Boost (80 °C)
-mosquitto_pub -t lin_bus_adapter/truma/heater/water/target_temperature/set -m 80
+mosquitto_pub -t lin_bus_adapter/slave/truma/heater/water/target_temperature/set -m 80
 
 # Gas + 900 W Zusatz
-mosquitto_pub -t lin_bus_adapter/truma/heater/energy_mix/set -m mix_1
+mosquitto_pub -t lin_bus_adapter/slave/truma/heater/energy_mix/set -m mix_1
 
 # CP-Plus-Uhr stellen (ESP-Uhr übertragen) bzw. auf eine Uhrzeit setzen, auch ohne Internet/NTP
-mosquitto_pub -t lin_bus_adapter/truma/clock/sync/set -m PRESS
-mosquitto_pub -t lin_bus_adapter/truma/clock/set_time/set -m 13:45:00
+mosquitto_pub -t lin_bus_adapter/slave/truma/clock/sync/set -m PRESS
+mosquitto_pub -t lin_bus_adapter/slave/truma/clock/set_time/set -m 13:45:00
 
 # CP Plus stellt die ESP-Uhr (SNTP aus)
-mosquitto_pub -t lin_bus_adapter/truma/clock/from_cp/set -m ON
+mosquitto_pub -t lin_bus_adapter/slave/truma/clock/from_cp/set -m ON
 
 # Quittungen beobachten
-mosquitto_sub -v -t lin_bus_adapter/truma/command_result
+mosquitto_sub -v -t lin_bus_adapter/slave/truma/command_result
 ```
 
 ## 9. Fehlersuche
@@ -364,3 +365,86 @@ mosquitto_sub -v -t lin_bus_adapter/truma/command_result
 | `ERROR …: not accepted …` | Noch keine Statusdaten vom CP Plus (Heizungstyp unbekannt). |
 | Befehl auf `…/set` passiert gar nichts, keine Quittung | Befehl wurde **retained** gesendet (wird ignoriert) oder das Topic ist falsch geschrieben. |
 | Werte werden nach Neustart der Bridge erst nach einigen Sekunden aktuell | Normal: zuerst kommen die zwischengespeicherten Zustände, aktuelle Werte erst nach den ersten CP-Plus-Frames. |
+
+## 10. Master-Geräte (`master/<id>/…`)
+
+Im Master-Betrieb stellt jedes **aktive** Master-Gerät mit MQTT-Schnittstelle seine Werte unter `<base>/master/<id>/…` bereit (`<id>` ist die Kennung des Geräts, z. B. `dom_rc10`; aktiv wird es mit `dev.<id>`,
+siehe [MASTER_DEVICES.md](MASTER_DEVICES.md)). In Home Assistant erscheint es als eigenes Gerät `<node_id>_<id>`, verbunden mit dem Adapter. Die Regeln aus Abschnitt 1 gelten sinngemäß:
+Befehle auf `…/set`, **nicht retained** (retained Befehle werden ignoriert), Groß-/Kleinschreibung egal.
+
+Diese Topics hat jedes Master-Gerät mit MQTT (relativ zu `<base>/master/<id>/`):
+
+| Topic | Richtung | Inhalt |
+|---|---|---|
+| `state` | Zustand | Alle Werte als ein JSON-Objekt, retained (QoS 0), nur bei Änderung, nach jedem Reconnect vollständig |
+| `availability` | Zustand | `online` / `offline`, retained: ob das Gerät am Bus antwortet |
+| `<name>/set` | Befehl | Die Befehle des Geräts (siehe dort), nicht retained |
+| `command_result` | Quittung | Eine Zeile je Befehl, nicht retained: `OK master/<id>/<name>/set` oder `ERROR master/<id>/<name>/set: <Grund>` (Pfad ohne Basis-Topic) |
+
+### Dometic RC 10 (`master/dom_rc10/…`)
+
+Der Adapter liest den Status des Kühlschranks alle 2 Sekunden und veröffentlicht Änderungen. Antwortet der Kühlschrank dreimal in Folge nicht, ist er `offline`; mit dem ersten gültigen Status wieder `online`.
+Die Werte stammen aus Frame `0x0C`, siehe [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md).
+
+Beispiel für `state`:
+
+```json
+{"status":{"power_on":true,"power_source":"DC12","user_mode":"performance","set_step":3,"compressor_on":true,"condenser_fan_on":true,"door_status":false},
+ "diagnostics":{"alive":"online","error_code":0,"error":"none","fan1_available":true,"fan2_available":false,"lock":false,"c_mode":true,"sync":false,"page":0}}
+```
+
+| Feld | Werte |
+|---|---|
+| `status.power_on` | `true` = eingeschaltet |
+| `status.power_source` | `AC`, `DC12`, `DC24`, `unknown` |
+| `status.user_mode` | `performance`, `silent`, `turbo`, `unknown` |
+| `status.set_step` | Kühlstufe 1 bis 5 (0 = nicht plausibel gelesen) |
+| `status.compressor_on`, `status.condenser_fan_on` | Kompressor bzw. Verflüssigerlüfter läuft |
+| `status.door_status` | `true` = Tür offen |
+| `diagnostics.alive` | `online` / `offline` (wie `availability`; bei `offline` stehen in `status` die zuletzt gelesenen Werte) |
+| `diagnostics.error_code`, `diagnostics.error` | Fehlercode 0 bis 127 und Klartext (`none`, `W04 No connection to CI master`, `unknown` für nicht beschriebene Codes). Texte immer englisch. |
+| `diagnostics.fan1_available`, `diagnostics.fan2_available` | Lüfter 1 / 2 vorhanden |
+| `diagnostics.lock`, `diagnostics.c_mode`, `diagnostics.sync`, `diagnostics.page` | Bits aus Statusbyte D7 (nur lesen), Seite 0 bis 3 |
+
+Befehle:
+
+| Topic | Payload | Wirkung |
+|---|---|---|
+| `power/set` | `ON`, `OFF` | Kühlschrank ein- oder ausschalten |
+| `mode/set` | `performance`, `silent`, `turbo` | Betriebsart |
+| `setting/set` | `1` bis `5` | Kühlstufe |
+
+Ablauf eines Befehls: Der Adapter liest zuerst den Status frisch, ändert nur das Gewünschte, sendet es mit dem SYNC-Impuls und liest zur Kontrolle zurück (höchstens drei Versuche). Mehrere Befehle kurz hintereinander
+werden zu einem Schreibvorgang zusammengefasst. Ist der Zielwert schon erreicht, wird nichts geschrieben und mit `OK` quittiert. Die Quittung `OK` heißt: Der Kühlschrank meldet den neuen Wert.
+
+Gründe bei `ERROR`:
+
+| Grund | Bedeutung |
+|---|---|
+| `offline` | Der Kühlschrank antwortet nicht; es wird nichts auf Vorrat gehalten |
+| `invalid value` | Payload ungültig (z. B. `setting/set` mit `6`) |
+| `no status` | Der frische Status vor dem Schreiben konnte nicht gelesen werden; es wurde nichts geschrieben |
+| `not applied` | Nach drei Versuchen meldet der Kühlschrank den Wert nicht |
+
+**Home-Assistant-Entitäten** (Gerät „Dometic RC 10“):
+
+| Typ | Name | Quelle |
+|---|---|---|
+| Switch | Power | `status.power_on`, Befehl `power/set` |
+| Select | Mode, Setting | `status.user_mode` / `status.set_step`, Befehle `mode/set` / `setting/set` |
+| Binary Sensor | Compressor running, Door, Condenser fan running | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
+| Binary Sensor | Online | `diagnostics.alive` |
+| Binary Sensor (Diagnose) | Fan 1 present, Fan 2 present | `diagnostics.fan1_available`, `diagnostics.fan2_available` |
+| Sensor | Power source, Error code, Error | `status.power_source`, `diagnostics.error_code`, `diagnostics.error` |
+
+`lock`, `c_mode`, `sync` und `page` haben keine Entität, sie stehen nur im JSON. Alle Entitäten außer „Online“ sind zusätzlich von `availability` abhängig und gelten bei `offline` als nicht verfügbar; „Online“ hängt nur
+am Adapter (`<base>/status`).
+
+Beispiele:
+
+```
+mosquitto_sub -v -t 'lin_bus_adapter/master/dom_rc10/#'
+mosquitto_pub -t lin_bus_adapter/master/dom_rc10/power/set   -m OFF
+mosquitto_pub -t lin_bus_adapter/master/dom_rc10/mode/set    -m silent
+mosquitto_pub -t lin_bus_adapter/master/dom_rc10/setting/set -m 4
+```

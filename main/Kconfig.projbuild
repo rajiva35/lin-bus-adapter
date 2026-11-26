@@ -44,7 +44,7 @@ menu "LIN-Bus-Adapter (lba)"
             string "Base topic"
             default "lin_bus_adapter"
             help
-                Root of all topics, without a trailing slash. The Truma values are below it in <base>/truma/...
+                Root of all topics, without a trailing slash. The Truma values are below it in <base>/slave/truma/...
         config LBA_HA_DISCOVERY
             bool "Send Home Assistant MQTT discovery"
             default y

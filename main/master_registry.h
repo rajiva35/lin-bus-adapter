@@ -15,6 +15,7 @@
 #include "config.h"
 #include "lin_master.h"
 #include "lin_profile.h"
+#include "master_device_mqtt.h"
 
 namespace lin_bus_adapter {
 
@@ -36,7 +37,7 @@ constexpr bool master_id_valid(const char *id) {
 }
 
 struct MasterDeviceDesc {
-  const char *id;       // z. B. "dom_rc10": Konfiguration (dev.<id>), MQTT-Topics (<base>/<id>/...), Name des MasterDevice
+  const char *id;       // z. B. "dom_rc10": Konfiguration (dev.<id>), MQTT-Topics (<base>/master/<id>/...), Name des MasterDevice
   const char *name;     // Anzeigename ("Dometic RC 10")
   const char *version;  // Version des Geräte-Codes (MQTT <base>/<id>/info/version)
   lin::LinProfile profile;
@@ -44,6 +45,8 @@ struct MasterDeviceDesc {
   lin::MasterDevice *(*create)();  // legt die Instanz an (nur für aktive Geräte); name() der Instanz == id
   // Home-Assistant-Discovery des Geräts (alle Entitäten, wie sie bei aktivem Gerät aussehen). nullptr = keine Entitäten.
   void (*discovery)(const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out);
+  // MQTT-Schnittstelle der Instanz (Werte veröffentlichen, Befehle annehmen) oder nullptr. Ohne RTTI: das Gerät wandelt seinen Zeiger selbst um.
+  MqttDevice *(*mqtt_of)(lin::MasterDevice *dev) = nullptr;
 };
 
 using MasterTable = std::vector<const MasterDeviceDesc *>;

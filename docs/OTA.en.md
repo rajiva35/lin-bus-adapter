@@ -22,7 +22,7 @@ console) or via RS485 (`#:CW>#`).
 | `ota_1` | app | `0x210000` | `0x1F0000` (2,031,616 bytes) | app slot B |
 
 The table ends exactly at 4 MB and has **no reserve** for further partitions. More NVS or an additional configuration partition come at the expense of
-**both** slots. Space (last reported build, 19 Nov 2026): the image (1,291,537 bytes) uses 63.6 % of a slot, 740,079 bytes (about 723 KiB) are free. The size of the `.bin` file is what counts; it can be a few dozen bytes above the reported value.
+**both** slots. Space (last reported build): the image (1,322,909 bytes) uses 65.1 % of a slot, 708,707 bytes (about 692 KiB) are free. The size of the `.bin` file is what counts; it can be a few dozen bytes above the reported value.
 
 ## 2. Prerequisite: partition table and bootloader (once, via USB)
 

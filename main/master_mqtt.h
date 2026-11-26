@@ -1,15 +1,17 @@
 #pragma once
 // MQTT im Master-Betrieb: Verfügbarkeit (status), Info-Topics und die Home-Assistant-Discovery des Adapter-Geräts.
-// Die Truma-Topics und -Entitäten (TrumaBridge) gibt es nur im Slave-Betrieb; Topics und Entitäten der einzelnen
-// Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu. Der Adapter selbst erscheint in HA immer, auch ohne Master-Geräte.
+// Die Truma-Topics und -Entitäten (TrumaBridge, <base>/slave/truma/...) gibt es nur im Slave-Betrieb. Master-Geräte mit MQTT (MqttDevice)
+// liegen unter <base>/master/<id>/...: MasterMqtt abonniert ihre Befehle, leitet sie in die Main-Loop und veröffentlicht ihre Werte. Der Adapter selbst erscheint in HA immer, auch ohne Master-Geräte.
 #include <atomic>
 #include <deque>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
 #include "adapter_commands.h"
 #include "adapter_discovery.h"
+#include "master_device_mqtt.h"
 #include "mqtt_transport.h"
 
 namespace lin_bus_adapter {
@@ -31,6 +33,8 @@ class MasterMqtt : public MqttListener {
   // Discovery-Nachrichten der Master-Geräte (build_master_discovery: aktive mit Entitäten, inaktive leer = entfernen). Vor dem Start des Netzwerks
   // aufrufen, nicht danach (kein Schutz gegen den MQTT-Task).
   void add_discovery(const std::vector<DiscoveryMessage> &m) { discovery_.insert(discovery_.end(), m.begin(), m.end()); }
+  // Ein aktives Master-Gerät mit MQTT (Wurzel <base>/master/<id>). Wie add_discovery: vor dem Start des Netzwerks aufrufen.
+  void add_device(const std::string &id, MqttDevice *d) { devs_.push_back({id, d, cfg_.base_topic + "/master/" + id}); }
 
  private:
   MqttTransport *transport_;
@@ -45,6 +49,28 @@ class MasterMqtt : public MqttListener {
   bool synced_{false};
   std::deque<std::string> sub_pending_;  // noch nicht erfolgreich abonniert (HA-Status, Adapter-Befehle)
   AdapterCommands *commands_{nullptr};
+
+  struct Dev {
+    std::string id;
+    MqttDevice *dev;
+    std::string root;  // <base>/master/<id>
+  };
+  struct Out {
+    std::string topic, payload;
+    bool retained;
+  };
+  std::vector<Dev> devs_;
+  std::mutex rx_mu_;  // schützt dev_rx_ (MQTT-Task schreibt, Main-Loop liest)
+  struct Rx {
+    size_t dev;          // Index in devs_
+    std::string suffix;  // Endstück ohne Wurzel
+    std::string payload;
+  };
+  std::deque<Rx> dev_rx_;  // eingetroffene Geräte-Befehle, nicht retained
+  std::deque<Out> dev_out_;  // noch nicht erfolgreich veröffentlicht (nur Main-Loop)
+  bool dev_full_{true};      // nächste Abfrage der Geräte liefert alle retained Werte (nach dem Verbinden)
+  static constexpr size_t kMaxDevRx = 16;
+  static constexpr size_t kMaxDevOut = 64;
 };
 
 }  // namespace lin_bus_adapter

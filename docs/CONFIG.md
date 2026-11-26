@@ -36,7 +36,7 @@ Werte lassen sich auch vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.defau
 | `LBA_LIN_CORE_LOG_LEVEL` | 5 (DEBUG) | Welche Meldungen der LIN-Kern **einkompiliert** (Übersetzungszeit, ESPHome-Skala 3 INFO … 7 VERY_VERBOSE). Gedruckt wird, was der Laufzeit-Level zulässt. 6/7 sind sehr gesprächig, nur zum Messen; 7 enthält zusätzlich die Heizungs-Statusframes. Der Observer (Sniffer) ist davon unabhängig und gibt Frames immer als INFO aus |
 | `LBA_WIFI_TX_POWER_DBM`, `LBA_HOSTNAME` | 17, `lin-bus-adapter` | WLAN-Sendeleistung, Hostname |
 | `LBA_MQTT_CLIENT_ID` | `lin-bus-adapter` | Bei mehreren Adaptern im selben Netz **eindeutig** wählen, am einfachsten ohne Neubau mit `cfg set id.suffix <name>` (siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)) |
-| `LBA_MQTT_BASE_TOPIC` | `lin_bus_adapter` | Wurzel aller Topics; Truma-Werte unter `<base>/truma/…`, Adapter-Werte unter `<base>/status` und `<base>/info/…` |
+| `LBA_MQTT_BASE_TOPIC` | `lin_bus_adapter` | Wurzel aller Topics; Truma-Werte unter `<base>/slave/truma/…`, Master-Geräte unter `<base>/master/<id>/…`, Adapter-Werte unter `<base>/status` und `<base>/info/…` |
 | `LBA_HA_DISCOVERY`, `_PREFIX` | an, `homeassistant` | Home-Assistant-Discovery |
 | `LBA_NODE_ID`, `LBA_DEVICE_NAME` | `lin_bus_adapter`, `LIN-Bus-Adapter` | Gerätekennung und `unique_id`-Präfix in HA (die Truma erscheint als Gerät `<node_id>_truma`), Anzeigename. Bei mehreren Adaptern eindeutig wählen oder mit `id.suffix` erweitern |
 | `LBA_NTP_SERVER` | `pool.ntp.org` | SNTP-Server |

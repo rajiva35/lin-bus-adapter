@@ -96,6 +96,7 @@ static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ct
 // --- Master
 static lin::LinMaster *s_master = nullptr;
 static MasterMqtt *s_master_mqtt = nullptr;
+static std::vector<std::pair<std::string, MqttDevice *>> s_mqtt_devices;  // aktive Master-Geräte mit MQTT (id, Schnittstelle)
 static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
 static MasterCommandContext s_master_cmd;          // Befehl "master"
 static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
@@ -236,7 +237,10 @@ static bool start_master() {
   s_master->add_device(s_hdr);  // vor start_task(): die Geräteliste wird im Master-Task ohne Sperre gelesen
 #endif
   for (const MasterDeviceDesc *d : s_master_boot_sel.active_devices()) {  // ebenfalls vor start_task()
-    s_master->add_device(d->create());  // Instanzen leben bis zum Neustart
+    lin::MasterDevice *dev = d->create();  // Instanzen leben bis zum Neustart
+    s_master->add_device(dev);
+    if (d->mqtt_of != nullptr && d->mqtt_of(dev) != nullptr)
+      s_mqtt_devices.emplace_back(d->id, d->mqtt_of(dev));
     ESP_LOGI(TAG, LBA_T_MAIN_MASTER_DEV_STARTED, d->id, d->version);
   }
   s_master->start_task(0, 24);
@@ -714,6 +718,8 @@ extern "C" void app_main(void) {
     ac.ota_mqtt = ota_mqtt;
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
     s_master_mqtt->add_discovery(build_master_discovery(master_device_table(), s_master_boot_sel, ac));  // aktive Geräte; inaktive werden entfernt
+    for (const auto &m : s_mqtt_devices)
+      s_master_mqtt->add_device(m.first, m.second);
     if (ota_mqtt)
       s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };

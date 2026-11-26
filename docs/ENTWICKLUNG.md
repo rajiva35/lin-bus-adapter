@@ -31,6 +31,10 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   role.*, console*.cpp,       Rollenwahl (NVS, IO27), USB-Konsole, Debug-Befehle, RS485-Parser und -Port,
   debug_commands.*, rs485*,   MQTT im Master-Betrieb
   master_mqtt.*
+  master_registry.*, master_devices.*, master_commands.*  Registry der Master-Geräte (Descriptor, Schalter `dev.<id>`, Verträglichkeit), Tabelle der Geräte, Konsolenbefehl `master`
+  master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein
+  dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)
+  dometic_fridge.*, dometic_discovery.cpp  Dometic-Kühlschrank: Gerät (Status lesen, Schreiben mit SYNC-Impuls, MQTT) und HA-Discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 0x1F0000 = 1984 KB)
 components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (update-external.sh), drei Dateien gepatcht
 patches/                      truma_observer_log.patch (Observer-Log, siehe PORTIERUNG.md)
@@ -66,7 +70,7 @@ Markenrechtlich geprüft ist nichts.
 **Versionen:**
 - **Image-Version** (laufendes Binary): `PROJECT_VER` aus `CMakeLists.txt` → `esp_app_desc_t.version`, MQTT: `<Basis>/info/version`, Home Assistant `sw_version`.
 - **Adapter-Version** (Hardware-Version): `LBA_ADAPTER_VERSION` in `main/lba_version.h`, Home Assistant `hw_version` (nicht auf MQTT).
-- **Truma-Anwendungsschicht**: `TRUMA_INETBOX_VERSION` (MQTT: `<Basis>/truma/info/version`).
+- **Truma-Anwendungsschicht**: `TRUMA_INETBOX_VERSION` (MQTT: `<Basis>/slave/truma/info/version`).
 
 ## Flashen beim Entwickeln (esptool.py)
 
@@ -100,7 +104,7 @@ Wer einen Schritt am Gerät bestätigt oder eine Abweichung findet, trägt das d
 ## Tests (ohne ESP32)
 
 ```bash
-host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Master-Devices (Registry), Pins/Start-Schutz, Uhr, MasterMqtt, Adapter-Kennung/OTA-Steuerung, GitHub-OTA, OTA
+host_test/run_tests.sh            # Bridge, LIN-Slave, LIN-Master, RS485, Netz/RS485-Befehle, Konsole, Konfiguration, Master-Devices (Registry), Dometic-Kühlschrank, Pins/Start-Schutz, Uhr, MasterMqtt, Adapter-Kennung/OTA-Steuerung, GitHub-OTA, OTA
 host_test/compile_core.sh 7       # LIN-Kern bei Log-Level 7 übersetzen (auch 0, 3, 5, 6)
 host_test/syntax_check_main.sh    # Übersetzungscheck der ESP-IDF-Dateien gegen API-Stubs, je Sprache, mit -O2 und -Werror=format-truncation wie der IDF-Build (kein echter Build!)
 tools/check_texts.sh             # Sprachtabellen: gleiche Texte und printf-Platzhalter in allen Sprachen (läuft auch in run_tests.sh), siehe LANGUAGE.md

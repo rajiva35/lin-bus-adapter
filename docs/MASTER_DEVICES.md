@@ -8,7 +8,7 @@ wie sie in der Firmware verwaltet werden. Wie man ein neues Gerät baut: [MASTER
 ## 1. Grundsatz
 
 * Ein Master-Device ist **fester Teil der Firmware**. Alles Gerätespezifische steht als `constexpr` im Quelltext des Geräts: Name, Version, die LIN-Leitung
-  (Baudrate, Stoppbits, Prüfsumme, Break, Delimiter), die benutzten Frame-IDs und Verhaltenswerte wie der Heartbeat. Zur Laufzeit ist **nichts** davon änderbar.
+  (Baudrate, Stoppbits, Prüfsumme, Break, Delimiter), die benutzten Frame-IDs und Verhaltenswerte wie der Lesetakt. Zur Laufzeit ist **nichts** davon änderbar.
 * Veränderbar ist **genau ein Wert je Gerät**: der Schalter `dev.<id>` (ein/aus), also der Schlüssel selbst. Er liegt im NVS (`cfg save`), überlebt ein OTA und gilt **nach `reboot`**.
   Standard ist **aus**; im NVS steht nur, was vom Standard abweicht.
 * Geändert wird er nur über die **USB-Konsole** (`cfg`). Nicht über RS485, nicht über MQTT oder Home Assistant.
@@ -21,11 +21,11 @@ master                 alle Geräte der Firmware (Kurzform)
 master list <id>       ein Gerät mit Einstellung und Scheduler-Zählern
 ```
 
-Beispiel (Aufbau-Stand):
+Beispiel:
 
 ```
 1 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
-dom_rc10  Dometic RC 10  v0.0.1
+dom_rc10  Dometic RC 10  v0.1.0
   Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
   Zustand: aus
 ```
@@ -75,10 +75,14 @@ Bus-Prüfung abgelehnt), zeigt `master list` `an, nicht gestartet (Adapter läuf
 
 Der Adapter meldet **nur aktive** Master-Devices. Für **inaktive** Geräte veröffentlicht er bei jedem Verbinden **leere retained Nachrichten** auf den Discovery-Topics
 der Entitäten (wie bei `ota.mqtt` aus). So verschwinden früher angelegte Entitäten aus Home Assistant. Jedes aktive Gerät erscheint als eigenes HA-Gerät.
-Das Gerät `dom_rc10` hat im Aufbau-Stand noch keine Entitäten.
+Das Gerät `dom_rc10` bringt 12 Entitäten mit (Liste in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
 
-**Offen:** Im **Slave-Betrieb** wird diese Aufräum-Nachricht noch nicht gesendet (dort läuft die Truma-Bridge). Entitäten, die ein früherer Master-Lauf angelegt hat,
-bleiben dort stehen, bis das Gerät mit Entitäten umgesetzt ist und dieser Pfad mit angeschlossen wird.
+**MQTT-Topics:** Ein Gerät, das Werte veröffentlicht und Befehle annimmt, erbt zusätzlich von `MqttDevice` (`main/master_device_mqtt.h`) und meldet sich im Descriptor (`mqtt_of`). `MasterMqtt` legt
+seine Topics unter `<base>/master/<id>/…` an, abonniert die Befehle, reicht sie in die Main-Loop weiter und veröffentlicht die Werte (mit Wiederholung, wenn der Broker nicht annimmt). Das Gerät kennt nur Endstücke wie `state` oder `power/set`.
+Schnittstelle und Topics des Kühlschranks: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10.
+
+**Offen:** Im **Slave-Betrieb** wird diese Aufräum-Nachricht noch nicht gesendet (dort läuft die Truma-Bridge). Entitäten, die ein früherer Master-Lauf angelegt hat
+(z. B. die des Kühlschranks), bleiben dort stehen, bis der Adapter wieder als Master läuft und das Gerät ausgeschaltet (`dev.<id>` aus) und neu gestartet ist.
 
 ## 6. Scheduler
 
@@ -99,7 +103,10 @@ Der Debugger ruft `execute()` weiter direkt auf (Bus-Mutex) und ist kein Gerät 
 |---|---|
 | `main/master_registry.*` | Descriptor (`MasterDeviceDesc`), Verträglichkeit, Schreibwächter `check_master_enable`, Auswahl `resolve_master_devices`, Zustände, Discovery (reine Logik) |
 | `main/master_devices.*` | Tabelle der Geräte in dieser Firmware (Reihenfolge = Vorrang bei Konflikten) |
-| `main/dometic_fridge.*` | Gerät `dom_rc10` (Gerüst): Profil und IDs als `constexpr` |
+| `main/master_device_mqtt.h` | `MqttDevice`: MQTT-Schnittstelle eines Geräts (Befehls-Endstücke, Befehl annehmen, Werte liefern) |
+| `main/dometic_proto.*` | Dometic-Kühlschrank: Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Fehlertexte, JSON) |
+| `main/dometic_fridge.*` | Gerät `dom_rc10`: Profil und IDs als `constexpr`, Status lesen, Schreiben mit SYNC-Impuls, `MqttDevice` |
+| `main/dometic_discovery.cpp` | Home-Assistant-Discovery des Kühlschranks |
 | `main/master_commands.*` | Konsolenbefehl `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, Frame-ID-Masken |
 | `components/lin_master/lin_scheduler.cpp` | Scheduler, Zähler |

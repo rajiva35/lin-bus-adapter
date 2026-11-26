@@ -1,0 +1,111 @@
+// Home-Assistant-Discovery des Dometic-Kühlschranks: ein eigenes Gerät (via_device = der Adapter) mit den Entitäten unten.
+// Alle Werte kommen aus einem retained JSON (<base>/master/dom_rc10/state), Befehle gehen auf <base>/master/dom_rc10/<name>/set.
+// lock, c_mode, sync und page stehen nur im JSON, sie haben keine Entität.
+#include "dometic_fridge.h"
+#include "json.h"
+
+namespace lin_bus_adapter {
+
+namespace {
+
+struct Ctx {
+  const AdapterDiscoveryConfig &cfg;
+  std::string root;  // <base>/master/dom_rc10
+  std::string node;  // <node_id>_dom_rc10
+};
+
+Json device_block(const Ctx &c) {
+  Json dev;
+  dev.arr("identifiers", {c.node});
+  dev.s("name", DometicFridge::kName).s("manufacturer", "Dometic").s("model", "RC 10").s("sw_version", DometicFridge::kVersion);
+  dev.s("via_device", c.cfg.node_id);
+  return dev;
+}
+
+// Gemeinsame Felder. with_device_availability == false: nur die Verfügbarkeit des Adapters (Entität "Online").
+Json base(const Ctx &c, const char *object, const char *name, bool with_device_availability) {
+  Json j;
+  j.s("name", name).s("unique_id", c.node + "_" + object);
+  Json a1;
+  a1.s("topic", c.cfg.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
+  std::string av = "[" + a1.str();
+  if (with_device_availability) {
+    Json a2;
+    a2.s("topic", c.root + "/availability").s("payload_available", "online").s("payload_not_available", "offline");
+    av += "," + a2.str();
+  }
+  av += "]";
+  j.raw("availability", av);
+  if (with_device_availability)
+    j.s("availability_mode", "all");
+  j.s("state_topic", c.root + "/state");
+  Json dev = device_block(c);
+  j.obj("device", dev);
+  return j;
+}
+
+DiscoveryMessage msg(const Ctx &c, const char *component, const char *object, const Json &j) {
+  return DiscoveryMessage{c.cfg.discovery_prefix + "/" + component + "/" + c.node + "/" + object + "/config", j.str()};
+}
+
+std::string onoff(const char *path) { return std::string("{{ 'ON' if ") + path + " else 'OFF' }}"; }
+
+void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const std::string &tmpl, const char *dev_class,
+            bool diagnostic, bool device_availability = true) {
+  Json j = base(c, object, name, device_availability);
+  j.s("value_template", tmpl);
+  if (dev_class != nullptr)
+    j.s("device_class", dev_class);
+  if (diagnostic)
+    j.s("entity_category", "diagnostic");
+  out->push_back(msg(c, "binary_sensor", object, j));
+}
+
+}  // namespace
+
+void dometic_rc10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
+  const Ctx c{cfg, cfg.base_topic + "/master/" + DometicFridge::kId, cfg.node_id + "_" + DometicFridge::kId};
+
+  {  // Switch Power
+    Json j = base(c, "power", "Power", true);
+    j.s("value_template", onoff("value_json.status.power_on")).s("command_topic", c.root + "/power/set");
+    j.s("payload_on", "ON").s("payload_off", "OFF").s("state_on", "ON").s("state_off", "OFF");
+    out->push_back(msg(c, "switch", "power", j));
+  }
+  {  // Select Mode
+    Json j = base(c, "mode", "Mode", true);
+    j.s("value_template", "{{ value_json.status.user_mode }}").s("command_topic", c.root + "/mode/set");
+    j.arr("options", {"performance", "silent", "turbo"});
+    out->push_back(msg(c, "select", "mode", j));
+  }
+  {  // Select Setting (Kühlstufe 1..5)
+    Json j = base(c, "setting", "Setting", true);
+    j.s("value_template", "{{ value_json.status.set_step }}").s("command_topic", c.root + "/setting/set");
+    j.arr("options", {"1", "2", "3", "4", "5"});
+    out->push_back(msg(c, "select", "setting", j));
+  }
+  binary(c, out, "compressor", "Compressor running", onoff("value_json.status.compressor_on"), "running", false);
+  binary(c, out, "door", "Door", onoff("value_json.status.door_status"), "door", false);
+  binary(c, out, "condenser_fan", "Condenser fan running", onoff("value_json.status.condenser_fan_on"), "running", false);
+  binary(c, out, "online", "Online", "{{ 'ON' if value_json.diagnostics.alive == 'online' else 'OFF' }}", "connectivity", false, false);
+  binary(c, out, "fan1_present", "Fan 1 present", onoff("value_json.diagnostics.fan1_available"), nullptr, true);
+  binary(c, out, "fan2_present", "Fan 2 present", onoff("value_json.diagnostics.fan2_available"), nullptr, true);
+  {  // Sensor Power source
+    Json j = base(c, "power_source", "Power source", true);
+    j.s("value_template", "{{ value_json.status.power_source }}").s("device_class", "enum");
+    j.arr("options", {"AC", "DC12", "DC24", "unknown"});
+    out->push_back(msg(c, "sensor", "power_source", j));
+  }
+  {  // Sensor Error code
+    Json j = base(c, "error_code", "Error code", true);
+    j.s("value_template", "{{ value_json.diagnostics.error_code }}");
+    out->push_back(msg(c, "sensor", "error_code", j));
+  }
+  {  // Sensor Error (Text)
+    Json j = base(c, "error", "Error", true);
+    j.s("value_template", "{{ value_json.diagnostics.error }}");
+    out->push_back(msg(c, "sensor", "error", j));
+  }
+}
+
+}  // namespace lin_bus_adapter

@@ -24,11 +24,11 @@ namespace lin_bus_adapter {
 
 // Topic-Aufbau (siehe docs/MQTT_SCHNITTSTELLE.md):
 //   <base_topic>/status, <base_topic>/info/...        Adapter (rollenunabhängig, Verfügbarkeit/LWT)
-//   <base_topic>/<truma_topic>/...                    Werte und Befehle der Truma-Anwendung
+//   <base_topic>/<truma_topic>/...                    Werte und Befehle der Truma-Anwendung (Standard <base>/slave/truma/...)
 // Home Assistant: ein Gerät für den Adapter (node_id) und ein Gerät für die Truma (node_id + "_truma", via_device = Adapter).
 struct BridgeConfig {
   std::string base_topic = "lin_bus_adapter";  // Wurzel aller Topics (Adapter)
-  std::string truma_topic = "truma";           // Unterthema der Truma-Werte
+  std::string truma_topic = "slave/truma";     // Unterthema der Truma-Werte (Rolle Slave, Gegenstück: master/<id> der Master-Geräte)
   std::string discovery_prefix = "homeassistant";
   std::string node_id = "lin_bus_adapter";     // Gerätekennung des Adapters in HA (unique_id-Präfix)
   std::string device_name = "LIN-Bus-Adapter"; // Gerätename des Adapters in HA

@@ -94,8 +94,8 @@ default **10 characters**). At 19200 baud that is about 5 ms. The echo of the he
 master's echo wait was only 6 ms long (no reserve after the transmission time): every header ended in `ECHO_ERROR` although the signal at the RX pin
 was fine (confirmed with an oscilloscope). The break itself did not cause an error: the carrier byte `0x00` is a valid byte for the receiver, its stop bit is high.
 
-Since 21 Nov 2026 the master sets the RX timeout to **1 character** (`uart_set_rx_timeout`, in `setup()` and after `lin baud`) and includes this delay in the echo and
-response waits. The cause is derived from the code and the behaviour of the driver; the fix is confirmed on the device (21 Nov 2026: header without echo error).
+The master sets the RX timeout to **1 character** (`uart_set_rx_timeout`, in `setup()` and after `lin baud`) and includes this delay in the echo and
+response waits. The cause is derived from the code and the behaviour of the driver.
 If `ECHO_ERROR` remains on the device, `lin trace` shows what was read back.
 
 ### Echo check off (`lin echo off`)
@@ -104,7 +104,7 @@ If `ECHO_ERROR` remains on the device, `lin trace` shows what was read back.
 still takes the echo (sync + PID) out of the receive buffer but does not evaluate it; an echo error then never occurs. If the echo is missing (set-up without loop-back) the first received bytes are already the response and are kept.
 Header without response (`lin hdr`) and `PUBLISH` do not change.
 
-**Bug found and fixed on the refrigerator on 23 Nov 2026:** Before, the echo stayed in the buffer with the check off. The response then began with `55 4C` (sync + PID), the last two data bytes were missing and the checksum
+**Earlier bug (fixed):** Before, the echo stayed in the buffer with the check off. The response then began with `55 4C` (sync + PID), the last two data bytes were missing and the checksum
 did not match (`lin rx 0x0c 8` showed `[55 4C 22 01 02 05 00 00] … (expected 0xE7) -> CHECKSUM`). **Known limit:** without echo hardware and with the check off, a response that begins exactly with `0x55` and the PID is consumed as echo (practically impossible).
 
 ### Echo error without bytes: level at the RX pin
@@ -130,8 +130,7 @@ checksum evaluation. The result is `OK` if at least one byte arrived, otherwise 
 ### ScheduledFrame (generic periodic device)
 
 `lin::ScheduledFrame` is a `MasterDevice` that periodically executes a job (header, publish or subscribe) in the master task (grid approx. 1 ms, no
-catching up when late, `start()/stop()` allowed from other tasks). The break test uses it; the same mechanism will later carry heartbeat and status polling of
-CI-bus devices. Devices must be registered **before** `start_task()`.
+catching up when late, `start()/stop()` allowed from other tasks). The break test uses it; the same mechanism carries the devices of the registry (e.g. the status polling of the Dometic refrigerator). Devices must be registered **before** `start_task()`.
 
 ### Measuring the break (oscilloscope)
 

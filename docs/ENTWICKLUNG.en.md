@@ -31,6 +31,10 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   role.*, console*.cpp,       role selection (NVS, IO27), USB console, debug commands, RS485 parser and port,
   debug_commands.*, rs485*,   MQTT in master operation
   master_mqtt.*
+  master_registry.*, master_devices.*, master_commands.*  registry of the master devices (descriptor, switch `dev.<id>`, compatibility), table of the devices, console command `master`
+  master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic
+  dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)
+  dometic_fridge.*, dometic_discovery.cpp  Dometic refrigerator: device (read status, write with SYNC pulse, MQTT) and HA discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (0x1F0000 = 1984 KB each)
 components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (update-external.sh), three files patched
 patches/                      truma_observer_log.patch (observer log, see PORTIERUNG.en.md)
@@ -66,7 +70,7 @@ for trademark issues.
 **Versions:**
 - **Image version** (running binary): `PROJECT_VER` from `CMakeLists.txt` → `esp_app_desc_t.version`, MQTT: `<base>/info/version`, Home Assistant `sw_version`.
 - **Adapter version** (hardware version): `LBA_ADAPTER_VERSION` in `main/lba_version.h`, Home Assistant `hw_version` (not on MQTT).
-- **Truma application layer**: `TRUMA_INETBOX_VERSION` (MQTT: `<base>/truma/info/version`).
+- **Truma application layer**: `TRUMA_INETBOX_VERSION` (MQTT: `<base>/slave/truma/info/version`).
 
 ## Flashing during development (esptool.py)
 
@@ -98,7 +102,7 @@ whoever confirms a step on the device or finds a deviation enters it there (Germ
 ## Tests (without ESP32)
 
 ```bash
-host_test/run_tests.sh            # bridge, LIN slave, LIN master, RS485, net/RS485 commands, console, configuration, master devices (registry), clock, MasterMqtt, adapter identity/OTA control, GitHub OTA, OTA
+host_test/run_tests.sh            # bridge, LIN slave, LIN master, RS485, net/RS485 commands, console, configuration, master devices (registry), Dometic refrigerator, clock, MasterMqtt, adapter identity/OTA control, GitHub OTA, OTA
 host_test/compile_core.sh 7       # compile the LIN core at log level 7 (also 0, 3, 5, 6)
 host_test/syntax_check_main.sh    # compile check of the ESP-IDF files against API stubs, per language, with -O2 and -Werror=format-truncation like the IDF build (not a real build!)
 tools/check_texts.sh             # language tables: same texts and printf placeholders in all languages (also runs in run_tests.sh), see LANGUAGE.en.md

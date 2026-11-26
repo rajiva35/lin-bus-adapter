@@ -6,7 +6,7 @@
 > through verifying it with the USB debugger to a C++ class that runs autonomously. The example is the **Dometic refrigerator** (RC/RCL/RCS/RCD 10).
 > The howto shows only the **steps**; the frames, bits and error codes of the refrigerator are in [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md).
 
-> **Warning:** The Dometic protocol comes from community sources (as of 11 Nov 2026, project `Morett85/esphome-dometic-cibus`, tested on an RCL 10.4EP) and is **not published by
+> **Warning:** The Dometic protocol comes from community sources (project `Morett85/esphome-dometic-cibus`, tested on an RCL 10.4EP) and is **not published by
 > Dometic**. Check it on the device (enable the CI option in the menu, pin assignment per installation manual). A wrong control frame can change operating mode and level.
 > **Build at your own risk.**
 
@@ -24,7 +24,7 @@
 | 4. Read | slave answers, checksum and bytes plausible | `lin rx`, `lin trace` |
 | 5. Write | control frame works, device confirms | `lin tx`, `lin txrx` |
 | 6. Store values | configuration survives restart and OTA | `cfg save` |
-| 7. C++ device | heartbeat, status, write logic autonomous | `MasterDevice` |
+| 7. C++ device | status reading, write logic, MQTT autonomous | `MasterDevice` |
 | 8. Host test | secure the logic without hardware | `host_test/` |
 | 9. MQTT/HA, endurance test | operation and reliability | MQTT, `status`, log |
 
@@ -175,7 +175,7 @@ that shows how exactly the refrigerator takes the 40 ms and whether the SYNC fra
 > The pause runs on the FreeRTOS tick (1 ms) and overlaps with the master's normal frame gap; it is therefore accurate to about 1 ms and at least `wait` long. Measure it with an oscilloscope
 > between the two headers if you want to know.
 >
-> During the manual experiments nobody sends the heartbeat. The refrigerator may therefore show **W04 "no CI master"**. That is expected here and disappears with the device from §7.
+> During the manual experiments nobody sends control frames. The refrigerator may therefore show **W04 "no CI master"**. That is expected here and disappears with the device from §7.
 
 ---
 
@@ -198,12 +198,13 @@ After every `reboot` and OTA this configuration applies. Then repeat everything 
 
 ## 7. The C++ device (`MasterDevice`)
 
-The USB debugger was the **verification**. In operation a `MasterDevice` takes over the bus. Its tasks for the refrigerator:
+The USB debugger was the **verification**. In operation a `MasterDevice` takes over the bus. The device `dom_rc10` (refrigerator) in `main/dometic_fridge.*` is the complete template. Its tasks:
 
-1. **Read status:** frame `0x0C` cyclically (parse the status, publish on change).
-2. **Send heartbeat:** frame `0x0B` about **every second**, with the values **from the most recently read status**, so changes made on the device itself are not overwritten.
-3. **Write:** only if a valid status exists. Then the SYNC pulse (frame with SYNC, 40 ms, frame without SYNC), then read `0x0C` and check; repeat on deviation.
-4. **Handle errors:** count timeouts and checksum errors and never write because of them. If the heartbeat fails, the refrigerator shows W04.
+1. **Read the status:** frame `0x0C` cyclically (every 2 s), publish state and availability on change. Several errors in a row make the device "offline".
+2. **Write:** only on command and only on the basis of a **freshly read** status (all unchanged values and the supply bits come from there, so settings made on the device itself are not overwritten). Then the SYNC pulse (frame with SYNC, 40 ms, frame without SYNC), then read `0x0C` and check; repeat a limited number of times on deviation.
+3. **Handle errors:** count timeouts and checksum errors and never write because of them. When the device is offline, reject commands at once and keep nothing in reserve.
+4. **Heartbeat:** the source of the protocol additionally sends the control frame cyclically. `dom_rc10` does not. If the device shows W04 in operation, add a cyclic frame with the values read last (a second slot with lower priority).
+5. **MQTT:** state (JSON), availability, commands and acknowledgements through the generic interface `MqttDevice` (step 6).
 
 **Building blocks in the project:**
 
@@ -214,50 +215,45 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 | `components/lin_master/lin_scheduler.cpp` | scheduler: asks all active devices with `next()`, runs one sequence, counts per device |
 | `components/lin_master/lin_scheduled.*` | `ScheduledFrame`: smallest template for a device (cyclic frame, grid about 1 ms, no catching up when late) |
 | `main/master_registry.*`, `main/master_devices.*` | registry (descriptor, compatibility, switch `dev.<id>`, discovery) and the table of devices, see [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
-| `main/dometic_fridge.*` | skeleton `dom_rc10` as a template: profile, frame IDs, descriptor |
-| `main/master_mqtt.*` | MQTT in master operation (today: `status`, `info/…` and the discovery of the adapter and the active devices) |
-| `host_test/test_lin_master.cpp`, `host_test/test_master.cpp` | slave simulation and scheduler (§8), registry |
+| `main/dometic_fridge.*`, `main/dometic_proto.*` | `dom_rc10` as a template: profile, frame IDs, descriptor, state machine (read, write, MQTT); protocol as pure functions |
+| `main/master_device_mqtt.h` | `MqttDevice`: MQTT interface of a device (generic) |
+| `main/master_mqtt.*` | MQTT in master operation: `status`, `info/…`, discovery of the adapter and the active devices, topics of the devices under `<base>/master/<id>/…` |
+| `host_test/test_lin_master.cpp`, `host_test/test_master.cpp`, `host_test/test_dometic.cpp` | slave simulation and scheduler (§8), registry, refrigerator device against a refrigerator simulation |
 
 **Steps:**
 
 1. Derive a class from `MasterDevice` (`type()` = `DEVICE`, `name()` = id), create the files under `main/` and add them to `main/CMakeLists.txt` (template: `main/dometic_fridge.*`).
-2. **Id** (1..11 characters from `a-z 0-9 _`, because `dev.<id>` may have at most 15 characters) and **all fixed values as `constexpr`**: `LinProfile` (baud rate, stop bits, checksum, break, delimiter), frame ID mask, version, heartbeat time and the like. `static_assert(master_id_valid(kId))`. There is no configuration key except the switch.
+2. **Id** (1..11 characters from `a-z 0-9 _`, because `dev.<id>` may have at most 15 characters) and **all fixed values as `constexpr`**: `LinProfile` (baud rate, stop bits, checksum, break, delimiter), frame ID mask, version, polling interval and the like. `static_assert(master_id_valid(kId))`. There is no configuration key except the switch.
 3. Create a `MasterDeviceDesc` with a factory function (and, if the device has entities, the discovery function) and add it to the table in `main/master_devices.cpp`. That is all: the switch `dev.<id>`, `master list`, write guard, start, line and discovery clean-up come from the entry. Do **not** register it in `main.cpp`.
 4. Keep the **frame-building function pure** (bytes in, bytes out, no UART calls): it is then testable on the host.
 5. Texts (console, log) go through the tables `lba_text_*.h` as everywhere (see [LANGUAGE.en.md](LANGUAGE.en.md)).
+6. **MQTT connection:** additionally inherit from `MqttDevice` (`main/master_device_mqtt.h`): `command_suffixes()` (e.g. `power/set`), `on_command()` (main loop, short, never wait on the bus), `collect(full, out)` (deliver changes only, everything with `full`). Set `mqtt_of` in the descriptor and, if the device has entities, the discovery function. `MasterMqtt` creates the topics under `<base>/master/<id>/…`, subscribes to the commands and publishes the values; the device only knows suffixes such as `state`.
 
-**Minimal skeleton** (shortened; `next()` and `on_done()` run in the master task, may only perform short actions and never wait blocking, so the schedule runs on `now_ms` instead of `vTaskDelay`):
+**Minimal skeleton** (shortened, after `main/dometic_fridge.*`; `next()` and `on_done()` run in the master task, may only perform short actions and never wait blocking, so the schedule runs on `now_ms` instead of `vTaskDelay`; the MQTT methods run in the main loop, the shared state sits behind a mutex):
 
 ```cpp
-class DometicFridge : public lin::MasterDevice {
+class DometicFridge : public lin::MasterDevice, public MqttDevice {
  public:
   static constexpr const char *kId = "dom_rc10";
-  static constexpr uint32_t kHeartbeatMs = 1000;  // fixed in the source, not adjustable via cfg
+  static constexpr uint32_t kPollMs = 2000;  // fixed in the source, not adjustable via cfg
 
   lin::MASTER_DEVICE type() const override { return lin::MASTER_DEVICE::DEVICE; }
   const char *name() const override { return kId; }
 
   // What does the device want on the bus next? Idempotent, short, never block (the scheduler asks about every millisecond).
   bool next(uint32_t now_ms, lin::Slot *out) override {
-    if (due(now_ms, next_status_ms_)) {  // 1. read status (subscribe 0x0C, 8 bytes); checksum: the device profile (enhanced)
-      next_ = Next::STATUS;
-      *out = lin::Slot::single(status_request(), kPrioStatus, next_status_ms_);
+    std::lock_guard<std::mutex> lock(mu_);
+    if (phase_ == Phase::WRITE) {  // 3. SYNC pulse in ONE sequence (built in on_done)
+      *out = write_slot_;
       return true;
     }
-    if (!valid_) return false;  // nothing is written without a valid status
-    if (pending_) {  // 2. write job (set by MQTT or console): SYNC pulse in ONE sequence
-      next_ = Next::WRITE;
-      out->count = 3;
-      out->steps[0] = {control_request(status_, wanted_, /*sync=*/true), 0};
-      out->steps[1] = {control_request(status_, wanted_, /*sync=*/false), 40};  // 40 ms after the first
-      out->steps[2] = {status_request(), 0};                                    // then read the status (subscribe 0x0C)
-      out->priority = kPrioWrite;
-      out->due_ms = now_ms;
+    if (phase_ == Phase::PRE_READ || pending_.any()) {  // 2. command pending: a fresh status first
+      phase_ = Phase::PRE_READ;
+      *out = lin::Slot::single(status_request(), kPrioWrite, now_ms);
       return true;
     }
-    if (due(now_ms, next_heartbeat_ms_)) {  // 3. heartbeat: the same frame without SYNC with the values from the status
-      next_ = Next::HEARTBEAT;
-      *out = lin::Slot::single(control_request(status_, wanted_, /*sync=*/false), kPrioHeartbeat, next_heartbeat_ms_);
+    if (!have_deadline_ || (int32_t) (now_ms - next_poll_ms_) >= 0) {  // 1. read status (subscribe 0x0C, 8 bytes)
+      *out = lin::Slot::single(status_request(), kPrioStatus, now_ms);
       return true;
     }
     return false;
@@ -265,44 +261,41 @@ class DometicFridge : public lin::MasterDevice {
 
   // After execution: evaluate results, advance the schedule. The scheduler has run the sequence.
   void on_done(const lin::Slot &, const lin::Result *r, size_t n, uint32_t now_ms) override {
-    switch (next_) {
-      case Next::STATUS:
-        next_status_ms_ = now_ms + kStatusPeriodMs;
-        if (r[0].status == lin::Status::OK) {
-          memcpy(status_, r[0].data, 8);
-          valid_ = true;
-          failures_ = 0;
-          // report changes to MQTT
-        } else if (++failures_ >= kMaxFailures) {
-          valid_ = false;
-        }
-        break;
-      case Next::WRITE:
-        pending_ = false;
-        next_status_ms_ = now_ms + kStatusPeriodMs;
-        // r[2] = status read back: level as wanted? Otherwise pending_ = true (repeat)
-        break;
-      case Next::HEARTBEAT:
-        next_heartbeat_ms_ = now_ms + kHeartbeatMs;
-        break;
+    std::lock_guard<std::mutex> lock(mu_);
+    next_poll_ms_ = now_ms + kPollMs;
+    have_deadline_ = true;
+    handle_status(r[0]);  // take over the status, count consecutive errors (offline after kOfflineAfter)
+    if (phase_ == Phase::PRE_READ) {
+      // target = fresh status + wish. Already reached: write nothing, "OK". Otherwise build write_slot_:
+      //   {frame with SYNC, 0}, {same frame without SYNC, 40 ms}, {read status, 40 ms}; phase_ = WRITE
+    } else if (phase_ == Phase::WRITE) {
+      // r[2] = status read back. Target reached: "OK". Otherwise repeat the same sequence (at most kWriteTries),
+      // then "ERROR … not applied". At the end phase_ = IDLE.
     }
   }
+
+  // MqttDevice (main loop): command suffixes, accept a command (invalid or offline: reject at once, otherwise remember the wish),
+  // deliver values (state as JSON, availability, acknowledgements).
+  std::vector<std::string> command_suffixes() const override;
+  void on_command(const std::string &suffix, const std::string &payload) override;
+  void collect(bool full, std::vector<MqttOut> *out) override;
 };
 ```
 
-`control_request()` is the pure building function from step 4 (byte layout: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). The device does **not** call `execute()` itself: the scheduler runs the sequence, in order of priority (smaller number first, round robin on a tie). A sequence occupies the bus for its duration (the SYNC pulse about 40 ms plus two frames); `master list <id>` shows the longest bus time and the delay per device.
+`build_control()` (in `main/dometic_proto.*`) is the pure building function from step 4 (byte layout: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). The device does **not** call `execute()` itself: the scheduler runs the sequence, in order of priority (smaller number first, round robin on a tie). A sequence occupies the bus for its duration (the SYNC pulse about 40 ms plus two frames); `master list <id>` shows the longest bus time and the delay per device.
 
 ---
 
 ## 8. Host test without hardware
 
 The logic is checked on the PC **before** the first use on the device (`host_test/run_tests.sh`, see [ENTWICKLUNG.en.md](ENTWICKLUNG.en.md)). `test_lin_master.cpp` contains a slave simulation
-that answers certain PIDs with given bytes. Things to check:
+that answers certain PIDs with given bytes; `test_dometic.cpp` simulates the refrigerator itself (read status, take over a change only after the SYNC pulse) and drives `next()`/`on_done()` with chosen points in time. Things to check:
 
 * The frame-building function returns the expected bytes for every combination (supply bits from the status, SYNC bit only in the SYNC frame).
-* **No** write without a valid status; after several failures the status becomes invalid.
+* **No** write without a valid status; after several failures the device is offline and rejects commands.
 * The SYNC pulse sends the frame with SYNC first, then the one without, in this order and without other traffic in between.
-* The heartbeat keeps its interval and uses the values from the status, not the wanted value.
+* The write frame builds on a **freshly** read status, not on that of the last routine read (a change on the device between two reads).
+* Repeat when the device does not take over the change, and give up after the last repeat with an error acknowledgement; combine commands; no write when the target value is already reached.
 * Error paths: timeout, wrong checksum, echo error.
 
 **Mutation tests** are worthwhile as well: introduce errors on purpose (e.g. SYNC bit always set, status bits not taken over) and check that a test fails.
@@ -311,8 +304,8 @@ that answers certain PIDs with given bytes. Things to check:
 
 ## 9. MQTT, Home Assistant and endurance test
 
-* Describe the device's topics and Home Assistant entities in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md) and connect them in `main/master_mqtt.*`. Commands (e.g. level, mode) only set a wanted value; the device writes according to §7.
-* Test endurance: Wi-Fi/MQTT on and off, OTA, restart, broker gone. The device must show **no** error (refrigerator: W04), and the heartbeat must not drop out.
+* Describe the device's topics and Home Assistant entities in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md) and connect them through `MqttDevice` (step 6 in §7); `MasterMqtt` takes care of subscribing, passing on to the main loop and publishing. Commands (e.g. level, mode) only set a wanted value; the device writes according to §7.
+* Test endurance: Wi-Fi/MQTT on and off, OTA, restart, broker gone. The device must show **no** error (refrigerator: W04), and the reads must not drop out (`master list <id>`: failed runs, lateness).
 * `status` shows the free stack of the master task (`lin_master`); enlarge the stack if the remainder is tight.
 
 ---
@@ -330,7 +323,7 @@ that answers certain PIDs with given bytes. Things to check:
 | ☐ | Control frames with SYNC: device takes over the change, status confirms |
 | ☐ | `cfg save`, test after `reboot` |
 | ☐ | `MasterDevice` implemented, host tests and mutation tests green, registered in `main` |
-| ☐ | Heartbeat, status polling, SYNC write logic, MQTT/HA running |
+| ☐ | Status polling, SYNC write logic, MQTT/HA running |
 | ☐ | Endurance (Wi-Fi/MQTT, OTA, restart): **no** W04 |
 
 ---
@@ -344,8 +337,8 @@ that answers certain PIDs with given bytes. Things to check:
 | Status arrives, values do not match (e.g. level always 0) | PID parity or byte order | try `lin cs enhanced-np`, compare raw bytes with the source |
 | Device sets **wrong** values after `lin tx` | bits specified by the device not taken from the status | read `lin rx` first, copy those bits into the control frame |
 | After restart or OTA the master is gone | role or `cfg` not saved | `role set master`, `reboot`; `cfg save` after parameter changes |
-| W04 "no CI master" in continuous operation | heartbeat missing, master task blocked or crashed, watchdog | check the stack (`status`, task `lin_master`), check heartbeat interval and blocking calls |
-| W04 only during the manual experiments | no heartbeat without a device | expected, disappears with the device (§7) |
+| W04 "no CI master" in continuous operation | master task blocked or crashed, watchdog; or the device needs the cyclic heartbeat of the source | check the stack (`status`, task `lin_master`), check blocking calls; otherwise add a heartbeat (§7, item 4) |
+| W04 only during the manual experiments | without a device nobody sends control frames | expected, disappears with the device (§7) |
 
 ---
 

@@ -8,7 +8,7 @@ How to build a new device: [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md).
 ## 1. Principle
 
 * A master device is a **fixed part of the firmware**. Everything device-specific is a `constexpr` in the device's source: name, version, the LIN line
-  (baud rate, stop bits, checksum, break, delimiter), the frame IDs it uses and behaviour values such as the heartbeat. **None** of this can be changed at runtime.
+  (baud rate, stop bits, checksum, break, delimiter), the frame IDs it uses and behaviour values such as the polling interval. **None** of this can be changed at runtime.
 * **Exactly one value per device** is changeable: the switch `dev.<id>` (on/off), i.e. the key itself. It lives in NVS (`cfg save`), survives an OTA and applies **after `reboot`**.
   The default is **off**; NVS only holds what differs from the default.
 * It is changed **only over the USB console** (`cfg`). Not over RS485, not over MQTT or Home Assistant.
@@ -21,11 +21,11 @@ master                 all devices in the firmware (short form)
 master list <id>       one device with setting and scheduler counters
 ```
 
-Example (skeleton state):
+Example:
 
 ```
 1 master device(s) in this firmware (adapter role: master)
-dom_rc10  Dometic RC 10  v0.0.1
+dom_rc10  Dometic RC 10  v0.1.0
   line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x0B 0x0C
   state: off
 ```
@@ -75,10 +75,14 @@ Master devices run only when the adapter runs as **master**. If `dev.<id>` is se
 
 The adapter reports **active** master devices only. For **inactive** devices it publishes **empty retained messages** on the entities' discovery topics at every connect
 (as with `ota.mqtt` off). This removes earlier created entities from Home Assistant. Every active device appears as its own HA device.
-In the skeleton state the device `dom_rc10` has no entities yet.
+The device `dom_rc10` brings 12 entities (list in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10).
 
-**Open:** In **slave operation** this clean-up message is not sent yet (the Truma bridge runs there). Entities created by an earlier master run stay there until the
-device with entities is implemented and this path is connected.
+**MQTT topics:** A device that publishes values and accepts commands additionally inherits from `MqttDevice` (`main/master_device_mqtt.h`) and registers in its descriptor (`mqtt_of`). `MasterMqtt` creates
+its topics under `<base>/master/<id>/…`, subscribes to the commands, passes them on to the main loop and publishes the values (with retry when the broker does not accept). The device only knows suffixes such as `state` or `power/set`.
+Interface and topics of the refrigerator: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10.
+
+**Open:** In **slave operation** this clean-up message is not sent yet (the Truma bridge runs there). Entities created by an earlier master run
+(e.g. those of the refrigerator) stay there until the adapter runs as master again and the device is switched off (`dev.<id>` off) and restarted.
 
 ## 6. Scheduler
 
@@ -99,7 +103,10 @@ The debugger still calls `execute()` directly (bus mutex) and is not a registry 
 |---|---|
 | `main/master_registry.*` | descriptor (`MasterDeviceDesc`), compatibility, write guard `check_master_enable`, selection `resolve_master_devices`, states, discovery (pure logic) |
 | `main/master_devices.*` | table of the devices in this firmware (order = precedence on conflicts) |
-| `main/dometic_fridge.*` | device `dom_rc10` (skeleton): profile and IDs as `constexpr` |
+| `main/master_device_mqtt.h` | `MqttDevice`: MQTT interface of a device (command suffixes, accept command, deliver values) |
+| `main/dometic_proto.*` | Dometic refrigerator: protocol as pure functions (decode status, control frame, error texts, JSON) |
+| `main/dometic_fridge.*` | device `dom_rc10`: profile and IDs as `constexpr`, read status, write with SYNC pulse, `MqttDevice` |
+| `main/dometic_discovery.cpp` | Home Assistant discovery of the refrigerator |
 | `main/master_commands.*` | console command `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, frame ID masks |
 | `components/lin_master/lin_scheduler.cpp` | scheduler, counters |

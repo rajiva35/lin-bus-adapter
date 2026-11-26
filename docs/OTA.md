@@ -25,7 +25,7 @@ Auslöser tut der Updater im laufenden Betrieb nichts. Voraussetzung ist eine be
 Die Tabelle endet exakt bei 4 MB und hat **keine Reserve** für weitere Partitionen. Mehr NVS oder eine zusätzliche
 Konfigurationspartition gehen zulasten **beider** Slots.
 
-Platz (letzter gemeldeter Build, 19.11.2026): Das Image (1.291.537 Byte) belegt 63,6 % eines Slots, 740.079 Byte (rund 723 KiB) sind frei. Maßgeblich ist die Größe der `.bin`-Datei, die ein paar Dutzend Byte über dem gemeldeten Wert liegen kann.
+Platz (letzter gemeldeter Build): Das Image (1.322.909 Byte) belegt 65,1 % eines Slots, 708.707 Byte (rund 692 KiB) sind frei. Maßgeblich ist die Größe der `.bin`-Datei, die ein paar Dutzend Byte über dem gemeldeten Wert liegen kann.
 
 ## 2. Voraussetzung: Partitionstabelle und Bootloader (einmalig per USB)
 

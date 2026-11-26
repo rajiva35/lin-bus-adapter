@@ -94,8 +94,8 @@ Standard **10 Zeichen**). Bei 19200 Baud sind das rund 5 ms. Das Echo des Header
 des Masters war aber nur 6 ms lang (nach Abzug der Übertragungszeit blieb keine Reserve): Jeder Header endete im `ECHO_ERROR`, obwohl das Signal am RX-Pin
 einwandfrei war (am Oszilloskop bestätigt). Beim Break selbst gab es keinen Fehler: Das Trägerbyte `0x00` ist für den Empfänger ein gültiges Byte, sein Stoppbit ist High.
 
-Seit 21.11.2026 stellt der Master den RX-Timeout auf **1 Zeichen** (`uart_set_rx_timeout`, in `setup()` und nach `lin baud`) und rechnet diese Verzögerung in die Echo- und
-Antwortwartezeit ein. Die Ursache ist aus dem Code und dem Verhalten des Treibers abgeleitet, die Korrektur ist am Gerät bestätigt (21.11.2026: Header ohne Echo-Fehler).
+Der Master stellt den RX-Timeout auf **1 Zeichen** (`uart_set_rx_timeout`, in `setup()` und nach `lin baud`) und rechnet diese Verzögerung in die Echo- und
+Antwortwartezeit ein. Die Ursache ist aus dem Code und dem Verhalten des Treibers abgeleitet.
 Falls `ECHO_ERROR` am Gerät bleibt, zeigt `lin trace`, was zurückgelesen wurde.
 
 ### Echo-Prüfung aus (`lin echo off`)
@@ -104,7 +104,7 @@ Falls `ECHO_ERROR` am Gerät bleibt, zeigt `lin trace`, was zurückgelesen wurde
 das Echo (Sync + PID) deshalb trotzdem aus dem Empfangspuffer, wertet es aber nicht aus; ein Echo-Fehler entsteht dann nie. Fehlt das Echo (Aufbau ohne Rückleitung), sind die ersten empfangenen Bytes schon die Antwort und bleiben erhalten.
 Header ohne Antwort (`lin hdr`) und `PUBLISH` ändern sich nicht.
 
-**Fehler, am 23.11.2026 am Kühlschrank gefunden und behoben:** Früher blieb das Echo bei ausgeschalteter Prüfung im Puffer. Die Antwort begann dann mit `55 4C` (Sync + PID), die letzten beiden Datenbytes fehlten und die Prüfsumme
+**Früherer Fehler (behoben):** Früher blieb das Echo bei ausgeschalteter Prüfung im Puffer. Die Antwort begann dann mit `55 4C` (Sync + PID), die letzten beiden Datenbytes fehlten und die Prüfsumme
 stimmte nicht (`lin rx 0x0c 8` zeigte `[55 4C 22 01 02 05 00 00] … (erwartet 0xE7) -> CHECKSUM`). **Bekannte Grenze:** Ohne Echo-Hardware und mit ausgeschalteter Prüfung wird eine Antwort, die genau mit `0x55` und der PID beginnt, als Echo verbraucht (praktisch ausgeschlossen).
 
 ### Echo-Fehler ohne Bytes: Pegel am RX-Pin
@@ -131,7 +131,7 @@ Prüfsummenauswertung. Das Ergebnis ist `OK`, wenn mindestens ein Byte kam, sons
 
 `lin::ScheduledFrame` ist ein `MasterDevice`, das einen Auftrag (Header, Publish oder Subscribe) periodisch im Master-Task ausführt
 (über `next()`/`on_done()` des Scheduler, Raster ca. 1 ms, kein Aufholen bei Verspätung, `start()/stop()` aus anderen Tasks erlaubt). Der Break-Test nutzt ihn; derselbe
-Mechanismus trägt später Heartbeat und Status-Abfrage von CI-Bus-Geräten. Geräte müssen **vor** `start_task()` angemeldet werden.
+Mechanismus tragen die Geräte der Registry (z. B. die Status-Abfrage des Dometic-Kühlschranks). Geräte müssen **vor** `start_task()` angemeldet werden.
 
 ### Break messen (Oszilloskop)
 
