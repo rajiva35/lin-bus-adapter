@@ -43,6 +43,18 @@ The patch affects three files, every location is marked with `// LBA:`:
 Without observer the behaviour does not change (a single `bool` check). Updating and conflicts: see the notes at the top of `update-external.sh` (`--check` only checks,
 `--make-patch` regenerates the patch after manual merging). The core compiles at log levels 0, 3, 5, 6 and 7.
 
+### 3.1a Proposal, not applied: error counters in the core (`vorschlag_truma_stats_errors.patch`)
+
+The slave has no firmware-side bus error detection: the core reports checksum/ID parity errors only as an entry in the private log queue and discards UART error events
+(`uartEventTask_` handles only `UART_DATA` and `UART_BREAK`). The proposal is a second, small patch (11 new lines in `LinBusListener.h`, `LinBusListener.cpp`,
+`LinBusListener_esp_idf.cpp`) that only **counts** and does not change behaviour: `get_crc_error_count()` (three places: ID parity, classic checksum, enhanced checksum) and
+`get_uart_error_count()` (UART events `UART_PARITY_ERR`, `UART_FIFO_OVF`, `UART_BUFFER_FULL`). It is **not** in `patches/`, because `update-external.sh` applies everything there.
+Checked: the patch applies to the current state with `git apply -p1 -C1 --ignore-whitespace` and in the host test (`test_lin`) counts a wrong checksum and a wrong ID parity, not valid
+frames. **Not checked:** the UART event (the host test does not know the event queue; the host stub `uart_event_type_t` needs the three values), applying it after `truma_observer_log.patch`
+on the upstream state (no network) and whether the ESP-IDF driver really reports these events with the default mask (as I recall, the frame error interrupt is not active; a break is itself a
+framing error, so a counter for that would be worthless anyway). The firmware side (not built): a replacement fault pin for `set_fault_pin()` whose `digital_read()` returns low when there are more
+than N new errors in T seconds; the core derives `get_lin_bus_fault()` from that itself.
+
 ### 3.2 UART component
 
 `components/esphome_compat` contains the UART component, copied from `components/uart` of the original:

@@ -16,8 +16,8 @@ struct AdapterDiscoveryConfig {
   // OTA über MQTT (Konfiguration ota.mqtt): an = Buttons "Firmware Update"/"Cancel Firmware Update" + Sensoren OTA State/Progress/Message,
   // aus = diese Entitäten werden mit leerer retained Nachricht aus Home Assistant entfernt (falls früher angelegt), sonst nichts.
   bool ota_mqtt = false;
-  // Master-Rolle: Entität "LIN bus fault" (binary_sensor, <base>/info/bus_fault, ON/OFF). Im Slave-Betrieb meldet die TrumaBridge den Busfehler
-  // selbst (<base>/slave/truma/lin/bus_fault), dort bleibt das aus.
+  // Globale Entität "LIN bus fault" (binary_sensor, <base>/lin/bus_fault, ON/OFF): in beiden Rollen, identisch mit Fault-Pin und RS485 CL.
+  // Die Einzelwerte stehen in den Geräten (<base>/master/<id>/lin/bus_fault, <base>/slave/truma/lin/bus_fault).
   bool bus_fault = false;
 };
 

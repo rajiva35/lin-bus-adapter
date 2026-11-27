@@ -51,7 +51,7 @@ Example: `pin 13 out`, `pin 13 high` (output high), `pin 13 in`, `pin 13` shows 
 * **Changeable** are all other pins, including **CS** and **fault**. This disturbs the running function until the restart.
 * GPIO 34..39 are input-only: no output, no pull-up/pull-down (message).
 * The displayed level is the **real level at the pin**, also for an output (shows e.g. a short circuit). A pin that neither the debugger nor the firmware has set is
-  listed as "unchanged (mode unknown)"; the firmware registers CS (output) and fault (input in the slave, output in the master) at start.
+  listed as "unchanged (mode unknown)"; the firmware registers CS (output) and fault (output, LED) at start.
 * GPIO 0, 2, 5, 12 and 15 are strapping pins: a level forced from outside at power-up changes the boot behaviour (see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)).
 
 ## 3. LIN master commands (`lin …`)

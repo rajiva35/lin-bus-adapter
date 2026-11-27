@@ -96,7 +96,12 @@ static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ct
 // --- Master
 static lin::LinMaster *s_master = nullptr;
 static MasterMqtt *s_master_mqtt = nullptr;
-static std::vector<std::pair<std::string, MqttDevice *>> s_mqtt_devices;  // aktive Master-Geräte mit MQTT (id, Schnittstelle)
+struct MqttDev {
+  std::string id;
+  MqttDevice *mqtt;
+  lin::MasterDevice *dev;  // für den Busfehler des Geräts (<base>/master/<id>/lin/bus_fault)
+};
+static std::vector<MqttDev> s_mqtt_devices;  // aktive Master-Geräte mit MQTT
 static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
 static MasterCommandContext s_master_cmd;          // Befehl "master"
 static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
@@ -162,9 +167,9 @@ static EspGpioPin s_cs_pin(CONFIG_LBA_LIN_CS_PIN, EspGpioPin::OUTPUT,
 #endif
 
 #if CONFIG_LBA_LIN_FAULT_PIN >= 0
-// Fault-Pin in der Master-Rolle: Ausgang, der einen Busfehler der Master-Geräte anzeigt (TIMEOUT, CHECKSUM, ECHO_ERROR, UART_ERROR; siehe
-// LinMaster::set_fault_callback). Dieselbe Polarität wie in der Slave-Rolle: invertiert = High bedeutet Fehler (die LED an GPIO 2 leuchtet),
-// nicht invertiert = Low bedeutet Fehler. EspGpioPin::digital_write(true) legt "kein Fehler" an den Pin, false "Fehler" (wie digital_read() im Kern).
+// Fault-Pin (beide Rollen): Ausgang, der den globalen Busfehler anzeigt (Master: ein Gerät meldet TIMEOUT, CHECKSUM, ECHO_ERROR oder UART_ERROR;
+// Slave: LinBusListener::get_lin_bus_fault()). Invertiert: High = Fehler (die LED an GPIO 2 leuchtet), nicht invertiert: Low = Fehler.
+// EspGpioPin::digital_write(true) legt "kein Fehler" an den Pin, false "Fehler".
 static EspGpioPin s_fault_out(CONFIG_LBA_LIN_FAULT_PIN, EspGpioPin::OUTPUT,
 #ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
                               true
@@ -173,6 +178,23 @@ static EspGpioPin s_fault_out(CONFIG_LBA_LIN_FAULT_PIN, EspGpioPin::OUTPUT,
 #endif
 );
 #endif
+
+// LED/Fault-Pin einrichten (Ausgang, Ruhezustand = kein Fehler). Ohne Fault-Pin (-1) tut das nichts.
+static void init_fault_led() {
+#if CONFIG_LBA_LIN_FAULT_PIN >= 0
+  s_fault_out.setup();
+  s_fault_out.digital_write(true);  // kein Fehler
+#endif
+}
+
+// Globalen Busfehler am Pin anzeigen.
+static void show_bus_fault_led(bool fault) {
+#if CONFIG_LBA_LIN_FAULT_PIN >= 0
+  s_fault_out.digital_write(!fault);
+#else
+  (void) fault;
+#endif
+}
 
 // Transceiver aktivieren (Master). Muss vor der Bus-Prüfung passieren: ein schlafender Treiber hört keinen Verkehr.
 static void master_cs_enable() {
@@ -253,14 +275,10 @@ static bool start_master() {
     lin::MasterDevice *dev = d->create();  // Instanzen leben bis zum Neustart
     s_master->add_device(dev);
     if (d->mqtt_of != nullptr && d->mqtt_of(dev) != nullptr)
-      s_mqtt_devices.emplace_back(d->id, d->mqtt_of(dev));
+      s_mqtt_devices.push_back({d->id, d->mqtt_of(dev), dev});
     ESP_LOGI(TAG, LBA_T_MAIN_MASTER_DEV_STARTED, d->id, d->version);
   }
-#if CONFIG_LBA_LIN_FAULT_PIN >= 0
-  s_fault_out.setup();
-  s_fault_out.digital_write(true);  // kein Fehler
-  s_master->set_fault_callback([](bool fault) { s_fault_out.digital_write(!fault); });  // im Master-Task, gpio_set_level ist thread-sicher
-#endif
+  init_fault_led();
   s_master->start_task(0, 24);
   ESP_LOGI(TAG, LBA_T_MAIN_ROLE_MASTER, CONFIG_LBA_ROLE_PIN);
   return true;
@@ -302,18 +320,9 @@ static void start_slave() {
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_app->set_cs_pin(&s_cs_pin);
 #endif
-#if CONFIG_LBA_LIN_FAULT_PIN >= 0
-  // Nicht invertiert: Eingang mit Pullup (High = kein Fehler). Invertiert: Eingang mit Pulldown (Low = kein Fehler, High = Fehler);
-  // ein Pullup würde den Pin im Ruhezustand als Fehler lesen und die LED an GPIO 2 dauerhaft leuchten lassen.
-  static EspGpioPin fault_pin(CONFIG_LBA_LIN_FAULT_PIN,
-#ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
-                              EspGpioPin::INPUT_PULLDOWN, true
-#else
-                              EspGpioPin::INPUT_PULLUP, false
-#endif
-  );
-  s_app->set_fault_pin(&fault_pin);
-#endif
+  // Kein set_fault_pin(): GPIO 2 ist hier die LED (Ausgang, siehe init_fault_led). Der Kern liest keinen Fehlerpin, solange es keine firmware-eigene
+  // Fehlerquelle gibt (Prüfsummen-/UART-Fehler sind ohne Kernänderung nicht erreichbar), und meldet daher nie einen Busfehler.
+  init_fault_led();
 
   // ---- Uhr: Zeit setzen (MQTT/RS485) und Richtung CP Plus -> ESP (clock.from_cp), nur ohne Observer ----
   {
@@ -399,7 +408,7 @@ static void run_on_net_worker(const std::function<void()> &fn) {
 
 static void main_loop_task(void *) {
   uint32_t last_info_ms = 0;
-  int last_bus_fault = -1;  // Master: zuletzt gemeldeter Busfehler (-1 = noch nichts)
+  int last_bus_fault = -1;  // zuletzt angezeigter globaler Busfehler (-1 = noch nichts)
   uint32_t last_net_ms = 0;
   uint32_t last_ota_ms = 0;
   bool boot_confirmed = false;
@@ -446,12 +455,15 @@ static void main_loop_task(void *) {
       s_set_info("wifi_rssi", rssi == 0 ? "unknown" : std::to_string(rssi));
       s_set_info("uptime", std::to_string((long) (esp_timer_get_time() / 1000000)));
     }
-    // Master: Busfehler der Master-Geräte auf <base>/info/bus_fault (nur bei Änderung; die Main-Loop läuft alle 10 ms, kürzere Blitze gehen verloren)
-    if (s_active == LinRole::MASTER && s_master != nullptr && s_set_info) {
-      const int f = s_master->bus_fault() ? 1 : 0;
-      if (f != last_bus_fault) {
-        last_bus_fault = f;
-        s_set_info("bus_fault", f ? "ON" : "OFF");
+    // Globaler Busfehler (beide Rollen): LED/Fault-Pin und <base>/lin/bus_fault (ON/OFF), identisch mit RS485 CL. Master: mindestens ein Master-Gerät
+    // meldet einen Fehler (je Gerät <base>/master/<id>/lin/bus_fault); Slave: LinBusListener::get_lin_bus_fault() (<base>/slave/truma/lin/bus_fault).
+    {
+      const bool f = s_active == LinRole::MASTER ? (s_master != nullptr && s_master->bus_fault()) : (s_app != nullptr && s_app->get_lin_bus_fault());
+      if ((f ? 1 : 0) != last_bus_fault) {
+        last_bus_fault = f ? 1 : 0;
+        show_bus_fault_led(f);
+        if (s_set_info)
+          s_set_info("lin/bus_fault", f ? "ON" : "OFF");
       }
     }
     vTaskDelay(pdMS_TO_TICKS(10));
@@ -743,11 +755,13 @@ extern "C" void app_main(void) {
     ac.device_name = cfg.device_name;
     ac.enabled = cfg.discovery_enabled;
     ac.ota_mqtt = ota_mqtt;
-    ac.bus_fault = true;  // Entität "LIN bus fault" (<base>/info/bus_fault); im Slave-Betrieb meldet die TrumaBridge den Busfehler selbst
+    ac.bus_fault = true;  // globale Entität "LIN bus fault" (<base>/lin/bus_fault)
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
     s_master_mqtt->add_discovery(build_master_discovery(master_device_table(), s_master_boot_sel, ac));  // aktive Geräte; inaktive werden entfernt
-    for (const auto &m : s_mqtt_devices)
-      s_master_mqtt->add_device(m.first, m.second);
+    for (const auto &m : s_mqtt_devices) {
+      lin::MasterDevice *md = m.dev;
+      s_master_mqtt->add_device(m.id, m.mqtt, [md]() { return md->bus_fault(); });
+    }
     if (ota_mqtt)
       s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
@@ -810,21 +824,12 @@ extern "C" void app_main(void) {
     prot.push_back({CONFIG_LBA_RS485_RX_PIN, "RS485 RX"});
 #endif
     s_pins = new PinControl(make_gpio_pin_hw(), prot);
-    // Pins, die die Firmware selbst setzt (änderbar, stört dann die laufende Funktion bis zum Neustart): CS in beiden Rollen, Fault im Slave
-    // als Eingang, im Master als Ausgang
+    // Pins, die die Firmware selbst setzt (änderbar, stört dann die laufende Funktion bis zum Neustart): CS und Fault (LED) in beiden Rollen als Ausgang
 #if CONFIG_LBA_LIN_CS_PIN >= 0
     s_pins->note(CONFIG_LBA_LIN_CS_PIN, PinMode::OUTPUT, PinPull::NONE);
 #endif
 #if CONFIG_LBA_LIN_FAULT_PIN >= 0
-    if (s_active == LinRole::SLAVE) {
-#ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
-      s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::INPUT, PinPull::DOWN);
-#else
-      s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::INPUT, PinPull::UP);
-#endif
-    } else {
-      s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::OUTPUT, PinPull::NONE);
-    }
+    s_pins->note(CONFIG_LBA_LIN_FAULT_PIN, PinMode::OUTPUT, PinPull::NONE);  // beide Rollen: Ausgang (LED)
 #endif
   }
 

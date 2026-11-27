@@ -49,7 +49,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 |---|---|---|
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
-| `lin/bus_fault` | `ON`/`OFF` | Fault-Pin des LIN-Treibers meldet einen Fehler (nur mit konfiguriertem Fault-Pin, sonst immer `OFF`). Nur Slave-Rolle (unter `<base>/slave/truma/`); im Master gilt `info/bus_fault`. Per RS485: `#:CL#`. |
+| `lin/bus_fault` | `ON`/`OFF` | Busfehler der Truma (Slave-Rolle, unter `<base>/slave/truma/`), Diagnose-Entität. Im Slave ohne Fehlerquelle der Firmware immer `OFF` (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
 | `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
@@ -69,7 +69,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | lesen | Nur mit `ota.mqtt`: Zustand (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), Fortschritt 0..100 (5-%-Schritte), Fehlergrund/Ablehnung. |
 | `<base>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
 | `<base>/info/uptime` | Zahl, Sekunden | Laufzeit. |
-| `<base>/info/bus_fault` | `ON`/`OFF` | **Nur Master-Rolle:** Busfehler der Master-Geräte (`TIMEOUT`, `CHECKSUM`, `ECHO_ERROR`, `UART_ERROR`), bis ein Gerät wieder erfolgreich gearbeitet hat; HA-Entität „LIN bus fault“ (Diagnose). Das Gegenstück im Slave ist `lin/bus_fault` der Truma. |
+| `<base>/lin/bus_fault` | `ON`/`OFF` | **Globaler Busfehler (beide Rollen):** mindestens ein Busteilnehmer meldet einen Fehler. Identisch mit dem Fault-Pin (LED) und RS485 `#:CL#`. Auslöser: `<base>/master/<id>/lin/bus_fault` (Master-Gerät) bzw. `<base>/slave/truma/lin/bus_fault` (Slave). HA-Entität „LIN bus fault“ am Adapter-Gerät. |
 
 Fehlertexte in `command_result`:
 
@@ -285,7 +285,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
   Buchstabe oder Ziffer, keine Leerzeichen). Ohne Suffix (Standard) bleibt alles wie in der Kconfig. Die Client-ID muss je Broker eindeutig sein, sonst
   werfen sich zwei Adapter gegenseitig aus der Verbindung. Nach einer Änderung bleiben die retained Discovery-Einträge der **alten** Kennung im
   Broker stehen (Entities „nicht verfügbar“), bis man sie löscht (`mosquitto_pub -r -n -t <topic>`).
-* **Master-Betrieb:** Das **Adapter-Gerät** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`, zusätzlich `info/bus_fault`) wird in beiden Rollen angelegt, auch
+* **Master-Betrieb:** Das **Adapter-Gerät** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`, zusätzlich `lin/bus_fault`) wird in beiden Rollen angelegt, auch
   wenn noch kein Master-Gerät existiert. Im Master-Betrieb abonniert der Adapter dafür `<discovery-prefix>/status` und sendet nach jedem
   (Re)Connect und bei der „online“-Nachricht von Home Assistant erneut: zuerst `<base>/status`, dann die Discovery, dann die `info/…`-Werte.
   Die **Truma**-Entities gibt es nur im Slave-Betrieb, die Entities der Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu: nur **aktive** Geräte (`dev.<id>`) werden gemeldet, für inaktive sendet der Adapter bei jedem Verbinden leere retained Discovery-Nachrichten, die früher angelegte Entities entfernen ([MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 5).
@@ -379,6 +379,7 @@ Diese Topics hat jedes Master-Gerät mit MQTT (relativ zu `<base>/master/<id>/`)
 |---|---|---|
 | `state` | Zustand | Alle Werte als ein JSON-Objekt, retained (QoS 0), nur bei Änderung, nach jedem Reconnect vollständig |
 | `availability` | Zustand | `online` / `offline`, retained: ob das Gerät am Bus antwortet |
+| `lin/bus_fault` | Zustand | `ON` / `OFF`, retained, nur bei Änderung (nach jedem Reconnect immer): Busfehler **dieses** Geräts (letzte Sequenz mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR`, gelöscht durch die nächste erfolgreiche Sequenz dieses Geräts). Ein Gerät mit MQTT bekommt es automatisch; der globale Wert steht in `<base>/lin/bus_fault` |
 | `<name>/set` | Befehl | Die Befehle des Geräts (siehe dort), nicht retained |
 | `command_result` | Quittung | Eine Zeile je Befehl, nicht retained: `OK master/<id>/<name>/set` oder `ERROR master/<id>/<name>/set: <Grund>` (Pfad ohne Basis-Topic) |
 
@@ -436,10 +437,11 @@ Gründe bei `ERROR`:
 | Binary Sensor | Compressor running, Door, Condenser fan running | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
 | Binary Sensor | Online | `diagnostics.alive` |
 | Binary Sensor (Diagnose) | Fan 1 present, Fan 2 present | `diagnostics.fan1_available`, `diagnostics.fan2_available` |
+| Binary Sensor (Diagnose) | LIN bus fault | `lin/bus_fault` (eigenes Topic, nur vom Adapter abhängig) |
 | Sensor | Power source, Error | `status.power_source`, `diagnostics.error` |
 | Sensor (Diagnose) | Error code | `diagnostics.error_code` |
 
-`lock`, `c_mode`, `sync` und `page` haben keine Entität, sie stehen nur im JSON. Alle Entitäten außer „Online“ und „Error“ sind zusätzlich von `availability` abhängig und gelten bei `offline` als nicht verfügbar; „Online“ und „Error“ hängen nur
+`lock`, `c_mode`, `sync` und `page` haben keine Entität, sie stehen nur im JSON. Alle Entitäten außer „Online“, „Error“ und „LIN bus fault“ sind zusätzlich von `availability` abhängig und gelten bei `offline` als nicht verfügbar; „Online“, „Error“ und „LIN bus fault“ hängen nur
 am Adapter (`<base>/status`).
 
 Beispiele:

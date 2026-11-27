@@ -4,6 +4,7 @@
 // liegen unter <base>/master/<id>/...: MasterMqtt abonniert ihre Befehle, leitet sie in die Main-Loop und veröffentlicht ihre Werte. Der Adapter selbst erscheint in HA immer, auch ohne Master-Geräte.
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -29,12 +30,15 @@ class MasterMqtt : public MqttListener {
   void loop();
   // Befehle an den Adapter selbst (z. B. OTA). Vor dem Start des Netzwerks setzen; loop() abonniert die Topics und führt die Befehle aus.
   void set_adapter_commands(AdapterCommands *c) { commands_ = c; }
-  void set_info(const std::string &key, const std::string &value);  // <base>/info/<key>, retained
+  void set_info(const std::string &key, const std::string &value);  // <base>/info/<key>, retained; Schlüssel mit "/" direkt als <base>/<key>
   // Discovery-Nachrichten der Master-Geräte (build_master_discovery: aktive mit Entitäten, inaktive leer = entfernen). Vor dem Start des Netzwerks
   // aufrufen, nicht danach (kein Schutz gegen den MQTT-Task).
   void add_discovery(const std::vector<DiscoveryMessage> &m) { discovery_.insert(discovery_.end(), m.begin(), m.end()); }
   // Ein aktives Master-Gerät mit MQTT (Wurzel <base>/master/<id>). Wie add_discovery: vor dem Start des Netzwerks aufrufen.
-  void add_device(const std::string &id, MqttDevice *d) { devs_.push_back({id, d, cfg_.base_topic + "/master/" + id}); }
+  // bus_fault (optional): Busfehler dieses Geräts; wird als <base>/master/<id>/lin/bus_fault (ON/OFF, retained, nur bei Änderung) veröffentlicht.
+  void add_device(const std::string &id, MqttDevice *d, std::function<bool()> bus_fault = nullptr) {
+    devs_.push_back({id, d, cfg_.base_topic + "/master/" + id, std::move(bus_fault), -1});
+  }
 
  private:
   MqttTransport *transport_;
@@ -54,6 +58,8 @@ class MasterMqtt : public MqttListener {
     std::string id;
     MqttDevice *dev;
     std::string root;  // <base>/master/<id>
+    std::function<bool()> bus_fault;
+    int last_fault;  // zuletzt gemeldeter Busfehler (-1 = noch nichts)
   };
   struct Out {
     std::string topic, payload;

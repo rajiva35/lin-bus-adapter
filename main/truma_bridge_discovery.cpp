@@ -152,6 +152,7 @@ void TrumaBridge::build_adapter_discovery_() {
   ac.device_name = this->cfg_.device_name;
   ac.enabled = this->cfg_.discovery_enabled;
   ac.ota_mqtt = this->cfg_.ota_mqtt;
+  ac.bus_fault = true;  // globale Entität "LIN bus fault" (<base>/lin/bus_fault); die Truma hat zusätzlich ihre eigene (<base>/slave/truma/lin/bus_fault)
   for (auto &d : build_adapter_discovery(ac)) {
     Msg m{Msg::PUBLISH, d.topic, d.payload, 1, true};
     this->discovery_.push_back(m);

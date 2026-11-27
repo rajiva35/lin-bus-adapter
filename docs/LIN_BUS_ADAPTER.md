@@ -168,18 +168,27 @@ Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. 
 | RS485 | UART1 | TX 25, RX 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` | 9600 Baud, 8N1, Halbduplex, kein DE/RE-Pin |
 | Rollenumschaltung | – | 27 | `LBA_ROLE_PIN` | High = Master, hochohmig = Slave |
 | CS/SLP des LIN-Treibers | – | 4 (`-1` = aus) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | beide Rollen |
-| Fault des LIN-Treibers (optional) | – | 2 (`-1` = aus), invertiert | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | beide Rollen (Slave: Eingang, Master: Ausgang) |
+| Fault des LIN-Treibers (optional) | – | 2 (`-1` = aus), invertiert | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | beide Rollen (Ausgang, LED) |
 
-**Fault-Pin:** Standard ist **GPIO 2** (dort hängt auf vielen ESP32-Boards die On-Board-LED), **invertiert**. Der Pin ist ein Eingang mit **Pulldown**: Low = kein Fehler,
-High = Fehler. Die LED leuchtet damit nur, solange ein Fehler gemeldet wird, und nicht dauernd. Ohne `_INVERTED` ist der Pin ein Eingang mit **Pullup** (High = kein Fehler,
-Low = Fehler); an GPIO 2 würde die LED dann im Ruhezustand leuchten. Mit `LBA_LIN_FAULT_PIN = -1` ist die Funktion aus.
+**Fault-Pin (LED):** Standard ist **GPIO 2** (dort hängt auf vielen ESP32-Boards die On-Board-LED), **invertiert**. Der Pin ist in **beiden Rollen ein Ausgang** und zeigt den
+**globalen Busfehler** an: Invertiert ist High = Fehler (die LED leuchtet nur, solange ein Fehler gemeldet wird), ohne `_INVERTED` ist Low = Fehler (an GPIO 2 würde die LED dann im
+Ruhezustand leuchten). Mit `LBA_LIN_FAULT_PIN = -1` ist die Anzeige aus. Die Firmware **liest** den Pin nicht mehr; ein Fehlersignal einer Hardware kann an diesem Pin nicht mehr
+angeschlossen werden.
 
-* **Slave-Rolle:** Der Pin ist ein **Eingang**. Bei einem Fehler verwirft der Kern die LIN-Frames, und MQTT meldet `lin/bus_fault` = `ON`. Die Firmware **liest** den Pin nur;
-  woher das Fehlersignal kommt, bestimmt die Hardware (ein aktiv-High-Signal ist die Voraussetzung für die Vorgabe).
-* **Master-Rolle:** Der Pin ist ein **Ausgang** mit derselben Polarität (invertiert: High = Fehler, die LED leuchtet). Er zeigt einen Fehler auf dem Bus an: Eine Sequenz eines
-  Master-Geräts endet mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR`. Der Fehler gilt, bis ein Master-Gerät eine Sequenz vollständig erfolgreich ausgeführt hat. Mit
-  mehreren aktiven Geräten löscht also das nächste funktionierende Gerät den Fehler eines ausgefallenen, die LED blinkt dann bei jedem Durchlauf. Ein ungültiger Auftrag
-  (`INVALID`, der Bus wurde nicht berührt) ändert nichts. MQTT meldet ihn auf `<base>/info/bus_fault` (`ON`/`OFF`, HA-Entität „LIN bus fault“ am Adapter-Gerät), per RS485 fragt `#:CL#` ihn ab; `lin status` zeigt ihn ebenfalls.
+Jeder Busteilnehmer hat sein **eigenes Fehler-Flag**, der Adapter einen **globalen Wert** als ODER aller Flags. Der globale Wert geht erst aus, wenn kein Teilnehmer mehr einen Fehler meldet:
+
+| Wert | MQTT | Bedeutung |
+|---|---|---|
+| global (Adapter) | `<base>/lin/bus_fault` | mindestens ein Teilnehmer meldet einen Fehler; identisch mit LED/Fault-Pin, `#:CL#` (RS485) und `lin status` |
+| Master-Gerät | `<base>/master/<id>/lin/bus_fault` | nur dieses Gerät (z. B. `dom_rc10`), Diagnose-Entität in Home Assistant |
+| Slave (Truma) | `<base>/slave/truma/lin/bus_fault` | nur der Slave, Diagnose-Entität in Home Assistant |
+
+* **Master-Geräte:** Ein Fehler wird gesetzt, wenn eine Sequenz des Geräts mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR` endet, und von der **nächsten vollständig erfolgreichen
+  Sequenz desselben Geräts** wieder gelöscht. Ein anderes Gerät löscht ihn nicht. Ein ungültiger Auftrag (`INVALID`, der Bus wurde nicht berührt) ändert nichts. Ein nicht
+  angeschlossener oder ausgeschalteter Kühlschrank (`TIMEOUT`) hält seinen Fehler und damit die LED dauerhaft an.
+* **Slave-Rolle:** Der Wert ist `LinBusListener::get_lin_bus_fault()` des Kerns. Der Kern bekommt keinen Fehlerpin mehr, daher bleibt der Wert **`OFF`**: Die Firmware erkennt im Slave
+  selbst keinen Busfehler, weil Prüfsummen- und UART-Fehler ohne Änderung am Kern nicht abgreifbar sind (Vorschlag für einen kleinen Patch: [PORTIERUNG.md](PORTIERUNG.md)).
+  Ein fehlendes CP Plus (`lin/cp_plus_connected` = `OFF`) gilt nicht als Busfehler.
 
 **Strapping-Pins (0, 2, 5, 12, 15):** Sie legen beim Einschalten das Startverhalten fest. GPIO 2 muss laut ESP32-Datenblatt zum Einspielen per USB (Download-Modus) Low oder offen sein;
 ein Fehlersignal, das den Pin beim Einschalten auf High hält, kann das Flashen verhindern. Für CS und weitere Pins nach Möglichkeit keine Strapping-Pins verwenden.

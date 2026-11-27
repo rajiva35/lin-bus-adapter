@@ -52,7 +52,10 @@ class TrumaBridge : public MqttListener {
   void on_mqtt_message(const std::string &topic, const std::string &payload, bool retained) override;
 
   // Diagnosewerte des Adapters von außen (WLAN/System/Version), Main-Loop. Topic: <base>/info/<key>.
-  void set_info(const std::string &key, const std::string &value) { this->pub_adapter_("info/" + key, value); }
+  // Schlüssel mit "/" (z. B. "lin/bus_fault") liegen direkt unter <base>/<key>.
+  void set_info(const std::string &key, const std::string &value) {
+    this->pub_adapter_(key.find('/') != std::string::npos ? key : "info/" + key, value);
+  }
 
   // Uhr-Steuerung (clock/set_time/set, clock/from_cp/set). Optional, vor setup() setzen.
   void set_clock_control(ClockControl *c) { this->clock_ = c; }

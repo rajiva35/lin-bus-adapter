@@ -23,7 +23,7 @@ Json device_block(const Ctx &c) {
 }
 
 // Gemeinsame Felder. with_device_availability == false: nur die Verfügbarkeit des Adapters (Entität "Online").
-Json base(const Ctx &c, const char *object, const char *name, bool with_device_availability) {
+Json base(const Ctx &c, const char *object, const char *name, bool with_device_availability, const char *state_suffix = "state") {
   Json j;
   j.s("name", name).s("unique_id", c.node + "_" + object);
   Json a1;
@@ -38,7 +38,7 @@ Json base(const Ctx &c, const char *object, const char *name, bool with_device_a
   j.raw("availability", av);
   if (with_device_availability)
     j.s("availability_mode", "all");
-  j.s("state_topic", c.root + "/state");
+  j.s("state_topic", c.root + "/" + state_suffix);
   Json dev = device_block(c);
   j.obj("device", dev);
   return j;
@@ -95,6 +95,11 @@ void dometic_rc10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<Disco
     j.s("value_template", "{{ value_json.status.power_source }}").s("device_class", "enum");
     j.arr("options", {"AC", "DC12", "DC24", "unknown"});
     out->push_back(msg(c, "sensor", "power_source", j));
+  }
+  {  // Busfehler dieses Geräts (Diagnose): eigenes Topic, unabhängig vom Gerätestatus; der globale Wert steht am Adapter (<base>/lin/bus_fault)
+    Json j = base(c, "bus_fault", "LIN bus fault", false, "lin/bus_fault");
+    j.s("payload_on", "ON").s("payload_off", "OFF").s("device_class", "problem").s("entity_category", "diagnostic");
+    out->push_back(msg(c, "binary_sensor", "bus_fault", j));
   }
   {  // Sensor Error code
     Json j = base(c, "error_code", "Error code", true);

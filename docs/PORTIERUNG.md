@@ -44,6 +44,18 @@ VERBOSE übersetzt ist. Der Patch betrifft drei Dateien, jede Stelle ist mit `//
 Ohne Observer ändert sich das Verhalten nicht (eine einzelne `bool`-Abfrage). Aktualisieren und Konflikte: Hinweise am Anfang von `update-external.sh`
 (`--check` prüft nur, `--make-patch` erzeugt den Patch nach einem manuellen Zusammenführen neu). Der Kern übersetzt mit den Log-Level-Stufen 0, 3, 5, 6 und 7.
 
+### 3.1a Vorschlag, nicht angewendet: Fehlerzähler im Kern (`vorschlag_truma_stats_errors.patch`)
+
+Im Slave gibt es keine firmware-eigene Busfehler-Erkennung: Der Kern meldet Prüfsummen-/ID-Paritätsfehler nur als Eintrag in der privaten Log-Queue und verwirft UART-Fehlerereignisse
+(`uartEventTask_` behandelt nur `UART_DATA` und `UART_BREAK`). Der Vorschlag ist ein zweiter, kleiner Patch (11 neue Zeilen in `LinBusListener.h`, `LinBusListener.cpp`,
+`LinBusListener_esp_idf.cpp`), der nur **zählt** und das Verhalten nicht ändert: `get_crc_error_count()` (drei Stellen: ID-Parität, Prüfsumme Klassisch, Prüfsumme Erweitert) und
+`get_uart_error_count()` (UART-Ereignisse `UART_PARITY_ERR`, `UART_FIFO_OVF`, `UART_BUFFER_FULL`). Er liegt **nicht** in `patches/`, weil `update-external.sh` dort alles anwendet.
+Geprüft: Der Patch lässt sich mit `git apply -p1 -C1 --ignore-whitespace` auf den aktuellen Stand anwenden und zählt im Host-Test (`test_lin`) eine falsche Prüfsumme und eine falsche
+ID-Parität, gültige Frames nicht. **Nicht geprüft:** das UART-Ereignis (der Host-Test kennt die Ereignisschlange nicht; der Host-Stub `uart_event_type_t` braucht die drei Werte), die
+Anwendung nach `truma_observer_log.patch` auf dem Upstream-Stand (kein Netz) und ob der ESP-IDF-Treiber diese Ereignisse mit der Standardmaske tatsächlich meldet (nach meiner Erinnerung ist
+die Frame-Fehler-Unterbrechung nicht aktiv; ein Break selbst ist ein Rahmenfehler, ein Zähler dafür wäre ohnehin wertlos). Die Firmware-Seite (nicht gebaut): ein Fehlerpin-Ersatz für
+`set_fault_pin()`, dessen `digital_read()` bei mehr als N neuen Fehlern in T Sekunden Low liefert; der Kern setzt daraus `get_lin_bus_fault()` selbst.
+
 ### 3.2 UART-Komponente
 
 `components/esphome_compat` enthält die UART-Komponente, kopiert aus `components/uart` des Originals:

@@ -92,7 +92,7 @@ std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConf
   out.push_back(sensor(cfg, "info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength"));
   out.push_back(sensor(cfg, "info/uptime", "Uptime", "s", "duration"));
   if (cfg.bus_fault)
-    out.push_back(binary_sensor(cfg, "info/bus_fault", "LIN bus fault", "problem"));
+    out.push_back(binary_sensor(cfg, "lin/bus_fault", "LIN bus fault", "problem"));
 
   // OTA über MQTT: nur mit ota.mqtt. Ohne: leere retained Nachricht entfernt Entitäten, die früher angelegt wurden (sonst bliebe ein
   // toter Button in Home Assistant stehen, der nichts mehr auslöst).

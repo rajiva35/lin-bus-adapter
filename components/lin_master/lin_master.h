@@ -160,6 +160,13 @@ class MasterDevice {
   virtual void on_done(const Slot &slot, const Result *results, size_t n, uint32_t now_ms) {
     (void) slot; (void) results; (void) n; (void) now_ms;
   }
+  // Busfehler dieses Geräts: gesetzt, wenn eine Sequenz mit einem Busfehler endete (LinMaster::is_bus_fault), gelöscht durch die nächste vollständig
+  // erfolgreiche Sequenz DESSELBEN Geräts. Von jedem Thread lesbar. Nur Geräte vom Typ DEVICE führen das Flag (nicht der Break-Test).
+  bool bus_fault() const { return bus_fault_.load(std::memory_order_relaxed); }
+
+ private:
+  friend class LinMaster;
+  std::atomic<bool> bus_fault_{false};
 };
 
 // Auswahl des Scheduler: Unter allen bereiten Kandidaten gewinnt die kleinste Priorität; bei Gleichstand der Kandidat, der ab rr_start
@@ -221,13 +228,9 @@ class LinMaster {
   // (die Anzeige in "master list <id>" gilt so immer für das Intervall seit der letzten Anzeige und bleibt lesbar).
   bool device_stats(const char *name, DeviceStats *out, bool reset = false);
 
-  // Busfehler-Anzeige (Fault-Pin in der Master-Rolle). Nach jeder Sequenz eines Geräts (run_devices/service): ein Fehlschlag (siehe
-  // is_bus_fault) setzt den Fehler, ein vollständig erfolgreicher Durchlauf eines beliebigen Geräts löscht ihn wieder. Mit mehreren Geräten
-  // gilt der Fehler also nur, bis das nächste Gerät erfolgreich gearbeitet hat (die LED blinkt, wenn ein Gerät ausfällt und ein anderes läuft).
-  // Der Rückruf kommt nur bei einer Änderung, im Master-Task und ohne gehaltene Sperre. Vor start_task() setzen.
-  using FaultCallback = std::function<void(bool fault)>;
-  void set_fault_callback(FaultCallback cb) { fault_cb_ = std::move(cb); }
-  bool bus_fault() const { return bus_fault_; }
+  // Globaler Busfehler (Fault-Pin, MQTT <base>/lin/bus_fault, RS485 CL): gesetzt, solange mindestens ein Gerät (MasterDevice::bus_fault) einen Fehler
+  // meldet. Er geht erst aus, wenn kein Gerät mehr einen Fehler meldet.
+  bool bus_fault() const { return fault_devices_.load(std::memory_order_relaxed) > 0; }
   // Zählt als Busfehler: TIMEOUT, CHECKSUM, ECHO_ERROR, UART_ERROR. Nicht: OK und INVALID (ungültiger Auftrag, der Bus wurde nicht berührt).
   static bool is_bus_fault(Status s) { return s == Status::TIMEOUT || s == Status::CHECKSUM || s == Status::ECHO_ERROR || s == Status::UART_ERROR; }
 
@@ -250,7 +253,7 @@ class LinMaster {
   };
   Result execute_locked(const Request &rq);  // exec_mutex_ muss gehalten werden
   void run_slot_(MasterDevice &dev, const Slot &slot, int stat_index, uint32_t now_ms);
-  void update_fault_(const std::vector<Result> &res);
+  void update_fault_(MasterDevice &dev, const std::vector<Result> &res);
   Checksum resolve_checksum(const Request &rq) const;
   void wait_frame_gap();
   void finish(const Request &rq, Result &r, int64_t t0_us);
@@ -259,8 +262,7 @@ class LinMaster {
   MasterConfig cfg_;
   Stats stats_;
   TraceCallback trace_;
-  FaultCallback fault_cb_;
-  std::atomic<bool> bus_fault_{false};
+  std::atomic<int> fault_devices_{0};  // Anzahl der Geräte mit gesetztem Busfehler
   bool up_{false};
   int64_t next_allowed_us_{0};
   std::mutex exec_mutex_;

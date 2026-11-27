@@ -101,15 +101,23 @@ void MasterMqtt::loop() {
     disc_pending_.pop_front();
   }
   for (auto it = pending_.begin(); it != pending_.end();) {
-    if (!transport_->publish(cfg_.base_topic + "/info/" + it->first, it->second, 0, true))
+    // Schlüssel ohne "/" liegen unter <base>/info/<key>, mit "/" direkt unter <base>/<key> (z. B. "lin/bus_fault")
+    const bool direct = it->first.find('/') != std::string::npos;
+    if (!transport_->publish(cfg_.base_topic + (direct ? "/" : "/info/") + it->first, it->second, 0, true))
       break;
     it = pending_.erase(it);
   }
   // Werte der Master-Geräte: sammeln, dann in Reihenfolge veröffentlichen (bei Fehlschlag später erneut)
   if (!devs_.empty()) {
-    for (const Dev &d : devs_) {
+    for (Dev &d : devs_) {
       std::vector<MqttOut> o;
       d.dev->collect(dev_full_, &o);
+      if (d.bus_fault) {  // Busfehler des Geräts: nur bei Änderung, nach (erneutem) Verbinden immer
+        const int f = d.bus_fault() ? 1 : 0;
+        if (dev_full_ || f != d.last_fault)
+          o.push_back({"lin/bus_fault", f ? "ON" : "OFF", true});
+        d.last_fault = f;
+      }
       for (MqttOut &m : o) {
         const std::string topic = d.root + "/" + m.suffix;
         if (m.retained)  // ein neuer Wert ersetzt einen noch wartenden desselben Topics
