@@ -720,8 +720,9 @@ void TrumaBridge::publish_lin_status_() {
       this->timed_out_request_ = last_request;
     connected = since < CP_PLUS_TIMEOUT_US;
   }
+  this->cp_plus_connected_ = connected;
   this->pub_bool_("lin/cp_plus_connected", connected);
-  this->pub_bool_("lin/bus_fault", this->app_->get_lin_bus_fault());
+  this->pub_bool_("lin/bus_fault", this->bus_fault());
 
   const char *dev = "none";
   switch (this->app_->get_heater_device()) {

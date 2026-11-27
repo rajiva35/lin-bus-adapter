@@ -48,7 +48,7 @@ The heater, timer and clock entities are only published once the CP Plus has del
 |---|---|---|
 | `command_result` | `OK <topic>` or `ERROR <topic>: <reason>` | **Not retained.** Acknowledgement of the last command. `<topic>` is the command path without base, e.g. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON` if the CP Plus made a request in the last 90 s and no LIN bus fault is present. |
-| `lin/bus_fault` | `ON`/`OFF` | Bus fault of the Truma (slave role, under `<base>/slave/truma/`), diagnostic entity. In the slave without a firmware-side fault source always `OFF` (see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). |
+| `lin/bus_fault` | `ON`/`OFF` | Bus fault of the Truma (slave role, under `<base>/slave/truma/`), diagnostic entity. `ON` when the Truma does not respond (like `lin/cp_plus_connected` = `OFF`) or the LIN stack has a setup error (see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). |
 | `info/version` | text | Version of the Truma application layer (`TRUMA_INETBOX_VERSION`), e.g. `1.0.52`. The image version is at `<base>/info/version` (adapter topics, see below). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Heater type reported by the CP Plus. `combi6d` = Combi D (diesel). |
 | `info/aircon_present` | `ON`/`OFF` | The CP Plus reports an air conditioner (Aventa). |

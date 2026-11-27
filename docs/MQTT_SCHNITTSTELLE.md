@@ -49,7 +49,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 |---|---|---|
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
-| `lin/bus_fault` | `ON`/`OFF` | Busfehler der Truma (Slave-Rolle, unter `<base>/slave/truma/`), Diagnose-Entität. Im Slave ohne Fehlerquelle der Firmware immer `OFF` (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
+| `lin/bus_fault` | `ON`/`OFF` | Busfehler der Truma (Slave-Rolle, unter `<base>/slave/truma/`), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
 | `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |

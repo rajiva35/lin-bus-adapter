@@ -51,6 +51,14 @@ class TrumaBridge : public MqttListener {
   void on_mqtt_disconnected() override { this->disconnected_event_ = true; }
   void on_mqtt_message(const std::string &topic, const std::string &payload, bool retained) override;
 
+  // Busfehler des Slaves (<base>/slave/truma/lin/bus_fault, in `lin status`/RS485 CL/LED der globale Wert). Fehler, wenn
+  //  1. sich die Truma nicht meldet (kein CP-Plus-Verkehr: nach dem Start bis zur ersten Anfrage, danach 90 s ohne Anfrage, wie lin/cp_plus_connected;
+  //     entspricht dem Timeout eines Master-Geräts) oder
+  //  2. der LIN-Stack einen Setup-Fehler hat (UART-Treiber oder LIN-Tasks, set_stack_failed).
+  // Thread-sicher lesbar; der Wert wird alle 500 ms in loop() aktualisiert.
+  bool bus_fault() const { return this->stack_failed_ || !this->cp_plus_connected_; }
+  void set_stack_failed(bool failed) { this->stack_failed_ = failed; }
+
   // Diagnosewerte des Adapters von außen (WLAN/System/Version), Main-Loop. Topic: <base>/info/<key>.
   // Schlüssel mit "/" (z. B. "lin/bus_fault") liegen direkt unter <base>/<key>.
   void set_info(const std::string &key, const std::string &value) {
@@ -181,6 +189,8 @@ class TrumaBridge : public MqttListener {
   bool aircon_disc_done_{false};
   uint32_t last_status_ms_{0};
   uint32_t timed_out_request_{0};
+  std::atomic<bool> cp_plus_connected_{false};
+  std::atomic<bool> stack_failed_{false};
   bool setup_done_{false};
 };
 

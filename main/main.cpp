@@ -168,7 +168,7 @@ static EspGpioPin s_cs_pin(CONFIG_LBA_LIN_CS_PIN, EspGpioPin::OUTPUT,
 
 #if CONFIG_LBA_LIN_FAULT_PIN >= 0
 // Fault-Pin (beide Rollen): Ausgang, der den globalen Busfehler anzeigt (Master: ein Gerät meldet TIMEOUT, CHECKSUM, ECHO_ERROR oder UART_ERROR;
-// Slave: LinBusListener::get_lin_bus_fault()). Invertiert: High = Fehler (die LED an GPIO 2 leuchtet), nicht invertiert: Low = Fehler.
+// Slave: Truma meldet sich nicht oder Setup-Fehler des LIN-Stacks, TrumaBridge::bus_fault()). Invertiert: High = Fehler (die LED an GPIO 2 leuchtet), nicht invertiert: Low = Fehler.
 // EspGpioPin::digital_write(true) legt "kein Fehler" an den Pin, false "Fehler".
 static EspGpioPin s_fault_out(CONFIG_LBA_LIN_FAULT_PIN, EspGpioPin::OUTPUT,
 #ifdef CONFIG_LBA_LIN_FAULT_PIN_INVERTED
@@ -320,8 +320,8 @@ static void start_slave() {
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_app->set_cs_pin(&s_cs_pin);
 #endif
-  // Kein set_fault_pin(): GPIO 2 ist hier die LED (Ausgang, siehe init_fault_led). Der Kern liest keinen Fehlerpin, solange es keine firmware-eigene
-  // Fehlerquelle gibt (Prüfsummen-/UART-Fehler sind ohne Kernänderung nicht erreichbar), und meldet daher nie einen Busfehler.
+  // Kein set_fault_pin(): GPIO 2 ist hier die LED (Ausgang, siehe init_fault_led). Den Busfehler des Slaves bestimmt TrumaBridge::bus_fault()
+  // (Truma meldet sich nicht, LIN-Stack-Setup-Fehler), nicht der Kern (Prüfsummen-/UART-Fehler sind ohne Kernänderung nicht erreichbar).
   init_fault_led();
 
   // ---- Uhr: Zeit setzen (MQTT/RS485) und Richtung CP Plus -> ESP (clock.from_cp), nur ohne Observer ----
@@ -456,9 +456,11 @@ static void main_loop_task(void *) {
       s_set_info("uptime", std::to_string((long) (esp_timer_get_time() / 1000000)));
     }
     // Globaler Busfehler (beide Rollen): LED/Fault-Pin und <base>/lin/bus_fault (ON/OFF), identisch mit RS485 CL. Master: mindestens ein Master-Gerät
-    // meldet einen Fehler (je Gerät <base>/master/<id>/lin/bus_fault); Slave: LinBusListener::get_lin_bus_fault() (<base>/slave/truma/lin/bus_fault).
+    // meldet einen Fehler (je Gerät <base>/master/<id>/lin/bus_fault); Slave: TrumaBridge::bus_fault() (<base>/slave/truma/lin/bus_fault).
     {
-      const bool f = s_active == LinRole::MASTER ? (s_master != nullptr && s_master->bus_fault()) : (s_app != nullptr && s_app->get_lin_bus_fault());
+      if (s_active == LinRole::SLAVE && s_bridge != nullptr)  // Setup-Fehler des UART-Treibers oder der LIN-Tasks gelten als Busfehler des Slaves
+        s_bridge->set_stack_failed(s_uart == nullptr || s_uart->is_failed() || s_app == nullptr || s_app->is_failed());
+      const bool f = s_active == LinRole::MASTER ? (s_master != nullptr && s_master->bus_fault()) : (s_bridge != nullptr && s_bridge->bus_fault());
       if ((f ? 1 : 0) != last_bus_fault) {
         last_bus_fault = f ? 1 : 0;
         show_bus_fault_led(f);
@@ -983,7 +985,7 @@ extern "C" void app_main(void) {
     env.bus_fault = []() -> uint8_t {
       if (s_active == LinRole::MASTER)
         return s_master != nullptr ? (s_master->bus_fault() ? 1 : 0) : 0xFF;
-      return s_app != nullptr ? (s_app->get_lin_bus_fault() ? 1 : 0) : 0xFF;
+      return s_bridge != nullptr ? (s_bridge->bus_fault() ? 1 : 0) : 0xFF;
     };
     env.reboot = []() { schedule_reboot(300); };  // #:CR>#: Antwort zuerst senden, dann neu starten
     env.pins = s_pins;                             // #:CP...#

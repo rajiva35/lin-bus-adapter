@@ -109,7 +109,7 @@ menu "LIN-Bus-Adapter (lba)"
             default 2
             help
                 Default GPIO 2 (on-board LED, strapping pin). Output in both roles: shows the global bus fault (master: a master
-                device reports timeout, checksum, echo or UART error; slave: the core reports a bus fault). With "Fault pin inverted"
+                device reports timeout, checksum, echo or UART error; slave: the Truma does not respond or the LIN stack failed to start). With "Fault pin inverted"
                 high = fault, so the on-board LED lights only while a fault is reported. Without "inverted" low = fault.
         config LBA_LIN_FAULT_PIN_INVERTED
             bool "Fault pin inverted"

@@ -184,9 +184,10 @@ Every bus participant has its **own fault flag**, the adapter a **global value**
 * **Master devices:** a fault is set when a sequence of the device ends with `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` or `UART_ERROR`, and cleared by the **next completely successful sequence of the same
   device**. Another device does not clear it. An invalid request (`INVALID`, the bus was not touched) changes nothing. A refrigerator that is not connected or switched off (`TIMEOUT`)
   keeps its fault and therefore the LED on permanently.
-* **Slave role:** the value is the core's `LinBusListener::get_lin_bus_fault()`. The core gets no fault pin any more, so the value stays **`OFF`**: the firmware detects no bus error itself in the
-  slave, because checksum and UART errors cannot be tapped without changing the core (proposal for a small patch: [PORTIERUNG.en.md](PORTIERUNG.en.md)). A missing CP Plus
-  (`lin/cp_plus_connected` = `OFF`) does not count as a bus fault.
+* **Slave role:** the fault is set when (1) the Truma **does not respond** (after start until the first CP Plus request, then 90 s without a request, the same condition as
+  `lin/cp_plus_connected` = `OFF`; this corresponds to the timeout of a master device) or (2) the **LIN stack has a setup error** (UART driver or LIN tasks). It goes off as soon as the Truma
+  requests again. A Truma that is switched off or without power therefore keeps the fault and the LED on permanently. Checksum, frame and overflow errors during operation are **not** detected by the
+  firmware in the slave: the UART events go to the core, which discards them (not tappable without changing the core), parity is off and the driver's frame error interrupt is not active.
 
 **Strapping pins (0, 2, 5, 12, 15):** They define the boot behaviour at power-up. According to the ESP32 datasheet GPIO 2 must be low or open to flash over USB (download mode);
 a fault signal that holds the pin high at power-up can prevent flashing. For CS and other pins avoid strapping pins where possible.

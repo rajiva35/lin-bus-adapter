@@ -186,9 +186,10 @@ Jeder Busteilnehmer hat sein **eigenes Fehler-Flag**, der Adapter einen **global
 * **Master-Geräte:** Ein Fehler wird gesetzt, wenn eine Sequenz des Geräts mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR` endet, und von der **nächsten vollständig erfolgreichen
   Sequenz desselben Geräts** wieder gelöscht. Ein anderes Gerät löscht ihn nicht. Ein ungültiger Auftrag (`INVALID`, der Bus wurde nicht berührt) ändert nichts. Ein nicht
   angeschlossener oder ausgeschalteter Kühlschrank (`TIMEOUT`) hält seinen Fehler und damit die LED dauerhaft an.
-* **Slave-Rolle:** Der Wert ist `LinBusListener::get_lin_bus_fault()` des Kerns. Der Kern bekommt keinen Fehlerpin mehr, daher bleibt der Wert **`OFF`**: Die Firmware erkennt im Slave
-  selbst keinen Busfehler, weil Prüfsummen- und UART-Fehler ohne Änderung am Kern nicht abgreifbar sind (Vorschlag für einen kleinen Patch: [PORTIERUNG.md](PORTIERUNG.md)).
-  Ein fehlendes CP Plus (`lin/cp_plus_connected` = `OFF`) gilt nicht als Busfehler.
+* **Slave-Rolle:** Der Fehler wird gesetzt, wenn (1) sich die Truma **nicht meldet** (nach dem Start bis zur ersten CP-Plus-Anfrage, danach 90 s ohne Anfrage, dieselbe Bedingung wie
+  `lin/cp_plus_connected` = `OFF`; das entspricht dem Timeout eines Master-Geräts) oder (2) der **LIN-Stack einen Setup-Fehler** hat (UART-Treiber oder LIN-Tasks). Er geht aus, sobald die Truma
+  wieder anfragt. Eine abgestellte oder stromlose Truma hält den Fehler und damit die LED also dauerhaft an. Prüfsummen-, Frame- und Overflow-Fehler im Betrieb erkennt die Firmware im Slave
+  **nicht**: Die UART-Ereignisse gehen an den Kern, der sie verwirft (ohne Änderung am Kern nicht abgreifbar), die Parität ist aus und der Frame-Fehler-Interrupt des Treibers nicht aktiv.
 
 **Strapping-Pins (0, 2, 5, 12, 15):** Sie legen beim Einschalten das Startverhalten fest. GPIO 2 muss laut ESP32-Datenblatt zum Einspielen per USB (Download-Modus) Low oder offen sein;
 ein Fehlersignal, das den Pin beim Einschalten auf High hält, kann das Flashen verhindern. Für CS und weitere Pins nach Möglichkeit keine Strapping-Pins verwenden.
