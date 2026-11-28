@@ -77,6 +77,13 @@ bool parse_step(const std::string &s, uint8_t *out);  // "1".."5"
 inline constexpr const char *kOfflineText = "No response from fridge";
 std::string error_text(uint8_t code);  // "none", "W01 Defrost NTC1 defective", ..., "unknown"
 
+// RS485 (Befehl CM, docs/RS485.md): Betriebsart 0 Performance, 1 Silent, 2 Turbo (lesen zusätzlich 3 = unbekannt), nicht die Gerätecodierung.
+uint8_t mode_to_rs485(Mode m);
+bool rs485_to_mode(uint8_t v, Mode *out);  // nur 0..2
+// Statuswort (RS485-Funktion 0x14, 16 Bit): Bit 0 Ein/Aus · Bit 1-2 Betriebsart (mode_to_rs485) · Bit 3-5 Kühlstufe (0 = nicht plausibel) ·
+// Bit 6-7 Versorgung (0 AC, 1 DC24, 2 DC12, 3 unbekannt) · Bit 8 Kompressor · Bit 9 Verflüssigerlüfter · Bit 10 Tür offen · Bit 11 Fehler vorhanden · Bit 12-15 immer 0.
+uint16_t status_word(const Status &s);
+
 // Zustand als JSON (retained auf <base>/master/dom_rc10/state): { "status": {...}, "diagnostics": {...} }.
 std::string state_json(const Status &s, bool online);
 

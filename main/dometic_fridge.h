@@ -9,7 +9,10 @@
 //              geänderten Werte kommen aus ihm), danach EIN Slot: SYNC-Frame, kSettleMs, derselbe Frame ohne SYNC, kSettleMs, Status lesen.
 //              Weicht der Status vom Ziel ab, wird der Slot wiederholt (höchstens kWriteTries). Ein Heartbeat (zyklisch 0x0B) gibt es nicht.
 //   Offline:   Befehle werden sofort abgelehnt, es wird nie ohne frisch gelesenen Status geschrieben.
-// Threads: next()/on_done() im Master-Task, die MqttDevice-Methoden in der Main-Loop; der gemeinsame Zustand liegt hinter mu_.
+// RS485 (Befehl CM, Rs485Device): lesen liefert den Stand der zyklischen Abfrage, schreiben merkt denselben Wunsch vor wie ein MQTT-Befehl (Zusammenfassung
+// mit anderen Wünschen, dieselbe Zustandsmaschine). Das Ergebnis steht im Schreibstatus (Meta-Funktion 0x03), nicht in command_result (das ist der MQTT-Weg).
+// Geänderte Werte erreichen MQTT über den gelesenen Status (collect), egal ob RS485, MQTT oder das Bedienfeld des Geräts sie geändert hat.
+// Threads: next()/on_done() im Master-Task, die MqttDevice-Methoden in der Main-Loop, die Rs485Device-Methoden im RS485-Task; der gemeinsame Zustand liegt hinter mu_.
 #include <deque>
 #include <mutex>
 #include <string>
@@ -19,15 +22,23 @@
 #include "lin_master.h"
 #include "lin_profile.h"
 #include "master_device_mqtt.h"
+#include "master_device_rs485.h"
 #include "master_registry.h"
 
 namespace lin_bus_adapter {
 
-class DometicFridge : public lin::MasterDevice, public MqttDevice {
+class DometicFridge : public lin::MasterDevice, public MqttDevice, public Rs485Device {
  public:
   static constexpr const char *kId = "dom_rc10";
   static constexpr const char *kName = "Dometic RC 10";
   static constexpr const char *kVersion = "0.1.0";
+  static constexpr uint8_t kRs485Id = 1;  // feste Adresse für #:CM (nie ändern)
+  // RS485-Funktionen (ab 0x10, docs/RS485.md)
+  static constexpr uint8_t kFnPower = 0x10;   // lesen/schreiben: 0 aus, 1 ein
+  static constexpr uint8_t kFnMode = 0x11;    // lesen/schreiben: 0 Performance, 1 Silent, 2 Turbo (lesen: 3 = unbekannt)
+  static constexpr uint8_t kFnStep = 0x12;    // lesen/schreiben: Kühlstufe 1..5 (lesen: 0 = nicht plausibel)
+  static constexpr uint8_t kFnStatus = 0x14;  // lesen: Statuswort (dometic::status_word)
+  static constexpr uint8_t kFnError = 0x15;   // lesen: Fehlercode 0..127
   // 19200 Baud 8N1, enhanced, Break 13,5 Bit (docs/CIBUS_DOMETIC.md).
   static constexpr lin::LinProfile kProfile{19200, 1, lin::Checksum::ENHANCED, 135, 0};
   static constexpr uint64_t kFrameIds = lin::ids({dometic::kIdControl, dometic::kIdStatus});
@@ -49,6 +60,13 @@ class DometicFridge : public lin::MasterDevice, public MqttDevice {
   void on_command(const std::string &suffix, const std::string &payload) override;
   void collect(bool full, std::vector<MqttOut> *out) override;
 
+  // Rs485Device
+  bool rs485_online() const override { return online(); }
+  bool rs485_bus_fault() const override { return bus_fault(); }
+  uint8_t rs485_write_state() const override;
+  uint8_t rs485_read(uint8_t fn, uint16_t *value) override;
+  uint8_t rs485_write(uint8_t fn, uint8_t value) override;
+
   // Zustand (Tests, Diagnose)
   bool online() const;
   bool has_status() const;
@@ -62,6 +80,9 @@ class DometicFridge : public lin::MasterDevice, public MqttDevice {
   void handle_status(const lin::Result &r);          // mu_ gehalten
   void add_result(const std::string &line);          // mu_ gehalten
   void finish_sources(std::vector<std::string> *src, const char *error);  // mu_ gehalten: OK (error == nullptr) oder ERROR je Befehl
+  // mu_ gehalten: schließt den RS485-Anteil eines Auftrags ab (*flag = pending_rs485_ oder active_rs485_). Der Schreibstatus bleibt "läuft", solange
+  // ein neuerer RS485-Wunsch noch vorgemerkt ist (er würde sonst das Ergebnis des älteren Auftrags melden).
+  void finish_rs485(bool *flag, bool ok);
   static std::string path(const std::string &suffix) { return std::string("master/") + kId + "/" + suffix; }
 
   mutable std::mutex mu_;
@@ -74,6 +95,8 @@ class DometicFridge : public lin::MasterDevice, public MqttDevice {
   dometic::Status st_;
   dometic::Want pending_, active_;
   std::vector<std::string> pending_src_, active_src_;  // Befehls-Topics (path), für command_result
+  bool pending_rs485_ = false, active_rs485_ = false;   // der Wunsch (auch) von RS485: Ergebnis in wstate_, nicht in command_result
+  uint8_t wstate_ = RS485_WS_IDLE;                      // Rs485WriteState
   dometic::Target target_;
   uint8_t tries_ = 0;
   lin::Slot write_slot_;

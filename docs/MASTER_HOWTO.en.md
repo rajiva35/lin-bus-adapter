@@ -205,6 +205,7 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 3. **Handle errors:** count timeouts and checksum errors and never write because of them. When the device is offline, reject commands at once and keep nothing in reserve.
 4. **Heartbeat:** the source of the protocol additionally sends the control frame cyclically. `dom_rc10` does not. If the device shows W04 in operation, add a cyclic frame with the values read last (a second slot with lower priority).
 5. **MQTT:** state (JSON), availability, commands and acknowledgements through the generic interface `MqttDevice` (step 6).
+6. **RS485:** read and write functions and the write state through the generic interface `Rs485Device` (step 7).
 
 **Building blocks in the project:**
 
@@ -217,8 +218,10 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 | `main/master_registry.*`, `main/master_devices.*` | registry (descriptor, compatibility, switch `dev.<id>`, discovery) and the table of devices, see [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 | `main/dometic_fridge.*`, `main/dometic_proto.*` | `dom_rc10` as a template: profile, frame IDs, descriptor, state machine (read, write, MQTT); protocol as pure functions |
 | `main/master_device_mqtt.h` | `MqttDevice`: MQTT interface of a device (generic) |
+| `main/master_device_rs485.h` | `Rs485Device`: RS485 interface of a device (generic) |
 | `main/master_mqtt.*` | MQTT in master operation: `status`, `info/…`, discovery of the adapter and the active devices, topics of the devices under `<base>/master/<id>/…` |
 | `host_test/test_lin_master.cpp`, `host_test/test_master.cpp`, `host_test/test_dometic.cpp` | slave simulation and scheduler (§8), registry, refrigerator device against a refrigerator simulation |
+| `host_test/test_rs485_master.cpp`, `host_test/dometic_sim.h` | RS485 command `CM` against a fake device and against the refrigerator simulation (`dometic_sim.h` is shared with `test_dometic.cpp`) |
 
 **Steps:**
 
@@ -229,10 +232,12 @@ The USB debugger was the **verification**. In operation a `MasterDevice` takes o
 5. Texts (console, log) go through the tables `lba_text_*.h` as everywhere (see [LANGUAGE.en.md](LANGUAGE.en.md)).
 6. **MQTT connection:** additionally inherit from `MqttDevice` (`main/master_device_mqtt.h`): `command_suffixes()` (e.g. `power/set`), `on_command()` (main loop, short, never wait on the bus), `collect(full, out)` (deliver changes only, everything with `full`). Set `mqtt_of` in the descriptor and, if the device has entities, the discovery function. `MasterMqtt` creates the topics under `<base>/master/<id>/…`, subscribes to the commands and publishes the values; the device only knows suffixes such as `state`.
 
-**Minimal skeleton** (shortened, after `main/dometic_fridge.*`; `next()` and `on_done()` run in the master task, may only perform short actions and never wait blocking, so the schedule runs on `now_ms` instead of `vTaskDelay`; the MQTT methods run in the main loop, the shared state sits behind a mutex):
+7. **RS485 connection (optional):** additionally inherit from `Rs485Device` (`main/master_device_rs485.h`) and set a **fixed address** `rs485_id` (1..14, unique, never change it) together with the hook `rs485_of` in the descriptor; the command `CM` ([RS485.en.md](RS485.en.md)) needs nothing more. The device delivers the meta values (`rs485_online()`, `rs485_bus_fault()`, `rs485_write_state()`) and defines the functions from `0x10` itself (`0x01`..`0x0F` are meta and never to be used by the device): `rs485_read(fn, &value)` returns 16 bits from the state of the cyclic poll, without bus traffic (offline: `rs485_dev::OFFLINE`, no stale values). `rs485_write(fn, value)` checks, remembers the wish **like an MQTT command** and answers at once (not writable or invalid value: `BAD_PARAM`, unknown: `UNKNOWN_FUNCTION`, offline: `OFFLINE`). The write state reports the result: `RS485_WS_RUNNING` at once on acceptance, `RS485_WS_OK` or `RS485_WS_FAILED` at the end; a wish remembered later must not report the result of an earlier one as finished (template: `finish_rs485()`). The methods run in the RS485 task, short and without blocking, the state is behind the device's mutex. The result is not in `command_result` (MQTT only); changes reach MQTT through the status that was read.
+
+**Minimal skeleton** (shortened, after `main/dometic_fridge.*`; `next()` and `on_done()` run in the master task, may only perform short actions and never wait blocking, so the schedule runs on `now_ms` instead of `vTaskDelay`; the MQTT methods run in the main loop, the RS485 methods in the RS485 task, the shared state sits behind a mutex):
 
 ```cpp
-class DometicFridge : public lin::MasterDevice, public MqttDevice {
+class DometicFridge : public lin::MasterDevice, public MqttDevice, public Rs485Device {
  public:
   static constexpr const char *kId = "dom_rc10";
   static constexpr uint32_t kPollMs = 2000;  // fixed in the source, not adjustable via cfg
@@ -279,6 +284,13 @@ class DometicFridge : public lin::MasterDevice, public MqttDevice {
   std::vector<std::string> command_suffixes() const override;
   void on_command(const std::string &suffix, const std::string &payload) override;
   void collect(bool full, std::vector<MqttOut> *out) override;
+
+  // Rs485Device (RS485 task): meta values, read functions from 0x10, write (remembers the wish like on_command, result in the write state).
+  bool rs485_online() const override;
+  bool rs485_bus_fault() const override;
+  uint8_t rs485_write_state() const override;
+  uint8_t rs485_read(uint8_t fn, uint16_t *value) override;
+  uint8_t rs485_write(uint8_t fn, uint8_t value) override;
 };
 ```
 

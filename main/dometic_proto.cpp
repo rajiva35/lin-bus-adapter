@@ -127,6 +127,37 @@ std::string error_text(uint8_t code) {
   }
 }
 
+uint8_t mode_to_rs485(Mode m) {
+  switch (m) {
+    case Mode::PERFORMANCE: return 0;
+    case Mode::SILENT: return 1;
+    case Mode::TURBO: return 2;
+    default: return 3;
+  }
+}
+
+bool rs485_to_mode(uint8_t v, Mode *out) {
+  switch (v) {
+    case 0: *out = Mode::PERFORMANCE; return true;
+    case 1: *out = Mode::SILENT; return true;
+    case 2: *out = Mode::TURBO; return true;
+    default: return false;
+  }
+}
+
+uint16_t status_word(const Status &s) {
+  uint16_t w = 0;
+  w |= s.power_on ? 0x0001 : 0;
+  w |= (uint16_t) (mode_to_rs485(s.mode) & 0x03) << 1;
+  w |= (uint16_t) (s.step & 0x07) << 3;
+  w |= (uint16_t) ((uint8_t) s.source & 0x03) << 6;
+  w |= s.compressor_on ? 0x0100 : 0;
+  w |= s.condenser_fan_on ? 0x0200 : 0;
+  w |= s.door_open ? 0x0400 : 0;
+  w |= s.error_code != 0 ? 0x0800 : 0;
+  return w;
+}
+
 std::string state_json(const Status &s, bool online) {
   Json st;
   st.b("power_on", s.power_on).s("power_source", source_text(s.source)).s("user_mode", mode_text(s.mode)).n("set_step", s.step);

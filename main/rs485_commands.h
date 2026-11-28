@@ -35,12 +35,18 @@
 //           Pegel 0/1 am Pin; Pull 0 keiner, 1 Pullup, 2 Pulldown (bei Ausgang und unverändert 0). Gründe 0x0A bis 0x0C (siehe Rs485Reason).
 //           Geschützt: RX/TX von UART0..2 und der Rollen-Pin; CS und Fault sind änderbar (stört die laufende Funktion bis zum Neustart).
 //   #:CL#   Busfehler abfragen (beide Rollen, nur lesen): 0x00 0x13 kein Fehler | 0x01 0x13 Fehler (wie MQTT bus_fault ON). Mit Flag oder Wert: 0x01 0x27.
+//   #:CM[>]n#  Master-Geräte (docs/RS485.md): n = Master*65536 + Funktion*256 + Wert, dezimal (Master 0 = Adapter, Geräte 1..14, feste Adresse je Gerät,
+//           master_device_rs485.h). Ohne Flag lesen (Wert muss 0 sein): <Master> <Funktion> <Wert hi> <Wert lo> 0x13; mit ">" schreiben: 0x13 (angenommen,
+//           das Ergebnis steht im Schreibstatus, Funktion 0x03). Fehler: <Grund> <Master> <Funktion> 0x00 0x27 (immer 5 Byte wie der Erfolg, das erste Byte
+//           ist nie 0x13/0x27). Flag "<", Vorzeichen: 0x01. Master 0, Funktion 0 liest die Bitmaske der aktiven Master (Bit n = Adresse n).
 //   OTA-Status: 0x00 IDLE | 0x01 RECEIVING | 0x02 FINISHING | 0x03 REBOOTING | 0x04 FAILED (wie OtaState)
 //   Prozent:    0..100, 0xFF = unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau)
-// Fehlergründe (Byte vor 0x27), siehe Rs485Reason.
+// Fehlergründe (Byte vor 0x27), siehe Rs485Reason. Sie sind fortlaufend nummeriert, aber 0x13 und 0x27 werden übersprungen: als erstes Byte würde die
+// Auswertung des Masters sie als "Antwort ohne Daten" lesen (der Test prüft das).
 #include <cstdint>
 #include <functional>
 
+#include "master_device_rs485.h"
 #include "ota_update.h"
 #include "pin_control.h"
 #include "rs485.h"
@@ -64,6 +70,9 @@ enum Rs485Reason : uint8_t {
   RS485_R_PIN_UNAVAILABLE = 0x0A,   // CP: Pin gibt es nicht oder er ist reserviert (Flash)
   RS485_R_PIN_PROTECTED = 0x0B,     // CP: Pin ist geschützt (RX/TX von UART0..2, Rollen-Pin)
   RS485_R_PIN_NOT_SUPPORTED = 0x0C, // CP: Funktion am Pin nicht möglich (GPIO 34..39: Ausgang, Pullup, Pulldown)
+  RS485_R_MASTER_UNKNOWN = 0x0D,    // CM: Master-Adresse unbekannt oder das Gerät ist nicht aktiv (auch im Slave-Betrieb)
+  RS485_R_FUNC_UNKNOWN = 0x0E,      // CM: Funktion gibt es bei diesem Gerät nicht
+  RS485_R_DEVICE_OFFLINE = 0x0F,    // CM: Gerät antwortet nicht (oder noch nie ein Status gelesen)
 };
 
 struct Rs485OtaInfo {
@@ -85,6 +94,10 @@ struct Rs485Env {
   std::function<uint8_t()> bus_fault;
   // Neustart (CR>). Nicht gesetzt = Fehler 0x09. Die Funktion muss den Neustart verzögern, damit die Antwort noch gesendet wird.
   std::function<void()> reboot;
+  // Master-Geräte (CM). Nicht gesetzt = keine Master (jede Adresse außer 0 unbekannt, Bitmaske 0). Die Geräte und der Zeiger müssen für die Laufzeit des
+  // Programms gelten (sie werden vor dem Start des Ports angelegt und nie entfernt).
+  std::function<Rs485Device *(uint8_t id)> master_find;  // nullptr = Adresse unbekannt/nicht aktiv
+  std::function<uint16_t()> master_mask;                 // Bit n = Adresse n aktiv (Bit 0 immer 0)
   // Pin-Debugger (CP). nullptr = nicht verfügbar (Fehler 0x09). Der Dispatcher braucht den Zeiger für die Laufzeit des Programms.
   PinControl *pins{nullptr};
 };

@@ -19,7 +19,7 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   mqtt_esp.*, wifi.*          Anbindung an esp-mqtt / WLAN+SNTP (wiederholt start-/stoppbar, SNTP sperrbar)
   net_control.*               WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), host-testbar
   clock_ctl.*                 Uhr: Zeit setzen, Richtung CP Plus → ESP (clock.from_cp), host-testbar
-  rs485_commands.*            RS485-Befehle CW (WLAN), CO (OTA), Ct (Uhr), CR (Neustart), CP (Pin-Debugger)
+  rs485_commands.*            RS485-Befehle CW (WLAN), CO (OTA), Ct (Uhr), CR (Neustart), CP (Pin-Debugger), CL (Busfehler), CM (Master-Geräte)
   pin_control.*, pin_hw.*     Pin-Debugger: Logik (host-testbar, Schutzliste, Pull/Pegel) und ESP-IDF-GPIO-Anbindung; Konsole `pin`, RS485 `CP`
   boot_guard.*, boot_store_nvs.*  Start-Schutz: Zähler der Fehlstarts (host-testbar) und NVS-Speicher (`lba_boot`/`cnt`), Safe Mode
   ota_update.*                OTA-Updater (nur Pull per HTTPS, Rollback-Bestätigung)
@@ -33,6 +33,7 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  Registry der Master-Geräte (Descriptor, Schalter `dev.<id>`, Verträglichkeit), Tabelle der Geräte, Konsolenbefehl `master`
   master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein
+  master_device_rs485.h       `Rs485Device`: RS485-Schnittstelle eines Master-Geräts (Funktionen lesen/schreiben, Schreibstatus), allgemein
   dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)
   dometic_fridge.*, dometic_discovery.cpp  Dometic-Kühlschrank: Gerät (Status lesen, Schreiben mit SYNC-Impuls, MQTT) und HA-Discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 0x1F0000 = 1984 KB)

@@ -81,6 +81,9 @@ Das Gerät `dom_rc10` bringt 12 Entitäten mit (Liste in [MQTT_SCHNITTSTELLE.md]
 seine Topics unter `<base>/master/<id>/…` an, abonniert die Befehle, reicht sie in die Main-Loop weiter und veröffentlicht die Werte (mit Wiederholung, wenn der Broker nicht annimmt). Das Gerät kennt nur Endstücke wie `state` oder `power/set`.
 Schnittstelle und Topics des Kühlschranks: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10.
 
+**RS485 (`CM`):** Ein Gerät, das sich auch über RS485 bedienen lässt, erbt zusätzlich von `Rs485Device` (`main/master_device_rs485.h`) und meldet sich im Descriptor mit einer **festen Adresse** `rs485_id` (1..14, eindeutig,
+ändert sich nie) und dem Hook `rs485_of`. Der Befehl `CM` ([RS485.md](RS485.md)) adressiert das Gerät über diese Nummer, das Gerät legt seine Funktionen selbst fest. Adressen: `dom_rc10` = 1. Master 0 ist der Adapter: `#:CM#` listet die aktiven Master als Bitmaske.
+
 **Offen:** Im **Slave-Betrieb** wird diese Aufräum-Nachricht noch nicht gesendet (dort läuft die Truma-Bridge). Entitäten, die ein früherer Master-Lauf angelegt hat
 (z. B. die des Kühlschranks), bleiben dort stehen, bis der Adapter wieder als Master läuft und das Gerät ausgeschaltet (`dev.<id>` aus) und neu gestartet ist.
 
@@ -104,8 +107,9 @@ Der Debugger ruft `execute()` weiter direkt auf (Bus-Mutex) und ist kein Gerät 
 | `main/master_registry.*` | Descriptor (`MasterDeviceDesc`), Verträglichkeit, Schreibwächter `check_master_enable`, Auswahl `resolve_master_devices`, Zustände, Discovery (reine Logik) |
 | `main/master_devices.*` | Tabelle der Geräte in dieser Firmware (Reihenfolge = Vorrang bei Konflikten) |
 | `main/master_device_mqtt.h` | `MqttDevice`: MQTT-Schnittstelle eines Geräts (Befehls-Endstücke, Befehl annehmen, Werte liefern) |
-| `main/dometic_proto.*` | Dometic-Kühlschrank: Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Fehlertexte, JSON) |
-| `main/dometic_fridge.*` | Gerät `dom_rc10`: Profil und IDs als `constexpr`, Status lesen, Schreiben mit SYNC-Impuls, `MqttDevice` |
+| `main/master_device_rs485.h` | `Rs485Device`: RS485-Schnittstelle eines Geräts (Meta-Werte, Funktionen lesen/schreiben, Schreibstatus) |
+| `main/dometic_proto.*` | Dometic-Kühlschrank: Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Fehlertexte, JSON, RS485-Statuswort) |
+| `main/dometic_fridge.*` | Gerät `dom_rc10`: Profil und IDs als `constexpr`, Status lesen, Schreiben mit SYNC-Impuls, `MqttDevice`, `Rs485Device` |
 | `main/dometic_discovery.cpp` | Home-Assistant-Discovery des Kühlschranks |
 | `main/master_commands.*` | Konsolenbefehl `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, Frame-ID-Masken |

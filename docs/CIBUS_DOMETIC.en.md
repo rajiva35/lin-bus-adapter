@@ -94,7 +94,7 @@ Errors and diagnosis of the master (echo, checksum) are described in [LIN_MASTER
 2. Default checksum `enhanced` with parity PID (changed; `enhanced-np` remains selectable).
 3. The break mechanism ("lower the baud rate") matches the source; at 19200 baud 13.5 bits calculate to approx. 703 µs low (break baud rate 12800). The source sends with
    approx. 18 bits (937 µs); if the refrigerator does not accept the shorter break, try `lin brk bits 18`. The refrigerator answers the default break of 13.5 bits, `lin brk bits 18` is not needed.
-4. The device `dom_rc10` in the registry ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md)) fixes 19200 8N1 and the frame IDs 0x0B/0x0C, reads the status (0x0C) every 2 s and writes changes with the SYNC pulse (0x0B). There is no cyclic heartbeat. State and commands via MQTT: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md).
+4. The device `dom_rc10` in the registry ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md)) fixes 19200 8N1 and the frame IDs 0x0B/0x0C, reads the status (0x0C) every 2 s and writes changes with the SYNC pulse (0x0B). There is no cyclic heartbeat. State and commands via MQTT: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md). Over RS485 the same functions are available purely passively as `#:CM…#` (master 1, [RS485.en.md](RS485.en.md)).
 5. Write only after successfully reading the status (supply bits are taken from there).
 
 ## Reading the status with the debugger (read only)

@@ -66,7 +66,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 * **Sniffer:** Der Slave kann im Observer-Modus mit frei einstellbarer Baudrate nur mithören, auch den Verkehr eines anderen Masters. Die Frames erscheinen als INFO im Log.
 * **USB-Debugger:** Konsole für `lin …`-Befehle (Frames senden/lesen, Diagnose, Break-Test), Laufzeit-Konfiguration (`cfg`), Log-Level,
   **Pin-Debugger** (`pin`: freie GPIO-Pins ändern, nicht gespeichert), Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
-* **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen, Neustart, Pin-Debugger) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).
+* **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen, Neustart, Pin-Debugger, Master-Geräte wie der Kühlschrank) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).
 * **Start-Schutz:** Nach mehreren Abstürzen in Folge startet der Adapter im Safe Mode und ignoriert die gespeicherte Konfiguration (nichts wird gelöscht) → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
 * **Uhr auch ohne WLAN/NTP:** CP-Plus-Uhr per RS485 stellen (geht ohne WLAN), per MQTT (braucht WLAN und Broker, aber kein Internet/NTP), oder umgekehrt die ESP-Uhr vom CP Plus übernehmen.
 * **OTA-Updates:** zwei App-Slots, Rollback, Pull-Update von GitHub (auch privates Repository) → [OTA.md](docs/OTA.md).

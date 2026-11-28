@@ -102,6 +102,11 @@ struct MqttDev {
   lin::MasterDevice *dev;  // für den Busfehler des Geräts (<base>/master/<id>/lin/bus_fault)
 };
 static std::vector<MqttDev> s_mqtt_devices;  // aktive Master-Geräte mit MQTT
+struct Rs485Dev {
+  uint8_t id;  // feste Adresse für #:CM (MasterDeviceDesc::rs485_id)
+  Rs485Device *dev;
+};
+static std::vector<Rs485Dev> s_rs485_devices;  // aktive Master-Geräte mit RS485-Schnittstelle (vor dem Start des RS485-Ports gefüllt, danach nur gelesen)
 static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
 static MasterCommandContext s_master_cmd;          // Befehl "master"
 static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
@@ -276,6 +281,8 @@ static bool start_master() {
     s_master->add_device(dev);
     if (d->mqtt_of != nullptr && d->mqtt_of(dev) != nullptr)
       s_mqtt_devices.push_back({d->id, d->mqtt_of(dev), dev});
+    if (d->rs485_id != 0 && d->rs485_of != nullptr && d->rs485_of(dev) != nullptr)
+      s_rs485_devices.push_back({d->rs485_id, d->rs485_of(dev)});
     ESP_LOGI(TAG, LBA_T_MAIN_MASTER_DEV_STARTED, d->id, d->version);
   }
   init_fault_led();
@@ -939,7 +946,7 @@ extern "C" void app_main(void) {
     ESP_LOGW(TAG, LBA_T_MAIN_USB_CONSOLE_FAIL);
 #endif
 
-  // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehle: rs485_commands.h (CW = WLAN, CO = OTA, Ct = Uhr, CR = Neustart, CP = Pins) ----
+  // ---- RS485 (UART1): eigenes Protokoll, nie Logging auf diesem Port. Befehle: rs485_commands.h (CW = WLAN, CO = OTA, Ct = Uhr, CR = Neustart, CP = Pins, CL = Busfehler, CM = Master-Geräte) ----
 #if CONFIG_LBA_ENABLE_RS485
   {
     Rs485Env env;  // vor dem Start des Ports registrieren: der Dispatcher wird danach nur noch gelesen
@@ -986,6 +993,19 @@ extern "C" void app_main(void) {
       if (s_active == LinRole::MASTER)
         return s_master != nullptr ? (s_master->bus_fault() ? 1 : 0) : 0xFF;
       return s_bridge != nullptr ? (s_bridge->bus_fault() ? 1 : 0) : 0xFF;
+    };
+    // Master-Geräte (CM): nur im Master-Betrieb gibt es welche (s_rs485_devices wird in start_master() gefüllt, bevor der Port startet)
+    env.master_find = [](uint8_t id) -> Rs485Device * {
+      for (const auto &m : s_rs485_devices)
+        if (m.id == id)
+          return m.dev;
+      return nullptr;
+    };
+    env.master_mask = []() -> uint16_t {
+      uint16_t mask = 0;
+      for (const auto &m : s_rs485_devices)
+        mask = static_cast<uint16_t>(mask | (1u << m.id));
+      return mask;
     };
     env.reboot = []() { schedule_reboot(300); };  // #:CR>#: Antwort zuerst senden, dann neu starten
     env.pins = s_pins;                             // #:CP...#

@@ -22,6 +22,7 @@ std::string join(const std::vector<std::string> &v, const char *sep) {
 
 bool master_table_valid(const MasterTable &t, std::string *err) {
   std::set<std::string> seen;
+  std::set<uint8_t> seen_rs485;
   for (const MasterDeviceDesc *d : t) {
     auto fail = [&](const std::string &m) {
       if (err)
@@ -36,6 +37,12 @@ bool master_table_valid(const MasterTable &t, std::string *err) {
       return fail("name/version missing");
     if (d->create == nullptr)
       return fail("create missing");
+    if (d->rs485_id > kRs485MasterMax)
+      return fail("rs485_id out of range (1..14, 0 = none)");
+    if ((d->rs485_id != 0) != (d->rs485_of != nullptr))
+      return fail("rs485_id and rs485_of belong together");
+    if (d->rs485_id != 0 && !seen_rs485.insert(d->rs485_id).second)
+      return fail("duplicate rs485_id");
     const lin::LinProfile &p = d->profile;
     if (p.baud < 1200 || p.baud > 20000 || p.stop_bits < 1 || p.stop_bits > 2 || p.checksum == lin::Checksum::AUTO ||
         p.break_bits_x10 < 100 || p.break_bits_x10 > 300 || p.delimiter_extra_us > 2000)

@@ -356,6 +356,8 @@ mosquitto_sub -v -t lin_bus_adapter/slave/truma/command_result
 
 ## 10. Master devices (`master/<id>/…`)
 
+The same functions are available purely passively without events over RS485 (`#:CM…#`, [RS485.en.md](RS485.en.md)). Changes made there appear here like any change on the device.
+
 In master operation every **active** master device with an MQTT interface provides its values under `<base>/master/<id>/…` (`<id>` is the id of the device, e.g. `dom_rc10`; it becomes active with `dev.<id>`,
 see [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md)). In Home Assistant it appears as its own device `<node_id>_<id>`, linked to the adapter. The rules of section 1 apply accordingly:
 commands on `…/set`, **not retained** (retained commands are ignored), case does not matter.

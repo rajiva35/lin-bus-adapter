@@ -1,0 +1,52 @@
+#pragma once
+// RS485-Schnittstelle eines Master-Geräts (allgemein, nicht gerätespezifisch), Gegenstück zu MqttDevice (master_device_mqtt.h).
+// Das Gerät meldet sich in seinem Descriptor (MasterDeviceDesc::rs485_id + rs485_of). Der RS485-Befehl CM (rs485_commands.*) adressiert es
+// über die feste Nummer rs485_id und ruft nur diese Schnittstelle auf; Master, Funktion, Wert und Antwortrahmen bleiben im Befehl.
+//
+// Adressierung: #:CM[>]<Master*65536 + Funktion*256 + Wert>#  (dezimal, siehe docs/RS485.md). Master 0 ist der Adapter (Registry), Geräte 1..14.
+// Funktionen: 0x01..0x0F gelten für jedes Gerät (Meta, hier als eigene Methoden), ab 0x10 legt das Gerät sie fest (rs485_read/rs485_write).
+// Die Handler laufen im RS485-Task: kurz und nicht blockierend. Lesen liefert den Stand der zyklischen Abfrage und löst nie Busverkehr aus.
+// Threads: wie bei MqttDevice, der gemeinsame Zustand liegt im Gerät hinter seiner Sperre.
+#include <cstdint>
+
+namespace lin_bus_adapter {
+
+constexpr uint8_t kRs485MasterMin = 1;   // Adresse 0 ist der Adapter selbst
+constexpr uint8_t kRs485MasterMax = 14;  // 15 passt nur mit eingeschränkter Funktion in 6 Ziffern (999999 = 0x0F423F)
+
+// Meta-Funktionen (alle Geräte)
+constexpr uint8_t kRs485FnOnline = 0x01;       // 0 offline, 1 online
+constexpr uint8_t kRs485FnBusFault = 0x02;     // 0/1 (wie <base>/master/<id>/lin/bus_fault)
+constexpr uint8_t kRs485FnWriteState = 0x03;   // Rs485WriteState
+constexpr uint8_t kRs485FnDeviceFirst = 0x10;  // ab hier gerätespezifisch (0x04..0x0F sind frei, aber unbekannt: Fehler "Funktion unbekannt")
+
+// Schreibstatus (Meta-Funktion 0x03): Ergebnis des letzten über RS485 erteilten Schreibauftrags
+enum Rs485WriteState : uint8_t {
+  RS485_WS_IDLE = 0,    // noch kein Auftrag seit dem Start
+  RS485_WS_RUNNING = 1,  // angenommen, noch nicht abgeschlossen (wird beim Annehmen sofort gesetzt)
+  RS485_WS_OK = 2,       // zuletzt abgeschlossen und angewendet
+  RS485_WS_FAILED = 3,   // zuletzt abgeschlossen, aber nicht angewendet (Gerät antwortet nicht, Wert wurde nicht übernommen)
+};
+
+// Ergebnis von rs485_read/rs485_write. Die Zahlen sind die Fehlergründe des Protokolls (Rs485Reason in rs485_commands.h, per static_assert gesichert).
+namespace rs485_dev {
+constexpr uint8_t OK = 0;
+constexpr uint8_t BAD_PARAM = 0x01;         // Funktion nicht schreibbar oder Wert außerhalb des Bereichs
+constexpr uint8_t UNKNOWN_FUNCTION = 0x0E;  // Funktion gibt es bei diesem Gerät nicht
+constexpr uint8_t OFFLINE = 0x0F;           // Gerät antwortet nicht (oder noch nie ein Status gelesen)
+}  // namespace rs485_dev
+
+class Rs485Device {
+ public:
+  virtual ~Rs485Device() = default;
+  // Meta (jederzeit abfragbar, auch offline)
+  virtual bool rs485_online() const = 0;
+  virtual bool rs485_bus_fault() const = 0;
+  virtual uint8_t rs485_write_state() const = 0;  // Rs485WriteState
+  // Gerätefunktionen (fn >= kRs485FnDeviceFirst). Ergebnis siehe rs485_dev. Lesen: *value (16 Bit) nur bei OK gesetzt.
+  virtual uint8_t rs485_read(uint8_t fn, uint16_t *value) = 0;
+  // Schreiben nimmt den Wunsch nur an (Ergebnis später über rs485_write_state); wie ein MQTT-Befehl, auch die Zusammenfassung mehrerer Wünsche.
+  virtual uint8_t rs485_write(uint8_t fn, uint8_t value) = 0;
+};
+
+}  // namespace lin_bus_adapter

@@ -66,7 +66,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 * **Sniffer:** in observer mode the slave only listens, with freely adjustable baud rate, including the traffic of another master. The frames appear as INFO in the log.
 * **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, **pin debugger** (`pin`: change free GPIO pins, not saved), factory reset →
   [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
-* **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock, reboot, pin debugger) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
+* **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock, reboot, pin debugger, master devices such as the refrigerator) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
 * **Start protection:** after several crashes in a row the adapter starts in safe mode and ignores the saved configuration (nothing is deleted) → [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
 * **Clock without Wi-Fi/NTP:** set the CP Plus clock via RS485 (works without Wi-Fi), via MQTT (needs Wi-Fi and a broker, but no internet/NTP), or the other way round let the ESP clock follow the CP Plus.
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).

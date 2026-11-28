@@ -19,7 +19,7 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   mqtt_esp.*, wifi.*          connection to esp-mqtt / Wi-Fi+SNTP (restartable, SNTP can be blocked)
   net_control.*               Wi-Fi/MQTT on/off at runtime (wifi.enable), host-testable
   clock_ctl.*                 clock: set time, direction CP Plus → ESP (clock.from_cp), host-testable
-  rs485_commands.*            RS485 commands CW (Wi-Fi), CO (OTA), Ct (clock), CR (reboot), CP (pin debugger)
+  rs485_commands.*            RS485 commands CW (Wi-Fi), CO (OTA), Ct (clock), CR (reboot), CP (pin debugger), CL (bus fault), CM (master devices)
   pin_control.*, pin_hw.*     pin debugger: logic (host-testable, protection list, pull/level) and ESP-IDF GPIO binding; console `pin`, RS485 `CP`
   boot_guard.*, boot_store_nvs.*  start protection: failed-start counter (host-testable) and NVS storage (`lba_boot`/`cnt`), safe mode
   ota_update.*                OTA updater (pull only via HTTPS, rollback confirmation)
@@ -33,6 +33,7 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  registry of the master devices (descriptor, switch `dev.<id>`, compatibility), table of the devices, console command `master`
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic
+  master_device_rs485.h       `Rs485Device`: RS485 interface of a master device (read/write functions, write state), generic
   dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)
   dometic_fridge.*, dometic_discovery.cpp  Dometic refrigerator: device (read status, write with SYNC pulse, MQTT) and HA discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (0x1F0000 = 1984 KB each)

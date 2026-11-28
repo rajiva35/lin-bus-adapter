@@ -44,6 +44,14 @@ void DometicFridge::finish_sources(std::vector<std::string> *src, const char *er
   src->clear();
 }
 
+void DometicFridge::finish_rs485(bool *flag, bool ok) {
+  if (!*flag)
+    return;
+  *flag = false;
+  if (!pending_rs485_)
+    wstate_ = ok ? RS485_WS_OK : RS485_WS_FAILED;
+}
+
 void DometicFridge::handle_status(const lin::Result &r) {
   if (r.status == lin::Status::OK && r.len == kFrameLen) {
     st_ = decode_status(r.data);
@@ -70,6 +78,7 @@ bool DometicFridge::next(uint32_t now_ms, lin::Slot *out) {
   }
   if (pending_.any() && !online_) {  // zwischen Annahme und Start offline geworden
     finish_sources(&pending_src_, "offline");
+    finish_rs485(&pending_rs485_, false);
     pending_ = Want();
   }
   if (pending_.any()) {
@@ -100,16 +109,20 @@ void DometicFridge::on_done(const lin::Slot &, const lin::Result *r, size_t n, u
       have_deadline_ = true;
       active_ = pending_;
       active_src_ = pending_src_;
+      active_rs485_ = pending_rs485_;
       pending_ = Want();
       pending_src_.clear();
+      pending_rs485_ = false;
       phase_ = Phase::IDLE;
       if (r[0].status != lin::Status::OK) {
         finish_sources(&active_src_, "no status");
+        finish_rs485(&active_rs485_, false);
         return;
       }
       target_ = make_target(st_, active_);
       if (target_reached(st_, target_)) {  // schon so: nichts schreiben
         finish_sources(&active_src_, nullptr);
+        finish_rs485(&active_rs485_, true);
         return;
       }
       uint8_t sync_frame[8], plain_frame[8];
@@ -137,9 +150,11 @@ void DometicFridge::on_done(const lin::Slot &, const lin::Result *r, size_t n, u
       }
       if (ok) {
         finish_sources(&active_src_, nullptr);
+        finish_rs485(&active_rs485_, true);
         phase_ = Phase::IDLE;
       } else if (tries_ >= kWriteTries) {
         finish_sources(&active_src_, "not applied");
+        finish_rs485(&active_rs485_, false);
         phase_ = Phase::IDLE;
       }
       return;  // sonst: derselbe Slot wird erneut gesendet
@@ -206,6 +221,62 @@ void DometicFridge::collect(bool full, std::vector<MqttOut> *out) {
   }
 }
 
+uint8_t DometicFridge::rs485_write_state() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return wstate_;
+}
+
+uint8_t DometicFridge::rs485_read(uint8_t fn, uint16_t *value) {
+  if (fn != kFnPower && fn != kFnMode && fn != kFnStep && fn != kFnStatus && fn != kFnError)
+    return rs485_dev::UNKNOWN_FUNCTION;
+  std::lock_guard<std::mutex> lock(mu_);
+  if (!online_)  // keine veralteten Werte herausgeben (online_ ist erst nach einem gültigen Status wahr)
+    return rs485_dev::OFFLINE;
+  switch (fn) {
+    case kFnPower: *value = st_.power_on ? 1 : 0; break;
+    case kFnMode: *value = mode_to_rs485(st_.mode); break;
+    case kFnStep: *value = st_.step; break;
+    case kFnStatus: *value = status_word(st_); break;
+    default: *value = st_.error_code; break;  // kFnError
+  }
+  return rs485_dev::OK;
+}
+
+uint8_t DometicFridge::rs485_write(uint8_t fn, uint8_t value) {
+  Want w;
+  switch (fn) {
+    case kFnPower:
+      if (value > 1)
+        return rs485_dev::BAD_PARAM;
+      w.has_power = true;
+      w.power = value == 1;
+      break;
+    case kFnMode:
+      w.has_mode = true;
+      if (!rs485_to_mode(value, &w.mode))
+        return rs485_dev::BAD_PARAM;
+      break;
+    case kFnStep:
+      if (!step_valid(value))
+        return rs485_dev::BAD_PARAM;
+      w.has_step = true;
+      w.step = value;
+      break;
+    case kFnStatus:
+    case kFnError:
+      return rs485_dev::BAD_PARAM;  // nur lesbar
+    default:
+      return rs485_dev::UNKNOWN_FUNCTION;
+  }
+  std::lock_guard<std::mutex> lock(mu_);
+  if (!online_)
+    return rs485_dev::OFFLINE;
+  pending_.merge(w);
+  pending_rs485_ = true;
+  wstate_ = RS485_WS_RUNNING;  // sofort: der Client sieht nie das Ergebnis des vorigen Auftrags
+  return rs485_dev::OK;
+}
+
 bool DometicFridge::online() const {
   std::lock_guard<std::mutex> lock(mu_);
   return online_;
@@ -222,11 +293,12 @@ Status DometicFridge::status() const {
 namespace {
 lin::MasterDevice *create() { return new DometicFridge(); }
 MqttDevice *mqtt_of(lin::MasterDevice *d) { return static_cast<DometicFridge *>(d); }
+Rs485Device *rs485_of(lin::MasterDevice *d) { return static_cast<DometicFridge *>(d); }
 }  // namespace
 
 const MasterDeviceDesc &dometic_rc10_desc() {
   static const MasterDeviceDesc d{DometicFridge::kId, DometicFridge::kName, DometicFridge::kVersion, DometicFridge::kProfile,
-                                  DometicFridge::kFrameIds, &create, &dometic_rc10_discovery, &mqtt_of};
+                                  DometicFridge::kFrameIds, &create, &dometic_rc10_discovery, &mqtt_of, DometicFridge::kRs485Id, &rs485_of};
   return d;
 }
 

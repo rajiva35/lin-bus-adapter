@@ -81,6 +81,9 @@ The device `dom_rc10` brings 12 entities (list in [MQTT_SCHNITTSTELLE.en.md](MQT
 its topics under `<base>/master/<id>/…`, subscribes to the commands, passes them on to the main loop and publishes the values (with retry when the broker does not accept). The device only knows suffixes such as `state` or `power/set`.
 Interface and topics of the refrigerator: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10.
 
+**RS485 (`CM`):** A device that can also be operated over RS485 additionally inherits from `Rs485Device` (`main/master_device_rs485.h`) and registers in its descriptor with a **fixed address** `rs485_id` (1..14, unique,
+never changes) and the hook `rs485_of`. The command `CM` ([RS485.en.md](RS485.en.md)) addresses the device through this number, the device defines its functions itself. Addresses: `dom_rc10` = 1. Master 0 is the adapter: `#:CM#` lists the active masters as a bit mask.
+
 **Open:** In **slave operation** this clean-up message is not sent yet (the Truma bridge runs there). Entities created by an earlier master run
 (e.g. those of the refrigerator) stay there until the adapter runs as master again and the device is switched off (`dev.<id>` off) and restarted.
 
@@ -104,8 +107,9 @@ The debugger still calls `execute()` directly (bus mutex) and is not a registry 
 | `main/master_registry.*` | descriptor (`MasterDeviceDesc`), compatibility, write guard `check_master_enable`, selection `resolve_master_devices`, states, discovery (pure logic) |
 | `main/master_devices.*` | table of the devices in this firmware (order = precedence on conflicts) |
 | `main/master_device_mqtt.h` | `MqttDevice`: MQTT interface of a device (command suffixes, accept command, deliver values) |
-| `main/dometic_proto.*` | Dometic refrigerator: protocol as pure functions (decode status, control frame, error texts, JSON) |
-| `main/dometic_fridge.*` | device `dom_rc10`: profile and IDs as `constexpr`, read status, write with SYNC pulse, `MqttDevice` |
+| `main/master_device_rs485.h` | `Rs485Device`: RS485 interface of a device (meta values, read/write functions, write state) |
+| `main/dometic_proto.*` | Dometic refrigerator: protocol as pure functions (decode status, control frame, error texts, JSON, RS485 status word) |
+| `main/dometic_fridge.*` | device `dom_rc10`: profile and IDs as `constexpr`, read status, write with SYNC pulse, `MqttDevice`, `Rs485Device` |
 | `main/dometic_discovery.cpp` | Home Assistant discovery of the refrigerator |
 | `main/master_commands.*` | console command `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, frame ID masks |
