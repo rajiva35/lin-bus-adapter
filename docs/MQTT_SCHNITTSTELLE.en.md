@@ -423,7 +423,7 @@ Reasons for `ERROR`:
 |---|---|---|
 | Switch | Power | `status.power_on`, command `power/set` |
 | Select | Mode, Setting | `status.user_mode` / `status.set_step`, commands `mode/set` / `setting/set` |
-| Binary sensor | Compressor running, Door, Condenser fan running | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
+| Binary sensor | Compressor running (icon `mdi:fridge-industrial`), Door, Condenser fan running (icon `mdi:fan`) | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
 | Binary sensor | Online | `diagnostics.alive` |
 | Binary sensor (diagnostic) | Fan 1 present, Fan 2 present | `diagnostics.fan1_available`, `diagnostics.fan2_available` |
 | Binary sensor (diagnostic) | LIN bus fault | `lin/bus_fault` (own topic, depends only on the adapter) |

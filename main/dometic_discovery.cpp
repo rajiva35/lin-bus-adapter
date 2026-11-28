@@ -51,11 +51,13 @@ DiscoveryMessage msg(const Ctx &c, const char *component, const char *object, co
 std::string onoff(const char *path) { return std::string("{{ 'ON' if ") + path + " else 'OFF' }}"; }
 
 void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const std::string &tmpl, const char *dev_class,
-            bool diagnostic, bool device_availability = true) {
+            bool diagnostic, bool device_availability = true, const char *icon = nullptr) {
   Json j = base(c, object, name, device_availability);
   j.s("value_template", tmpl);
   if (dev_class != nullptr)
     j.s("device_class", dev_class);
+  if (icon != nullptr)
+    j.s("icon", icon);  // überschreibt das Standardsymbol der Geräteklasse in Home Assistant
   if (diagnostic)
     j.s("entity_category", "diagnostic");
   out->push_back(msg(c, "binary_sensor", object, j));
@@ -84,9 +86,9 @@ void dometic_rc10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<Disco
     j.arr("options", {"1", "2", "3", "4", "5"});
     out->push_back(msg(c, "select", "setting", j));
   }
-  binary(c, out, "compressor", "Compressor running", onoff("value_json.status.compressor_on"), "running", false);
+  binary(c, out, "compressor", "Compressor running", onoff("value_json.status.compressor_on"), "running", false, true, "mdi:fridge-industrial");
   binary(c, out, "door", "Door", onoff("value_json.status.door_status"), "door", false);
-  binary(c, out, "condenser_fan", "Condenser fan running", onoff("value_json.status.condenser_fan_on"), "running", false);
+  binary(c, out, "condenser_fan", "Condenser fan running", onoff("value_json.status.condenser_fan_on"), "running", false, true, "mdi:fan");
   binary(c, out, "online", "Online", "{{ 'ON' if value_json.diagnostics.alive == 'online' else 'OFF' }}", "connectivity", false, false);
   binary(c, out, "fan1_present", "Fan 1 present", onoff("value_json.diagnostics.fan1_available"), nullptr, true);
   binary(c, out, "fan2_present", "Fan 2 present", onoff("value_json.diagnostics.fan2_available"), nullptr, true);

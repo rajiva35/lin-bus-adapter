@@ -436,7 +436,7 @@ Gründe bei `ERROR`:
 |---|---|---|
 | Switch | Power | `status.power_on`, Befehl `power/set` |
 | Select | Mode, Setting | `status.user_mode` / `status.set_step`, Befehle `mode/set` / `setting/set` |
-| Binary Sensor | Compressor running, Door, Condenser fan running | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
+| Binary Sensor | Compressor running (Symbol `mdi:fridge-industrial`), Door, Condenser fan running (Symbol `mdi:fan`) | `status.compressor_on`, `status.door_status`, `status.condenser_fan_on` |
 | Binary Sensor | Online | `diagnostics.alive` |
 | Binary Sensor (Diagnose) | Fan 1 present, Fan 2 present | `diagnostics.fan1_available`, `diagnostics.fan2_available` |
 | Binary Sensor (Diagnose) | LIN bus fault | `lin/bus_fault` (eigenes Topic, nur vom Adapter abhängig) |
