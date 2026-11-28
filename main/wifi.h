@@ -20,4 +20,6 @@ bool wifi_running();
 bool wifi_connected();
 std::string wifi_ip();
 int wifi_rssi();  // dBm, 0 wenn nicht verbunden
+// Name des Netzes, mit dem verbunden ist (laut AP-Daten des Treibers, sonst das gerade benutzte aus wifi.ssid/wifi.ssid2); leer, wenn nicht verbunden.
+std::string wifi_ssid();
 }  // namespace lin_bus_adapter

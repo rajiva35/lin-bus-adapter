@@ -887,6 +887,7 @@ extern "C" void app_main(void) {
       return false;
     n->wifi_state = s_net->wifi_state();
     if (n->wifi_state == 2) {
+      n->ssid = wifi_ssid();
       n->ip = wifi_ip();
       n->rssi = wifi_rssi();
     }

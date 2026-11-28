@@ -23,6 +23,7 @@ Json device_block(const AdapterDiscoveryConfig &cfg) {
   Json dev;
   dev.arr("identifiers", {cfg.node_id});
   // manufacturer und configuration_url sind feste Herkunftsangaben (Zusatzbedingung zur GPL-3.0, siehe README, Abschnitt Lizenz): nicht ändern.
+  // Dasselbe gilt für die Zeile "Author: ..., Support: ..." in der Ausgabe von "status" (status_info.h, kAuthorLine).
   dev.s("name", cfg.device_name)
       .s("manufacturer", "Rajiva Stevenson")
       .s("model", "ESP32 LIN-Bus-Adapter")

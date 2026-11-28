@@ -208,15 +208,20 @@ Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: W
 
 The IDF version comes from the IDF version macros. If the image carries a different description as well (e.g. only a commit hash when the IDF directory has no git tags), it follows: `IDF 5.5.6, 3ea97e75`.
 
+**Network line:** When the adapter is connected to a Wi-Fi network, the name of the network it is connected to (`wifi.ssid` or the fallback network `wifi.ssid2`) appears in place of "Wi-Fi", e.g. `Network: HomeNet connected (…)`. This shows which of the two networks the adapter is using. When Wi-Fi is off or not connected, the line still reads `Wi-Fi off` or `Wi-Fi on, not connected`. Control characters in the network name are replaced by `?`.
+
+**Author line:** Above the version line (`Firmware:`) there is always the line `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`. It is the same in every language and is an author and origin attribution that must not be removed (see the License section in the [README](../README.en.md#license)).
+
 Example (layout; the numbers are made-up examples):
 
 ```
 role requested=slave active=slave | uptime 812s | free heap 142288 bytes
 Heap: minimum since start 120000 bytes, largest free block 90000 bytes
+Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter
 Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (confirmed)
 Last restart: power-on
 Log: on | level info | maximum possible verbose | at start info
-Network: Wi-Fi connected (192.168.1.7, -61 dBm) | MQTT connected | OTA ready
+Network: HomeNet connected (192.168.1.7, -61 dBm) | MQTT connected | OTA ready
 Stack per task (smallest free remainder since the task started):
   lba_main         at least  5200 of  8192 bytes free (peak 37 % used)
   console          at least  4144 of  8192 bytes free (peak 49 % used)

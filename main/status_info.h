@@ -100,8 +100,14 @@ inline std::string format_task_stacks(const std::vector<TaskStackInfo> &tasks) {
   return s;
 }
 
+// Urheber- und Herkunftsangabe: erscheint in "status" (immer, über der Versionszeile) und ist nach der Lizenz (README, Abschnitt
+// Lizenz) ein Teil der Urheber- und Herkunftsangaben, der nicht entfernt werden darf. Bewusst nicht in den Sprachtabellen:
+// in jeder Sprache derselbe Wortlaut.
+constexpr const char *kAuthorLine = "Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter";
+
 struct NetStatus {
   uint8_t wifi_state = 0;  // 0 aus, 1 an (nicht verbunden), 2 an und verbunden (wie NetControl::wifi_state())
+  std::string ssid;        // nur bei wifi_state 2: Netz, mit dem verbunden ist (wifi.ssid oder wifi.ssid2); leer = unbekannt
   std::string ip;
   int rssi = 0;            // dBm, 0 = unbekannt
   bool mqtt_connected = false;
@@ -113,10 +119,16 @@ struct NetStatus {
 inline std::string format_net_status(const NetStatus &n) {
   std::string s = LBA_T_SI_NET_PREFIX;
   if (n.wifi_state == 0) {
-    s += LBA_T_OFF;
+    s += std::string(LBA_T_SI_WIFI_LABEL) + LBA_T_OFF;
   } else if (n.wifi_state == 1) {
-    s += LBA_T_SI_WIFI_ON_DISCONNECTED;
+    s += std::string(LBA_T_SI_WIFI_LABEL) + LBA_T_SI_WIFI_ON_DISCONNECTED;
   } else {
+    // Verbunden: statt "Wi-Fi" der Netzname, damit man sieht, über welches der beiden Netze (wifi.ssid / wifi.ssid2) die Verbindung läuft.
+    // Steuerzeichen im Namen (SSIDs sind beliebige Bytes) würden die Konsolenausgabe stören und werden durch '?' ersetzt.
+    std::string name;
+    for (char ch : n.ssid)
+      name += ((unsigned char) ch < 0x20 || ch == 0x7f) ? '?' : ch;
+    s += name.empty() ? std::string(LBA_T_SI_WIFI_LABEL) : name + " ";
     s += LBA_T_SI_CONNECTED;
     if (!n.ip.empty() || n.rssi != 0) {
       s += " (";

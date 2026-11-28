@@ -149,6 +149,19 @@ bool wifi_running() { return s_running; }
 bool wifi_connected() { return s_connected; }
 std::string wifi_ip() { return s_ip; }
 
+std::string wifi_ssid() {
+  if (!s_connected)
+    return "";
+  wifi_ap_record_t ap = {};
+  if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+    const char *p = (const char *) ap.ssid;  // laut Treiber nullterminiert; die Länge trotzdem begrenzen
+    const std::string s(p, strnlen(p, sizeof(ap.ssid)));
+    if (!s.empty())
+      return s;
+  }
+  return s_use_second ? s_cred.ssid2 : s_cred.ssid;  // AP-Daten nicht lesbar: das Netz, das der Verbindungsversuch benutzt hat
+}
+
 int wifi_rssi() {
   wifi_ap_record_t ap;
   if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK)

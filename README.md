@@ -149,7 +149,7 @@ Tests ohne ESP32: `host_test/run_tests.sh` ([ENTWICKLUNG.md](docs/ENTWICKLUNG.md
 
 Der LIN-Bus-Adapter ist ein Hobbyprojekt mit viel Arbeit dahinter. Wenn du Code, Protokolle oder Ideen daraus
 für dein eigenes Projekt nutzt – auch privat –, nenne bitte den LIN-Bus-Adapter mit Link auf
-<https://github.com/rajiva35/lin-bus-adapter>. Das ist eine Bitte, keine Lizenzbedingung (die festen Geräteangaben im Adapter sind eine Ausnahme, siehe Abschnitt [Lizenz](#lizenz)). Wer Code aus
+<https://github.com/rajiva35/lin-bus-adapter>. Das ist eine Bitte, keine Lizenzbedingung (die festen Geräteangaben und die Autorzeile im Adapter sind eine Ausnahme, siehe Abschnitt [Lizenz](#lizenz)). Wer Code aus
 lin-bus-adapter weitergibt, muss die Hinweise ohnehin stehen lassen (siehe [Lizenz](LICENSE)).
 
 ---
@@ -186,5 +186,6 @@ GPL-3.0, wie das Originalprojekt (siehe [Lizenz](LICENSE)).
 
 **Zusätzliche Bedingung (GPL-3.0, Abschnitt 7):** Der Adapter meldet in Home Assistant feste Geräteangaben: als Hersteller `Rajiva Stevenson`
 und als Konfigurations-URL `https://github.com/rajiva35/lin-bus-adapter`. Diese beiden Angaben sind
-Urheber- und Herkunftsangaben. Sie müssen im Quellcode unverändert erhalten bleiben, auch in veränderten Fassungen. Veränderte Fassungen müssen als
+Urheber- und Herkunftsangaben. Das Gleiche gilt für die Zeile `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`, die der Konsolenbefehl `status` über der Versionszeile ausgibt:
+auch sie ist eine Urheber- und Herkunftsangabe und darf nicht entfernt werden. Diese Angaben müssen im Quellcode und in der Ausgabe unverändert erhalten bleiben, auch in veränderten Fassungen. Veränderte Fassungen müssen als
 solche gekennzeichnet sein und dürfen nicht den Eindruck erwecken, das Original zu sein.

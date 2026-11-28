@@ -688,6 +688,7 @@ void register_debug_commands(DebugContext &ctx) {
         out += b;
       }
     }
+    out += std::string("\n") + kAuthorLine;  // immer, unabhängig von den optionalen Angaben (Urheber- und Herkunftsangabe)
     if (c->ops.firmware_info)
       out += "\nFirmware: " + c->ops.firmware_info();
     if (c->ops.reset_reason)

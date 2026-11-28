@@ -213,15 +213,20 @@ Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Ne
 
 Die IDF-Version stammt aus den Versionsmakros der IDF. Steht im Image zusätzlich eine abweichende Beschreibung (z. B. nur ein Commit-Hash, wenn das IDF-Verzeichnis keine Git-Tags hat), folgt sie dahinter: `IDF 5.5.6, 3ea97e75`.
 
+**Netzzeile:** Ist der Adapter mit einem WLAN verbunden, steht an der Stelle von „WLAN“ der Name des Netzes, mit dem die Verbindung besteht (`wifi.ssid` oder das Rückfallnetz `wifi.ssid2`), z. B. `Netz: HeimNetz verbunden (…)`. So ist erkennbar, über welches der beiden Netze der Adapter läuft. Ist das WLAN aus oder nicht verbunden, steht weiterhin `WLAN aus` bzw. `WLAN an, nicht verbunden`. Steuerzeichen im Netznamen werden durch `?` ersetzt.
+
+**Autorzeile:** Über der Versionszeile (`Firmware:`) steht immer die Zeile `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`. Sie ist in allen Sprachen gleich und eine Urheber- und Herkunftsangabe, die nicht entfernt werden darf (siehe Abschnitt Lizenz in der [README](../README.md#lizenz)).
+
 Beispiel (Aufbau; die Werte sind erfundene Beispielzahlen):
 
 ```
 Rolle gewählt=slave aktiv=slave | Laufzeit 812s | freier Heap 142288 Byte
 Heap: Minimum seit Start 120000 Byte, größter freier Block 90000 Byte
+Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter
 Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (bestätigt)
 Letzter Neustart: Einschalten (Power-on)
 Log: an | Level info | maximal möglich verbose | beim Start info
-Netz: WLAN verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit
+Netz: HeimNetz verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit
 Stack je Task (kleinster freier Rest seit Start des Tasks):
   lba_main         mind.  5200 von  8192 Byte frei (Spitze 37 % belegt)
   console          mind.  4144 von  8192 Byte frei (Spitze 49 % belegt)
