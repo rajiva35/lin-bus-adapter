@@ -1,0 +1,21 @@
+#pragma once
+// Konsolenbefehl "slave": listet die Slave-Devices der Firmware mit fester LIN-Konfiguration und Zustand. Reine Logik, host-testbar.
+#include <string>
+
+#include "console.h"
+#include "slave_registry.h"
+
+namespace lin_bus_adapter {
+
+struct SlaveCommandContext {
+  const SlaveTable *table = nullptr;
+  EnabledFn enabled;               // RAM-Stand von dev.<id> (cfg)
+  bool requested_slave = false;    // gewählte Rolle ist Slave
+  bool boot_slave = false;         // Adapter läuft seit dem Start in der Slave-Rolle
+  SlaveSelection boot;             // Auswahl beim Start
+};
+
+// slave [list [<id>]] — ohne Argument wie "list".
+void register_slave_commands(Console &console, SlaveCommandContext &ctx);
+
+}  // namespace lin_bus_adapter

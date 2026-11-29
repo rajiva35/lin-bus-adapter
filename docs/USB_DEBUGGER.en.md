@@ -27,6 +27,7 @@ Everything that can be operated and configured through the USB console (UART0) i
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | set the runtime log level (ESP-IDF scale). Without a tag for all components (the network stack stays at INFO), otherwise only for the tag: `lin` = LIN core, `truma` = Truma application layer, or any tag. What the LIN core reports at all is fixed at compile time by `LBA_LIN_CORE_LOG_LEVEL` ([CONFIG.en.md](CONFIG.en.md)). The observer's frames appear as INFO, a lower level deliberately suppresses them |
 | `cfg …` | runtime configuration, see section 4 |
 | `lin …` | LIN master, see section 3 (master operation only) |
+| `slave` / `slave list <id>` | **Slave devices** of the firmware (id, fixed LIN line, state; with `<id>` also the setting). Both roles. See [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md) |
 | `master` / `master list <id>` | **Master devices** of the firmware (id, fixed LIN configuration, frame IDs, state; with `<id>` also the setting and scheduler counters). Both roles. See [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 
 ## 2a. Pin debugger (`pin`)
@@ -133,7 +134,8 @@ via USB; `ota.token` is never shown.
 | `master.echo` | immediately | on | check the echo of the own transmit data |
 | `master.resp` | immediately | 1.4 | factor for response/frame timeout |
 | `master.gap_ms` | immediately | 0 | minimum gap between frames (0 = automatic) |
-| `dev.<id>` | reboot | `off` | **master device** on/off, one key per device in the namespace `dev.` (e.g. `dev.dom_rc10`), USB console only. Enabling works only if the device fits the enabled ones (same LIN line, no shared frame IDs), otherwise a message names the devices that must go off first. List of devices: `master`. Details: [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
+| `dev.<id>` (slave) | reboot | `off` | **slave device** on/off (e.g. `dev.truma`), USB console only. At most one slave device is active: switching one on switches another off in RAM (the output of `cfg set` says so). Without an enabled slave device the slave role is passive. List: `slave`. Details: [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md) |
+| `dev.<id>` (master) | reboot | `off` | **master device** on/off, one key per device in the namespace `dev.` (e.g. `dev.dom_rc10`), USB console only. Enabling works only if the device fits the enabled ones (same LIN line, no shared frame IDs), otherwise a message names the devices that must go off first. List of devices: `master`. Details: [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 
 `master.*` can also be set in the slave role but only takes effect once the master runs; likewise `slave.*` in the master. With an active master device the line values (`master.baud/stop/checksum/brk_bits/delim`) stay stored but have no effect (a note appears when setting them). The role itself is stored in the
 NVS namespace `lba_role` (`role set …`). The RS485 baud rate is fixed.
@@ -210,15 +212,15 @@ The IDF version comes from the IDF version macros. If the image carries a differ
 
 **Network line:** When the adapter is connected to a Wi-Fi network, the name of the network it is connected to (`wifi.ssid` or the fallback network `wifi.ssid2`) appears in place of "Wi-Fi", e.g. `Network: HomeNet connected (…)`. This shows which of the two networks the adapter is using. When Wi-Fi is off or not connected, the line still reads `Wi-Fi off` or `Wi-Fi on, not connected`. Control characters in the network name are replaced by `?`.
 
-**Author line:** Above the version line (`Firmware:`) there is always the line `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`. It is the same in every language and is an author and origin attribution that must not be removed (see the License section in the [README](../README.en.md#license)).
+**Author line:** Below the version line (`Firmware:`) there is always the line `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`. It is the same in every language and is an author and origin attribution that must not be removed (see the License section in the [README](../README.en.md#license)).
 
 Example (layout; the numbers are made-up examples):
 
 ```
 role requested=slave active=slave | uptime 812s | free heap 142288 bytes
 Heap: minimum since start 120000 bytes, largest free block 90000 bytes
-Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter
 Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (confirmed)
+Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter
 Last restart: power-on
 Log: on | level info | maximum possible verbose | at start info
 Network: HomeNet connected (192.168.1.7, -61 dBm) | MQTT connected | OTA ready

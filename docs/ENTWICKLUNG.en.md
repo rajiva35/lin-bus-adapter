@@ -32,6 +32,7 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   debug_commands.*, rs485*,   MQTT in master operation
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  registry of the master devices (descriptor, switch `dev.<id>`, compatibility), table of the devices, console command `master`
+  slave_registry.*, slave_devices.*, slave_commands.*     registry of the slave devices (descriptor, switch `dev.<id>`, at most one device active), table of the devices (Truma), console command `slave`
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic
   master_device_rs485.h       `Rs485Device`: RS485 interface of a master device (read/write functions, write state), generic
   dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)

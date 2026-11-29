@@ -85,8 +85,8 @@ void register_config_commands(Console &console, Config &config, ConfigChangedFn 
         con->print(LBA_T_CC_UNKNOWN_KEY_A + a[1] + LBA_T_CC_UNKNOWN_KEY_B);
         return;
       }
-      std::string err;
-      if (!cfg->set(k->name, join_value(a), &err)) {
+      std::string err, note;
+      if (!cfg->set(k->name, join_value(a), &err, nullptr, &note)) {
         con->print(std::string(LBA_T_CC_INVALID_FOR) + k->name + ": " + err);
         return;
       }
@@ -97,6 +97,8 @@ void register_config_commands(Console &console, Config &config, ConfigChangedFn 
         s += LBA_T_CC_TAKES_EFFECT_REBOOT2;
       else if (k->note)
         s += std::string("\n") + k->note + ".";
+      if (!note.empty())  // Hinweise der Nachher-Hooks (z. B. anderes Slave-Gerät ausgeschaltet)
+        s += "\n" + note;
       if (!k->reboot && on_changed) {
         const std::string extra = on_changed(k->name);
         if (!extra.empty())

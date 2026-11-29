@@ -32,6 +32,7 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   debug_commands.*, rs485*,   MQTT im Master-Betrieb
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  Registry der Master-Geräte (Descriptor, Schalter `dev.<id>`, Verträglichkeit), Tabelle der Geräte, Konsolenbefehl `master`
+  slave_registry.*, slave_devices.*, slave_commands.*     Registry der Slave-Geräte (Descriptor, Schalter `dev.<id>`, höchstens ein Gerät aktiv), Tabelle der Geräte (Truma), Konsolenbefehl `slave`
   master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein
   master_device_rs485.h       `Rs485Device`: RS485-Schnittstelle eines Master-Geräts (Funktionen lesen/schreiben, Schreibstatus), allgemein
   dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)

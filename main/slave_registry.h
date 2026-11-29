@@ -1,0 +1,95 @@
+#pragma once
+// Slave-Devices: statische Registry, Gegenstück zu master_registry.h. Jedes Gerät bringt einen Descriptor mit, der zur Compilezeit feststeht
+// (Kennung, Name, Version, LIN-Profil). Zur Laufzeit ist pro Gerät nur ein Wert veränderbar: der Schalter "dev.<id>" in der Konfiguration
+// (NVS, wirkt nach Neustart, Standard aus).
+//
+// Unterschied zum Master: Es ist IMMER HÖCHSTENS EIN Slave-Gerät aktiv (ein Slave-Stack besitzt UART und Bustreiber). Wird ein Gerät
+// eingeschaltet, schaltet der Nachher-Hook (slave_enable_after_set) das bisher eingeschaltete aus. Beim Start gewinnt, falls im NVS dennoch
+// mehrere an sind, das erste der Tabelle. Ohne aktives Slave-Gerät ist der Adapter in der Slave-Rolle passiv (kein LIN-Stack).
+//
+// Kennungen sind über die Master- UND die Slave-Tabelle eindeutig, weil "dev.<id>" ein gemeinsamer Namensraum ist (device_ids_unique).
+// Reine Logik ohne ESP-IDF (host-testbar); die Tabelle der echten Geräte steht in slave_devices.cpp.
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "config.h"
+#include "master_registry.h"
+
+namespace lin_bus_adapter {
+
+// Kennung: gleiche Regeln wie beim Master (1..11 Zeichen a-z, 0-9, _ ; beginnt mit einem Buchstaben; "dev.<id>" höchstens 15 Zeichen).
+constexpr bool slave_id_valid(const char *id) { return master_id_valid(id); }
+
+enum class SlaveChecksum : uint8_t { CLASSIC, ENHANCED, ENHANCED_NP };  // ENHANCED_NP: PID ohne Parität in der Prüfsumme (Truma-Master-Variante)
+const char *slave_checksum_name(SlaveChecksum c);                       // "classic", "enhanced", "enhanced-np"
+
+// Leitungsparameter, die ein Slave-Gerät fest vorgibt (Quelltext, zur Laufzeit nicht änderbar).
+struct SlaveProfile {
+  uint32_t baud = 9600;
+  uint8_t stop_bits = 1;
+  uint8_t data_bits = 8;
+  SlaveChecksum checksum = SlaveChecksum::ENHANCED;
+};
+
+struct SlaveDeviceDesc {
+  const char *id;       // z. B. "truma": Konfiguration (dev.<id>), später MQTT-Topics (<base>/slave/<id>/...)
+  const char *name;     // Anzeigename
+  const char *version;  // Version des Geräte-Codes
+  SlaveProfile profile;
+};
+
+using SlaveTable = std::vector<const SlaveDeviceDesc *>;
+
+inline std::string slave_enable_key(const std::string &id) { return "dev." + id; }
+
+// Prüft die Tabelle (Kennungen gültig und eindeutig, Name/Version vorhanden, Profil plausibel) und, wenn masters angegeben ist, dass keine
+// Kennung auch in der Master-Tabelle vorkommt. false + err.
+bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::string *err);
+
+// Hängt je Gerät den Schalter "dev.<id>" (BOOL, Standard aus, Neustart nötig, nur Slave) an die Schlüsseltabelle an.
+void append_slave_cfg_keys(std::vector<CfgKey> *keys, const SlaveTable &t);
+
+std::string slave_line_text(const SlaveProfile &p);  // z. B. "9600 8N2, enhanced"
+
+// Nachher-Hook für Config::add_after_set: Wird dev.<slave> eingeschaltet, werden alle anderen Slave-Schalter im RAM ausgeschaltet.
+// Rückgabe = Hinweis für die Konsole (eine Zeile je ausgeschaltetem Gerät), sonst leer. Ausschalten und fremde Schlüssel: nichts.
+std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized);
+
+// ---- Auswahl beim Start ----
+enum class SlaveReason : uint8_t { NONE, NOT_ENABLED, NOT_SLAVE, SUPERSEDED };
+struct SlavePick {
+  const SlaveDeviceDesc *desc = nullptr;
+  bool enabled = false;
+  bool active = false;
+  SlaveReason reason = SlaveReason::NONE;
+  std::string superseded_by;  // bei SUPERSEDED: Kennung des aktiven Geräts
+};
+struct SlaveSelection {
+  std::vector<SlavePick> picks;  // in Tabellenreihenfolge
+  const SlavePick *find(const std::string &id) const;
+  bool active(const std::string &id) const;
+  const SlaveDeviceDesc *active_device() const;  // das (einzige) aktive Gerät oder nullptr
+  bool any_active() const { return active_device() != nullptr; }
+};
+// Geht die Tabelle der Reihe nach durch: das erste eingeschaltete Gerät wird aktiv, wenn der Adapter Slave ist; weitere eingeschaltete
+// bekommen SUPERSEDED (kein Löschen im NVS). Gilt beim Start und als Vorhersage für den nächsten Start.
+SlaveSelection resolve_slave_devices(const SlaveTable &t, const EnabledFn &enabled, bool slave_role);
+
+// Eingeschaltete Geräte, die nicht gestartet wurden, weil ein anderes aktiv ist: "a, b" (leer = keins).
+std::string slave_superseded_ids(const SlaveSelection &s);
+
+// ---- Zustand für "slave list" ----
+enum class SlaveState : uint8_t { OFF, ACTIVE, ACTIVE_OFF_AFTER_REBOOT, ON_AFTER_REBOOT, NOT_STARTED_ROLE, NOT_STARTED_SUPERSEDED };
+struct SlaveStateInfo {
+  SlaveState state = SlaveState::OFF;
+  std::string superseded_by;
+};
+// enabled = RAM-Stand von dev.<id>; boot_slave = Adapter läuft seit dem Start in der Slave-Rolle; requested_slave = gewählte Rolle ist Slave;
+// boot = Auswahl beim Start; now = Vorhersage für den nächsten Start aus dem RAM-Stand.
+SlaveStateInfo slave_state(const SlaveDeviceDesc &d, bool enabled, bool boot_slave, bool requested_slave, const SlaveSelection &boot,
+                           const SlaveSelection &now);
+std::string slave_state_text(const SlaveStateInfo &s);
+
+}  // namespace lin_bus_adapter

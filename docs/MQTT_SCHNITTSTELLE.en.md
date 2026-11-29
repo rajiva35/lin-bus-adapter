@@ -277,7 +277,7 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
   until they are deleted (`mosquitto_pub -r -n -t <topic>`).
 * **Master operation:** the **adapter device** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`, additionally `lin/bus_fault`) is created in both roles, even if no master device
   exists yet. In master operation the adapter subscribes to `<discovery-prefix>/status` for this and resends after every (re)connect and on Home Assistant's
-  "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation; the entities
+  "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation **and only with `dev.truma` switched on** ([SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)); the entities
   of master devices (e.g. Dometic) are added together with the devices: only **active** devices (`dev.<id>`) are reported, for inactive ones the adapter sends empty retained discovery messages at every connect, which remove entities created earlier ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 5).
 * **Availability:** `<base>/status` (`online`/`offline`), the same topic for both devices.
 * **Unknown values:** numeric sensors and climate actual temperatures have a `value_template` that displays the payload `unknown` as "unknown".

@@ -59,6 +59,8 @@
 #include "master_commands.h"
 #include "master_devices.h"
 #include "master_mqtt.h"
+#include "slave_commands.h"
+#include "slave_devices.h"
 #include "mqtt_esp.h"
 #include "github_asset.h"
 #include "github_resolve.h"
@@ -109,6 +111,9 @@ struct Rs485Dev {
 static std::vector<Rs485Dev> s_rs485_devices;  // aktive Master-Geräte mit RS485-Schnittstelle (vor dem Start des RS485-Ports gefüllt, danach nur gelesen)
 static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
 static MasterCommandContext s_master_cmd;          // Befehl "master"
+static SlaveSelection s_slave_boot_sel;            // Auswahl der Slave-Geräte beim Start (slave_registry.h)
+static SlaveCommandContext s_slave_cmd;            // Befehl "slave"
+static bool s_slave_truma = false;                 // Slave-Gerät truma läuft (LIN-Stack, TrumaBridge); sonst ist die Slave-Rolle passiv
 static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
 #if CONFIG_LIN_MASTER_BREAK_TESTER
 static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft im Master-Task
@@ -223,6 +228,19 @@ static void master_cs_release() {
 // RAM-Stand von dev.<id> (cfg).
 static bool master_enabled(const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(master_enable_key(id)); }
 
+// RAM-Stand von dev.<id> eines Slave-Geräts (cfg).
+static bool slave_enabled(const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(slave_enable_key(id)); }
+
+// Slave-Rolle ohne aktives Slave-Gerät: passiv. Kein LIN-Stack, IO27 bleibt hochohmig (role_pin_release), der Bustreiber schläft, nur die LED
+// wird eingerichtet. Absichtlich ohne Log- und status-Hinweis. MQTT/RS485/Konsole laufen wie im Master-Betrieb ohne Geräte.
+static void start_slave_passive() {
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+  s_cs_pin.setup();
+  s_cs_pin.digital_write(false);
+#endif
+  init_fault_led();
+}
+
 // Kennungen der Master-Geräte, die seit dem Start laufen (leer ohne laufenden Master). Sie geben die Leitung vor (Debugger gesperrt).
 static std::string master_line_owners() { return s_master != nullptr ? master_active_ids(s_master_boot_sel) : std::string(); }
 
@@ -293,6 +311,7 @@ static bool start_master() {
 
 // ---------------------------------------------------------------- Slave (Truma iNet-Box-Emulation, Code wie zuvor)
 static void start_slave() {
+  s_slave_truma = true;
   s_uart = new uart::IDFUARTComponent();
   s_app = new TrumaiNetBoxApp();
 
@@ -436,13 +455,13 @@ static void main_loop_task(void *) {
       s_net->poll();
     }
     s_loop_alive_ms = now;
-    if (s_active == LinRole::SLAVE) {
+    if (s_slave_truma) {
       s_app->scheduler_tick(now);  // Intervalle (Log-Queue alle 50 ms) + update() alle 500 ms
       if (s_observer)
         s_app->process_log_queue(0);  // Sniffer: Log-Queue (32 Plätze) alle 10 ms leeren, damit bei dichtem Verkehr nichts verloren geht
       s_bridge->loop(now);
     } else {
-      s_master_mqtt->loop();
+      s_master_mqtt->loop();  // Master-Betrieb und passive Slave-Rolle
     }
 
     // OTA-Zustand für MQTT (nur mit ota.mqtt): während eines Updates alle 100 ms, damit auch die kurzen Schlusszustände (Prüfen, Neustart) ankommen
@@ -513,7 +532,7 @@ static std::vector<TaskStackInfo> collect_task_stacks() {
   }
   if (s_active == LinRole::MASTER) {
     v.push_back(stack_of(lin::LinMaster::kTaskName, lin::LinMaster::kTaskStack));
-  } else {
+  } else if (s_slave_truma) {
     // Die beiden LIN-Tasks des Slave-Kerns (components/truma_inetbox/LinBusListener_esp_idf.cpp, dort LIN_TASK_STACK_SIZE = 4096, Core 0).
     // Der Kern bleibt unverändert, deshalb Name und Größe hier als Kopie: bei Änderung im Kern nachziehen.
     v.push_back(stack_of("uart_event_task", 4096));
@@ -689,7 +708,12 @@ extern "C" void app_main(void) {
   // Safe Mode: nicht laden, es gelten die Standardwerte (Konstruktor); "cfg load" holt die gespeicherten Werte zum Korrigieren.
   s_cfg_keys = config_keys();
   append_master_cfg_keys(&s_cfg_keys, master_device_table());  // dev.<id> je Master-Gerät
+  append_slave_cfg_keys(&s_cfg_keys, slave_device_table());    // dev.<id> je Slave-Gerät
   s_cfg = new Config(s_cfg_keys, &s_cfg_store);
+  // Höchstens ein Slave-Gerät: wird eines eingeschaltet, schaltet der Hook das bisherige aus.
+  s_cfg->add_after_set([](const std::string &name, const std::string &value) {
+    return slave_enable_after_set(slave_device_table(), *s_cfg, name, value);
+  });
   // Einschalten eines Master-Geräts nur, wenn es zu den bereits eingeschalteten passt (gleiche Leitung, keine gemeinsamen Frame-IDs).
   s_cfg->add_guard([](const std::string &name, const std::string &value, std::string *err) {
     return check_master_enable(master_device_table(), name, value, master_enabled, err);
@@ -712,6 +736,14 @@ extern "C" void app_main(void) {
   s_active = LinRole::SLAVE;
   if (s_requested == LinRole::MASTER && start_master())
     s_active = LinRole::MASTER;
+  if (s_active == LinRole::MASTER) {
+    std::string on;  // eingeschaltete Slave-Geräte, die im Master-Betrieb nicht laufen
+    for (const SlaveDeviceDesc *d : slave_device_table())
+      if (slave_enabled(d->id))
+        on += (on.empty() ? "" : ", ") + std::string(d->id);
+    if (!on.empty())
+      ESP_LOGW(TAG, LBA_T_MAIN_SLAVE_DEV_NO_SLAVE, on.c_str());
+  }
   if (s_active == LinRole::SLAVE) {
     std::string on;  // eingeschaltete Master-Geräte, die ohne Master nicht laufen können
     for (const MasterDeviceDesc *d : master_device_table())
@@ -719,7 +751,17 @@ extern "C" void app_main(void) {
         on += (on.empty() ? "" : ", ") + std::string(d->id);
     if (!on.empty())
       ESP_LOGW(TAG, LBA_T_MAIN_MASTER_DEV_NO_MASTER, on.c_str());
-    start_slave();
+    s_slave_boot_sel = resolve_slave_devices(slave_device_table(), slave_enabled, true);
+    const SlaveDeviceDesc *sd = s_slave_boot_sel.active_device();
+    const std::string sup = slave_superseded_ids(s_slave_boot_sel);
+    if (sd != nullptr) {
+      if (!sup.empty())
+        ESP_LOGW(TAG, LBA_T_MAIN_SLAVE_DEV_SUPERSEDED, sd->id, sup.c_str());
+      start_slave();  // bisher nur truma (Kern unverändert)
+      ESP_LOGI(TAG, LBA_T_MAIN_SLAVE_DEV_STARTED, sd->id, sd->version);
+    } else {
+      start_slave_passive();
+    }
   }
 
   // ---- MQTT-Anbindung je nach aktiver Rolle ----
@@ -747,7 +789,7 @@ extern "C" void app_main(void) {
   cfg.discovery_enabled = false;
 #endif
   MqttListener *listener = nullptr;
-  if (s_active == LinRole::SLAVE) {
+  if (s_slave_truma) {
     static TrumaBridge bridge(s_app, &s_transport, cfg);
     s_bridge = &bridge;
     bridge.set_clock_control(s_clock);
@@ -916,6 +958,12 @@ extern "C" void app_main(void) {
   s_master_cmd.boot = s_master_boot_sel;
   s_master_cmd.stats = [](const std::string &id, lin::DeviceStats *st) { return s_master != nullptr && s_master->device_stats(id.c_str(), st, /*reset=*/true); };  // Anzeige = Zähler danach zurücksetzen
   register_master_commands(*s_console, s_master_cmd);
+  s_slave_cmd.table = &slave_device_table();
+  s_slave_cmd.enabled = slave_enabled;
+  s_slave_cmd.requested_slave = (s_requested == LinRole::SLAVE);
+  s_slave_cmd.boot_slave = (s_active == LinRole::SLAVE);
+  s_slave_cmd.boot = s_slave_boot_sel;
+  register_slave_commands(*s_console, s_slave_cmd);
   register_config_commands(*s_console, *s_cfg, [](const std::string &key) -> std::string {
     // Nur ohne Neustart wirksame Schlüssel kommen hierher: wifi.enable und mqtt.* (sofort), master.* (sofort); wifi.ssid/pass(2)
     // gelten erst beim nächsten Einschalten von WLAN und brauchen hier nichts.
@@ -923,7 +971,7 @@ extern "C" void app_main(void) {
       return s_net->apply();
     if (key == "clock.from_cp") {
       if (s_clock == nullptr)
-        return LBA_T_MAIN_CLOCK_ONLY_SLAVE;
+        return s_active == LinRole::MASTER ? LBA_T_MAIN_CLOCK_ONLY_SLAVE : LBA_T_MAIN_CLOCK_NO_TRUMA;
       s_clock->apply_from_cp(s_cfg->get_bool("clock.from_cp"));
       return s_clock->available() ? "" : LBA_T_MAIN_CLOCK_NO_OBSERVER;
     }
@@ -1035,6 +1083,8 @@ extern "C" void app_main(void) {
       return false;
     if (s_active == LinRole::MASTER)
       return s_master != nullptr && s_master->is_up();
+    if (!s_slave_truma)
+      return true;  // passive Slave-Rolle: kein LIN-Stack, die lebende Main-Loop genügt
     return s_uart != nullptr && !s_uart->is_failed() && s_app != nullptr && !s_app->is_failed();
   });
   ESP_LOGI(TAG, LBA_T_MAIN_STARTED, role_name(s_active), role_name(s_requested),

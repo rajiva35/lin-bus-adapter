@@ -84,7 +84,8 @@ class Config {
   bool get_bool(const std::string &name) const;
 
   // Prüft und setzt im RAM. err = Grund bei Misserfolg. *normalized = Wert, wie er gespeichert wird (optional).
-  bool set(const std::string &name, const std::string &value, std::string *err, std::string *normalized = nullptr);
+  // *note = Hinweise der Nachher-Hooks (add_after_set), eine Zeile je Hinweis, z. B. "Slave-Gerät x ausgeschaltet" (optional, nur bei Erfolg).
+  bool set(const std::string &name, const std::string &value, std::string *err, std::string *normalized = nullptr, std::string *note = nullptr);
   bool reset(const std::string &name, std::string *err);  // name leer = alle; nur RAM
   bool save(std::string *err);                            // schreibt geänderte Werte
   // Schreibt nur diesen einen Schlüssel (andere ungespeicherte Änderungen bleiben ungespeichert). Für Einstellungen, die ein anderer Weg
@@ -96,6 +97,13 @@ class Config {
   using SetGuard = std::function<bool(const std::string &name, const std::string &normalized, std::string *err)>;
   void set_guard(SetGuard g);  // ersetzt ALLE bisherigen Wächter durch diesen (nullptr: keiner)
   void add_guard(SetGuard g);  // hängt einen weiteren an; alle werden der Reihe nach gefragt, der erste, der ablehnt, entscheidet
+
+  // Nachher-Hook: wird nach jedem erfolgreichen set() aufgerufen (Wert ist bereits gesetzt, nicht bei reset()/load()). Er darf weitere
+  // Schlüssel setzen (z. B. Exklusivität: ein Gerät an, das andere aus) und gibt einen Hinweis für die Konsole zurück (leer = keiner).
+  // Wird mit gehaltener Sperre aufgerufen (rekursiv): get() und set() sind erlaubt, save() nicht. Beim set() aus dem Hook laufen Wächter und
+  // Hooks erneut, deshalb muss ein Hook bei Werten, die ihn nichts angehen, sofort zurückkehren.
+  using AfterSetHook = std::function<std::string(const std::string &name, const std::string &normalized)>;
+  void add_after_set(AfterSetHook h);
 
   bool is_default(const std::string &name) const;
   bool dirty(const std::string &name) const;  // RAM-Wert weicht vom gespeicherten Stand ab
@@ -114,6 +122,7 @@ class Config {
   std::map<std::string, std::string> value_;  // aktueller RAM-Wert
   std::map<std::string, std::string> saved_;  // Stand im Speicher (bzw. Standard, wenn nichts gespeichert)
   std::vector<SetGuard> guards_;
+  std::vector<AfterSetHook> after_set_;
   mutable std::recursive_mutex mu_;
   bool dirty_nolock_(const std::string &name) const;
 };

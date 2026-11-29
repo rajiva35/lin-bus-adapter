@@ -688,9 +688,9 @@ void register_debug_commands(DebugContext &ctx) {
         out += b;
       }
     }
-    out += std::string("\n") + kAuthorLine;  // immer, unabhängig von den optionalen Angaben (Urheber- und Herkunftsangabe)
     if (c->ops.firmware_info)
       out += "\nFirmware: " + c->ops.firmware_info();
+    out += std::string("\n") + kAuthorLine;  // immer, unabhängig von den optionalen Angaben, direkt unter der Versionszeile (Urheber- und Herkunftsangabe)
     if (c->ops.reset_reason)
       out += LBA_T_ST_LAST_RESTART + c->ops.reset_reason();
     NetStatus ns;

@@ -27,6 +27,7 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | `log level none\|error\|warn\|info\|debug\|verbose [lin\|truma\|all\|<tag>]` | Laufzeit-Log-Level setzen (Skala von ESP-IDF). Ohne Tag für alle Komponenten (der Netzwerk-Stack bleibt bei INFO), sonst nur für den Tag: `lin` = LIN-Kern, `truma` = Truma-Anwendungsschicht, oder ein beliebiger Tag. Was der LIN-Kern überhaupt meldet, legt `LBA_LIN_CORE_LOG_LEVEL` zur Übersetzungszeit fest ([CONFIG.md](CONFIG.md)). Die Frames des Observers erscheinen als INFO, ein kleinerer Level unterdrückt sie bewusst |
 | `cfg …` | Laufzeit-Konfiguration, siehe Abschnitt 4 |
 | `lin …` | LIN-Master, siehe Abschnitt 3 (nur im Master-Betrieb) |
+| `slave` / `slave list <id>` | **Slave-Devices** der Firmware (Kennung, feste LIN-Leitung, Zustand; mit `<id>` auch die Einstellung). Beide Rollen. Siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md) |
 | `master` / `master list <id>` | **Master-Devices** der Firmware (Kennung, feste LIN-Konfiguration, Frame-IDs, Zustand; mit `<id>` auch Einstellung und Scheduler-Zähler). Beide Rollen. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md) |
 
 ## 2a. Pin-Debugger (`pin`)
@@ -134,7 +135,8 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `master.echo` | sofort | an | Echo der eigenen Sendedaten prüfen |
 | `master.resp` | sofort | 1,4 | Faktor für Antwort-/Frame-Timeout |
 | `master.gap_ms` | sofort | 0 | Mindestabstand zwischen Frames (0 = automatisch) |
-| `dev.<id>` | Neustart | `off` | **Master-Device** ein/aus, ein Schlüssel je Gerät im Namensraum `dev.` (z. B. `dev.dom_rc10`), nur über die USB-Konsole. Einschalten nur, wenn das Gerät zu den eingeschalteten passt (gleiche LIN-Leitung, keine gemeinsamen Frame-IDs), sonst Meldung mit den Geräten, die zuerst aus müssen. Liste der Geräte: `master`. Details: [MASTER_DEVICES.md](MASTER_DEVICES.md) |
+| `dev.<id>` (Slave) | Neustart | `off` | **Slave-Device** ein/aus (z. B. `dev.truma`), nur über die USB-Konsole. Es ist höchstens ein Slave-Device aktiv: Einschalten schaltet ein anderes im RAM aus (die Ausgabe von `cfg set` sagt es). Ohne eingeschaltetes Slave-Device ist die Slave-Rolle passiv. Liste: `slave`. Details: [SLAVE_DEVICES.md](SLAVE_DEVICES.md) |
+| `dev.<id>` (Master) | Neustart | `off` | **Master-Device** ein/aus, ein Schlüssel je Gerät im Namensraum `dev.` (z. B. `dev.dom_rc10`), nur über die USB-Konsole. Einschalten nur, wenn das Gerät zu den eingeschalteten passt (gleiche LIN-Leitung, keine gemeinsamen Frame-IDs), sonst Meldung mit den Geräten, die zuerst aus müssen. Liste der Geräte: `master`. Details: [MASTER_DEVICES.md](MASTER_DEVICES.md) |
 
 `master.*` lässt sich auch in der Slave-Rolle einstellen, greift aber erst, wenn der Master läuft; ebenso `slave.*` im Master. Mit aktivem Master-Device bleiben die Leitungswerte (`master.baud/stop/checksum/brk_bits/delim`) gespeichert, wirken aber nicht (Hinweis beim Setzen). Die Rolle selbst liegt im
 NVS-Namespace `lba_role` (`role set …`). Die RS485-Baudrate ist fest.
@@ -215,15 +217,15 @@ Die IDF-Version stammt aus den Versionsmakros der IDF. Steht im Image zusätzlic
 
 **Netzzeile:** Ist der Adapter mit einem WLAN verbunden, steht an der Stelle von „WLAN“ der Name des Netzes, mit dem die Verbindung besteht (`wifi.ssid` oder das Rückfallnetz `wifi.ssid2`), z. B. `Netz: HeimNetz verbunden (…)`. So ist erkennbar, über welches der beiden Netze der Adapter läuft. Ist das WLAN aus oder nicht verbunden, steht weiterhin `WLAN aus` bzw. `WLAN an, nicht verbunden`. Steuerzeichen im Netznamen werden durch `?` ersetzt.
 
-**Autorzeile:** Über der Versionszeile (`Firmware:`) steht immer die Zeile `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`. Sie ist in allen Sprachen gleich und eine Urheber- und Herkunftsangabe, die nicht entfernt werden darf (siehe Abschnitt Lizenz in der [README](../README.md#lizenz)).
+**Autorzeile:** Unter der Versionszeile (`Firmware:`) steht immer die Zeile `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`. Sie ist in allen Sprachen gleich und eine Urheber- und Herkunftsangabe, die nicht entfernt werden darf (siehe Abschnitt Lizenz in der [README](../README.md#lizenz)).
 
 Beispiel (Aufbau; die Werte sind erfundene Beispielzahlen):
 
 ```
 Rolle gewählt=slave aktiv=slave | Laufzeit 812s | freier Heap 142288 Byte
 Heap: Minimum seit Start 120000 Byte, größter freier Block 90000 Byte
-Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter
 Firmware: Adapter 0.1.0 | Image 0.1.5 (IDF 5.5.6) | Slot ota_0 (bestätigt)
+Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter
 Letzter Neustart: Einschalten (Power-on)
 Log: an | Level info | maximal möglich verbose | beim Start info
 Netz: HeimNetz verbunden (192.168.1.7, -61 dBm) | MQTT verbunden | OTA bereit

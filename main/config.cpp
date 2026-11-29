@@ -307,7 +307,7 @@ long Config::get_int(const std::string &name) const { return strtol(get(name).c_
 double Config::get_float(const std::string &name) const { return strtod(get(name).c_str(), nullptr); }
 bool Config::get_bool(const std::string &name) const { return get(name) == "1"; }
 
-bool Config::set(const std::string &name, const std::string &value, std::string *err, std::string *normalized) {
+bool Config::set(const std::string &name, const std::string &value, std::string *err, std::string *normalized, std::string *note) {
   std::lock_guard<std::recursive_mutex> lock(mu_);
   const CfgKey *k = find(name);
   if (!k) {
@@ -324,6 +324,13 @@ bool Config::set(const std::string &name, const std::string &value, std::string 
   value_[name] = norm;
   if (normalized)
     *normalized = norm;
+  for (const auto &h : after_set_) {
+    if (!h)
+      continue;
+    const std::string n = h(name, norm);
+    if (note && !n.empty())
+      *note += (note->empty() ? "" : "\n") + n;
+  }
   return true;
 }
 
@@ -434,6 +441,12 @@ void Config::set_guard(SetGuard g) {
   guards_.clear();
   if (g)
     guards_.push_back(std::move(g));
+}
+
+void Config::add_after_set(AfterSetHook h) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
+  if (h)
+    after_set_.push_back(std::move(h));
 }
 
 void Config::add_guard(SetGuard g) {

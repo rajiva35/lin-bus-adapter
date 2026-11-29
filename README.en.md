@@ -125,6 +125,9 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after
 Open the USB console with a terminal program (baud rate according to the board) and check: `status`, `help`. Then set up Wi-Fi/MQTT and store it with `cfg save`
 ([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md)). Later updates are possible via OTA ([OTA.en.md](docs/OTA.en.md)). Back to factory settings: `factory-reset confirm`.
 
+**The Truma emulation is off after flashing.** In the slave role the adapter stays passive until you switch it on: `cfg set dev.truma on`, `cfg save`, `reboot`
+([SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md)). This also applies to an adapter that ran as a slave before and is updated via OTA.
+
 ---
 
 ## Build from source
@@ -184,6 +187,6 @@ GPL-3.0, like the original project (see [License](LICENSE)).
 
 **Additional term (GPL-3.0, section 7):** The adapter reports fixed device information to Home Assistant: manufacturer `Rajiva Stevenson` and
 configuration URL `https://github.com/rajiva35/lin-bus-adapter`. These two values are
-author and origin attributions. The same applies to the line `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`, which the console command `status` prints above the version line:
+author and origin attributions. The same applies to the line `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`, which the console command `status` prints below the version line:
 it is also an author and origin attribution and must not be removed. These details must be kept unchanged in the source code and in the output, also in modified versions. Modified versions must be marked as
 such and must not give the impression of being the original.

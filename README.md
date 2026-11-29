@@ -125,6 +125,9 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after
 Mit einem Terminalprogramm die USB-Konsole öffnen (Baudrate laut Board) und prüfen: `status`, `help`. Danach WLAN/MQTT einrichten und mit `cfg save` speichern
 ([USB_DEBUGGER.md](docs/USB_DEBUGGER.md)). Spätere Updates gehen per OTA ([OTA.md](docs/OTA.md)). Zurück auf Werkseinstellungen: `factory-reset confirm`.
 
+**Die Truma-Emulation ist nach dem Flashen aus.** In der Rolle Slave bleibt der Adapter passiv, bis man sie einschaltet: `cfg set dev.truma on`, `cfg save`, `reboot`
+([SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md)). Das gilt auch für einen Adapter, der bisher als Slave lief und per OTA aktualisiert wird.
+
 ---
 
 ## Aus den Sourcen bauen
@@ -186,6 +189,6 @@ GPL-3.0, wie das Originalprojekt (siehe [Lizenz](LICENSE)).
 
 **Zusätzliche Bedingung (GPL-3.0, Abschnitt 7):** Der Adapter meldet in Home Assistant feste Geräteangaben: als Hersteller `Rajiva Stevenson`
 und als Konfigurations-URL `https://github.com/rajiva35/lin-bus-adapter`. Diese beiden Angaben sind
-Urheber- und Herkunftsangaben. Das Gleiche gilt für die Zeile `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`, die der Konsolenbefehl `status` über der Versionszeile ausgibt:
+Urheber- und Herkunftsangaben. Das Gleiche gilt für die Zeile `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`, die der Konsolenbefehl `status` unter der Versionszeile ausgibt:
 auch sie ist eine Urheber- und Herkunftsangabe und darf nicht entfernt werden. Diese Angaben müssen im Quellcode und in der Ausgabe unverändert erhalten bleiben, auch in veränderten Fassungen. Veränderte Fassungen müssen als
 solche gekennzeichnet sein und dürfen nicht den Eindruck erwecken, das Original zu sein.

@@ -1,0 +1,179 @@
+#include "slave_registry.h"
+
+#include <cstdio>
+#include <deque>
+#include <set>
+
+#include "lba_text.h"
+
+namespace lin_bus_adapter {
+
+const char *slave_checksum_name(SlaveChecksum c) {
+  switch (c) {
+    case SlaveChecksum::CLASSIC: return "classic";
+    case SlaveChecksum::ENHANCED: return "enhanced";
+    case SlaveChecksum::ENHANCED_NP: return "enhanced-np";
+  }
+  return "?";
+}
+
+bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::string *err) {
+  std::set<std::string> seen;
+  if (masters != nullptr)
+    for (const MasterDeviceDesc *m : *masters)
+      if (m != nullptr && m->id != nullptr)
+        seen.insert(m->id);
+  for (const SlaveDeviceDesc *d : t) {
+    auto fail = [&](const std::string &m) {
+      if (err)
+        *err = std::string(d && d->id ? d->id : "?") + ": " + m;
+      return false;
+    };
+    if (d == nullptr || !slave_id_valid(d->id))
+      return fail("invalid id (1..11 characters a-z 0-9 _, starts with a letter)");
+    if (!seen.insert(d->id).second)
+      return fail("duplicate id (also used by another master or slave device)");
+    if (d->name == nullptr || *d->name == '\0' || d->version == nullptr || *d->version == '\0')
+      return fail("name/version missing");
+    const SlaveProfile &p = d->profile;
+    if (p.baud < 1200 || p.baud > 20000 || p.stop_bits < 1 || p.stop_bits > 2 || p.data_bits < 5 || p.data_bits > 8)
+      return fail("LIN profile out of range");
+  }
+  return true;
+}
+
+void append_slave_cfg_keys(std::vector<CfgKey> *keys, const SlaveTable &t) {
+  static std::deque<std::string> names;  // deque: die Adressen bleiben beim Anhängen gültig (CfgKey::name zeigt hinein)
+  for (const SlaveDeviceDesc *d : t) {
+    names.push_back(slave_enable_key(d->id));
+    keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, CFG_SLAVE, "0", 0, 1, nullptr, true, LBA_T_CFG_H_SLAVE_DEV_ENABLE, nullptr});
+  }
+}
+
+std::string slave_line_text(const SlaveProfile &p) {
+  char b[64];
+  snprintf(b, sizeof(b), LBA_T_SLAVE_LINE_FMT, (unsigned) p.baud, (unsigned) p.stop_bits, slave_checksum_name(p.checksum));
+  return b;
+}
+
+std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized) {
+  if (normalized != "1")
+    return std::string();  // Ausschalten ändert nichts an den anderen
+  const SlaveDeviceDesc *self = nullptr;
+  for (const SlaveDeviceDesc *d : t)
+    if (slave_enable_key(d->id) == name)
+      self = d;
+  if (self == nullptr)
+    return std::string();  // kein Schlüssel der Slave-Registry
+  std::string note;
+  for (const SlaveDeviceDesc *o : t) {
+    if (o == self)
+      continue;
+    const std::string key = slave_enable_key(o->id);
+    if (!cfg.get_bool(key))
+      continue;
+    std::string e;
+    if (!cfg.set(key, "0", &e))  // gilt für den Ausschalt-Wächter nicht (Ausschalten ist immer erlaubt); sicherheitshalber melden
+      continue;
+    char b[160];
+    snprintf(b, sizeof(b), LBA_T_SLAVE_SWITCHED_OFF, o->id);
+    note += (note.empty() ? "" : "\n") + std::string(b);
+  }
+  return note;
+}
+
+const SlavePick *SlaveSelection::find(const std::string &id) const {
+  for (const auto &p : picks)
+    if (p.desc != nullptr && id == p.desc->id)
+      return &p;
+  return nullptr;
+}
+
+bool SlaveSelection::active(const std::string &id) const {
+  const SlavePick *p = find(id);
+  return p != nullptr && p->active;
+}
+
+const SlaveDeviceDesc *SlaveSelection::active_device() const {
+  for (const auto &p : picks)
+    if (p.active)
+      return p.desc;
+  return nullptr;
+}
+
+SlaveSelection resolve_slave_devices(const SlaveTable &t, const EnabledFn &enabled, bool slave_role) {
+  SlaveSelection sel;
+  const SlaveDeviceDesc *winner = nullptr;
+  for (const SlaveDeviceDesc *d : t) {
+    SlavePick p;
+    p.desc = d;
+    p.enabled = enabled(d->id);
+    if (!p.enabled) {
+      p.reason = SlaveReason::NOT_ENABLED;
+    } else if (!slave_role) {
+      p.reason = SlaveReason::NOT_SLAVE;
+    } else if (winner == nullptr) {
+      p.active = true;
+      winner = d;
+    } else {
+      p.reason = SlaveReason::SUPERSEDED;
+      p.superseded_by = winner->id;
+    }
+    sel.picks.push_back(p);
+  }
+  return sel;
+}
+
+std::string slave_superseded_ids(const SlaveSelection &s) {
+  std::string o;
+  for (const auto &p : s.picks)
+    if (p.reason == SlaveReason::SUPERSEDED)
+      o += (o.empty() ? "" : ", ") + std::string(p.desc->id);
+  return o;
+}
+
+SlaveStateInfo slave_state(const SlaveDeviceDesc &d, bool enabled, bool boot_slave, bool requested_slave, const SlaveSelection &boot,
+                           const SlaveSelection &now) {
+  SlaveStateInfo r;
+  const bool started = boot_slave && boot.active(d.id);
+  const bool will = now.active(d.id);
+  if (started) {
+    r.state = will ? SlaveState::ACTIVE : SlaveState::ACTIVE_OFF_AFTER_REBOOT;
+    return r;
+  }
+  if (!enabled) {
+    r.state = SlaveState::OFF;
+    return r;
+  }
+  if (!requested_slave || !boot_slave) {  // Rolle Master gewählt oder der Adapter läuft als Master
+    r.state = SlaveState::NOT_STARTED_ROLE;
+    return r;
+  }
+  if (will) {
+    r.state = SlaveState::ON_AFTER_REBOOT;
+    return r;
+  }
+  r.state = SlaveState::NOT_STARTED_SUPERSEDED;
+  const SlavePick *p = now.find(d.id);
+  if (p != nullptr)
+    r.superseded_by = p->superseded_by;
+  return r;
+}
+
+std::string slave_state_text(const SlaveStateInfo &s) {
+  switch (s.state) {
+    case SlaveState::OFF: return LBA_T_SLAVE_STATE_OFF;
+    case SlaveState::ACTIVE: return LBA_T_SLAVE_STATE_ACTIVE;
+    case SlaveState::ACTIVE_OFF_AFTER_REBOOT: return LBA_T_SLAVE_STATE_ACTIVE_OFF;
+    case SlaveState::ON_AFTER_REBOOT: return LBA_T_SLAVE_STATE_ON_REBOOT;
+    case SlaveState::NOT_STARTED_ROLE: return LBA_T_SLAVE_STATE_NO_SLAVE;
+    case SlaveState::NOT_STARTED_SUPERSEDED: {
+      char b[160];
+      snprintf(b, sizeof(b), LBA_T_SLAVE_STATE_SUPERSEDED, s.superseded_by.c_str());
+      return b;
+    }
+  }
+  return "?";
+}
+
+}  // namespace lin_bus_adapter
