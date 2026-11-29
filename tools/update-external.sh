@@ -7,7 +7,10 @@
 #   ./tools/update-external.sh                 aktualisieren (Standard)
 #   ./tools/update-external.sh --check         nur prüfen: laden, Patches anwenden, anzeigen was sich ändern würde, nichts schreiben
 #   ./tools/update-external.sh --make-patch    patches/truma_observer_log.patch neu erzeugen: Unterschied zwischen Upstream und den lokalen Dateien
-#                                              (nach einem manuellen Zusammenführen bei Konflikten)
+#                                        (nur nötig, wenn im Kern wieder eigene Änderungen stehen; ohne Unterschied entsteht keine Datei)
+#
+# Stand: Der Kern ist unverändert von Upstream, es gibt keinen Ordner patches/ (der Observer liegt außerhalb des Kerns, siehe
+# components/truma_inetbox/UPSTREAM.md). Der Ablauf unten behandelt das: ohne *.patch wird nichts angewendet.
 #
 # Ablauf: Alles wird zuerst in ein temporäres Verzeichnis geladen und dort gepatcht. Nur wenn alle Patches sauber passen, werden die
 # Projektdateien überschrieben. Bei einem Konflikt bleibt das Projekt unverändert, und die frischen Upstream-Dateien liegen in
@@ -124,6 +127,13 @@ if [ "$MODE" = "make-patch" ]; then
             diff -u --strip-trailing-cr --label "a/$f" --label "b/$f" "$STAGE/upstream/$f" "$PROJECT_DIR/$COMPONENT_DIR/$f" || true
         done
     } > "$PATCH_FILE.new"
+    if ! grep -q '^+++ b/' "$PATCH_FILE.new"; then
+        rm -f "$PATCH_FILE.new"
+        rmdir "$PATCH_DIR" 2>/dev/null || true
+        echo "Keine Unterschiede zu Upstream: kein Patch nötig."
+        echo "=== update-external.sh fertig ==="
+        exit 0
+    fi
     mv "$PATCH_FILE.new" "$PATCH_FILE"
     echo "Patch geschrieben: $PATCH_FILE"
     echo "Geänderte Dateien: $(sed -n 's#^+++ b/##p' "$PATCH_FILE" | sed 's/[[:space:]].*//' | tr '\n' ' ')"

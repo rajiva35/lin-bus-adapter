@@ -4,9 +4,9 @@ idf_component_register(
          "config.cpp" "config_nvs.cpp" "config_apply.cpp" "config_commands.cpp" "net_control.cpp" "rs485_commands.cpp" "github_asset.cpp" "github_resolve.cpp" "clock_ctl.cpp"
          "pin_control.cpp" "pin_hw.cpp" "boot_guard.cpp" "boot_store_nvs.cpp"
          "master_registry.cpp" "master_devices.cpp" "dometic_fridge.cpp" "dometic_proto.cpp" "dometic_discovery.cpp" "master_commands.cpp"
-         "slave_registry.cpp" "slave_devices.cpp" "slave_commands.cpp"
+         "slave_registry.cpp" "slave_devices.cpp" "slave_commands.cpp" "lin_observer.cpp" "lin_observer_port.cpp"
     INCLUDE_DIRS "."
-    REQUIRES truma_inetbox esphome_compat lin_master lba_text esp_wifi esp_netif esp_event nvs_flash mqtt esp-tls esp_timer driver app_update esp_https_ota esp_http_client
+    REQUIRES truma_inetbox esphome_compat lin_master lin_slave lba_text esp_wifi esp_netif esp_event nvs_flash mqtt esp-tls esp_timer driver app_update esp_https_ota esp_http_client
 )
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE PROJECT_VER="${PROJECT_VER}")

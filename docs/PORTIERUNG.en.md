@@ -11,7 +11,7 @@
 | Framework | ESPHome (ESP-IDF underneath) | plain ESP-IDF ≥ 5.2, CMake project |
 | Interface | ESPHome entities (sensor, climate, number, select, …), API, YAML | MQTT: one topic per value, commands on `…/set`, HA discovery |
 | Wi-Fi/time | ESPHome `wifi`, `time` | `esp_wifi` with reconnect (+ optional second network), SNTP, POSIX time zone |
-| LIN core, Truma app layer | – | taken over, only the observer log is patched (section 3) |
+| LIN core, Truma app layer | – | taken over, unchanged (the observer lives outside the core, section 3) |
 
 ## 2. Taken over from upstream (verified)
 
@@ -19,8 +19,7 @@
 [Fabian Schmidt's esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox). The files in `components/truma_inetbox/` come from there and can be kept
 up to date with `update-external.sh` (origin and state: `components/truma_inetbox/UPSTREAM.md`).
 
-At the time of porting all 28 files were **byte-identical** to the original (`cmp` comparison). Since the observer patch (section 3) there are **25 identical files and three
-patched ones** (`LinBusListener.cpp`, `LinBusListener.h`, `LinBusLog.h`). LIN state machine, timeouts, checksums, response logic, UART configuration (9600 8N2), task
+All 28 files are **byte-identical** to the original (`cmp` comparison). The former observer patch to the core (three files) was removed (section 3). LIN state machine, timeouts, checksums, response logic, UART configuration (9600 8N2), task
 priorities/cores and stack sizes are therefore identical to the original.
 
 The ESPHome interfaces the core needs are provided by `components/esphome_compat/` with the same behaviour: `micros()`/`millis()` (32 bit, wrapping),
@@ -29,31 +28,19 @@ scheduler (`set_interval`, `update()` every 500 ms), `RealTimeClock::now()`.
 
 ## 3. Changes to taken-over code
 
-### 3.1 Observer patch (`patches/truma_observer_log.patch`)
+### 3.1 Observer outside the core
 
-Goal: the observer mode (sniffer) should output sniffed LIN frames at runtime. In the original, frame output only exists if the core is compiled with log level VERBOSE.
-The patch affects three files, every location is marked with `// LBA:`:
+The core is unchanged. The observer (sniffed LIN frames as INFO in the log) works next to it:
 
-| File | Change |
+| Part | Task |
 |---|---|
-| `LinBusLog.h` | The fields of `QUEUE_LOG_MSG` (`current_data_valid`, `message_source_know`, `message_from_master`) are always present; macro `LBA_LOG_FRAMES` |
-| `LinBusListener.cpp` | The two places that put a frame into the log queue also do so at runtime in `observer_mode_`. In observer mode `process_log_queue` prints frames, headers without a response and incomplete frames as **INFO** |
-| `LinBusListener.h` | Log queue from 6 to 32 slots (the sniffer needs reserve with dense traffic) |
+| `components/esphome_compat` (UART shim) | Optional tap `set_rx_tap`: every byte the core reads from the UART driver is additionally reported with a timestamp (`read_array` and `peek_byte`, once per byte). Without a tap set, the read path is as in the original |
+| `main/lin_observer.*` | puts the bytes into a ring buffer without blocking (if it is full only an observation byte is lost, never a byte of the core), evaluates it in the main loop and prints the lines |
+| `components/lin_slave` | frame parser (parity, checksum classic/enhanced/enhanced-np, frame start `00 55 <PID>`), ring buffer and line format; no dependency on ESP-IDF |
+| `main/lin_observer_port.*` | without an active slave device: a small reader task for the UART |
 
-Without observer the behaviour does not change (a single `bool` check). Updating and conflicts: see the notes at the top of `update-external.sh` (`--check` only checks,
-`--make-patch` regenerates the patch after manual merging). The core compiles at log levels 0, 3, 5, 6 and 7.
-
-### 3.1a Proposal, not applied: error counters in the core (`vorschlag_truma_stats_errors.patch`)
-
-The slave has no firmware-side bus error detection: the core reports checksum/ID parity errors only as an entry in the private log queue and discards UART error events
-(`uartEventTask_` handles only `UART_DATA` and `UART_BREAK`). The proposal is a second, small patch (11 new lines in `LinBusListener.h`, `LinBusListener.cpp`,
-`LinBusListener_esp_idf.cpp`) that only **counts** and does not change behaviour: `get_crc_error_count()` (three places: ID parity, classic checksum, enhanced checksum) and
-`get_uart_error_count()` (UART events `UART_PARITY_ERR`, `UART_FIFO_OVF`, `UART_BUFFER_FULL`). It is **not** in `patches/`, because `update-external.sh` applies everything there.
-Checked: the patch applies to the current state with `git apply -p1 -C1 --ignore-whitespace` and in the host test (`test_lin`) counts a wrong checksum and a wrong ID parity, not valid
-frames. **Not checked:** the UART event (the host test does not know the event queue; the host stub `uart_event_type_t` needs the three values), applying it after `truma_observer_log.patch`
-on the upstream state (no network) and whether the ESP-IDF driver really reports these events with the default mask (as I recall, the frame error interrupt is not active; a break is itself a
-framing error, so a counter for that would be worthless anyway). The firmware side (not built): a replacement fault pin for `set_fault_pin()` whose `digital_read()` returns low when there are more
-than N new errors in T seconds; the core derives `get_lin_bus_fault()` from that itself.
+Updating and conflicts: see the notes at the top of `update-external.sh` (`--check` only checks; `--make-patch` is only needed if the core carries own changes again).
+The core compiles at log levels 0, 3, 5, 6 and 7.
 
 ### 3.2 UART component
 
@@ -68,7 +55,7 @@ Driver installation, pins, parameters and event queue are untouched.
 
 ## 4. LIN core: errors found
 
-**I found no error that would justify a change**, so the time-critical communication was not touched (the observer patch only affects log output). While reading, two points stood out that I deliberately
+**I found no error that would justify a change**, so the time-critical communication was not touched (the core is unchanged). While reading, two points stood out that I deliberately
 did **not** change:
 
 1. `uartEventTask_` only handles `UART_DATA` and `UART_BREAK`. Events such as FIFO overflow or a full driver buffer are not handled (no flush). At 9600 baud, a
@@ -134,7 +121,7 @@ did **not** change:
 |---|---|
 | LIN core + shims compile (log level 0, 3, 5, 6, 7) | ok (one `unused-but-set` warning, identical in the original) |
 | Bridge host test (real `TrumaiNetBoxApp`) | ok (`host_test/run_tests.sh`) |
-| LIN byte stream test (break/sync/PID, heartbeat, response + CRC, faulty frame, wrong parity) | ok (`host_test/run_tests.sh`), including observer frame output |
+| LIN byte stream test (break/sync/PID, heartbeat, response + CRC, faulty frame, wrong parity) | ok (`host_test/run_tests.sh`), including the byte tap for the observer |
 | OTA logic (`ota_update.cpp`, pull only) against fakes of the IDF API | ok (mutation tests passed) |
 | Syntax check `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` against **own** API stubs | ok — checks typos/types, **not** the actual ESP-IDF API |
 | Build with a real ESP-IDF | performed locally by the author (last reported: image 1,291,537 bytes), not possible here |

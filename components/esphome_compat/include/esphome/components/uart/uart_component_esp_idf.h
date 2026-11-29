@@ -30,6 +30,15 @@ class IDFUARTComponent : public UARTComponent, public Component {
   // MQTT-Projekt: UART-Nummer wird explizit gewählt (UART0 ist die Konsole). Vor setup() aufrufen.
   void set_uart_num(uart_port_t uart_num) { this->uart_num_ = uart_num; }
 
+  // MQTT-Projekt: Byte-Abgriff für den Observer. Jedes Byte, das der Leser (Slave-Kern) aus dem UART-Treiber holt, wird zusätzlich an
+  // fn(ctx, Bytes, Anzahl, esp_timer-Zeit in µs, untere 32 Bit) gemeldet. fn muss kurz sein und darf nicht blockieren (der Aufruf läuft im
+  // Lese-Task des Slaves). nullptr = aus (Standard); dann ändert sich am Lesepfad nichts. Erst ctx, dann fn setzen; vor setup() oder später.
+  using RxTapFn = void (*)(void *ctx, const uint8_t *data, size_t len, uint32_t t_us);
+  void set_rx_tap(RxTapFn fn, void *ctx) {
+    this->tap_ctx_ = ctx;
+    this->tap_fn_ = fn;
+  }
+
   void load_settings(bool dump_config) override;
   void load_settings() override { this->load_settings(true); }
 
@@ -42,6 +51,10 @@ class IDFUARTComponent : public UARTComponent, public Component {
 
   bool has_peek_{false};
   uint8_t peek_byte_;
+
+  void tap_(const uint8_t *data, size_t len);
+  RxTapFn volatile tap_fn_{nullptr};
+  void *volatile tap_ctx_{nullptr};
 };
 
 }  // namespace uart

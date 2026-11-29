@@ -122,11 +122,11 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `ota.mqtt` | Neustart | `off` | OTA über MQTT: Home-Assistant-Buttons *Firmware Update* / *Cancel Firmware Update* und Status-Sensoren. Aus = nichts davon wird veröffentlicht. Details: [OTA.md](OTA.md), Abschnitt 3.1 |
 | `id.suffix` | Neustart | leer | Suffix für mehrere Adapter an einem Broker (1..16 Zeichen: Buchstaben, Ziffern, `-`, `_`, Anfang/Ende Buchstabe oder Ziffer, keine Leerzeichen). Hängt `_<suffix>` an Base-Topic und Node-ID, `-<suffix>` an Client-ID und Hostname, den Suffix an den HA-Gerätenamen. Mit `cfg save` im NVS, überlebt OTA, gilt erst nach `reboot`. Details: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 7 |
 | `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone, z. B. `CET-1CEST,M3.5.0,M10.5.0/3` |
-| `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nicht im Observer-Betrieb und nicht im Master. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
-| `slave.checksum` | Neustart | `enhanced` | Slave: Prüfsumme `classic` oder `enhanced` |
-| `slave.observer` | Neustart | aus | Slave: nur mithören (Sniffer), nichts senden |
-| `slave.baud` | Neustart | 9600 | Slave-Baudrate (1200..20000), **nur mit `slave.observer` an**, sonst gilt der Truma-Standard 9600 |
-| `slave.stop` | Neustart | 2 | Slave-Stoppbits (1..2), **nur mit `slave.observer` an**, sonst gilt der Truma-Standard 2 |
+| `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nur solange das Slave-Gerät `truma` aktiv ist. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
+| `slave.checksum` | Neustart | `enhanced-np` | Prüfsumme des Observers **ohne aktives Slave-Gerät**: `classic`, `enhanced` oder `enhanced-np` (Truma-Variante). Ein aktives Slave-Gerät bringt seine Prüfsumme selbst mit |
+| `slave.observer` | Neustart | aus | Observer: nur mithören, nichts senden. Läuft neben einem aktiven Slave-Gerät oder allein (Rolle Slave) |
+| `slave.baud` | Neustart | 9600 | Baudrate des Observers (1200..20000), **nur ohne aktives Slave-Gerät** |
+| `slave.stop` | Neustart | 2 | Stoppbits des Observers (1..2), **nur ohne aktives Slave-Gerät** |
 | `master.baud` | sofort | 19200 | Baudrate des Masters (1200..20000) |
 | `master.stop` | sofort | 1 | Stoppbits des Masters |
 | `master.checksum` | sofort | `enhanced` | Standard-Prüfsumme (`classic`, `enhanced`, `enhanced-np`) |
@@ -146,12 +146,14 @@ Gespeicherte Werte unter den alten Namen werden nicht übernommen und müssen ne
 
 ### Observer / Sniffer einrichten
 
-1. `cfg set slave.observer on`, bei Bedarf `cfg set slave.baud 19200` und `cfg set slave.stop 1`
+1. Ohne aktives Slave-Gerät (Standard, `dev.truma` aus) und in der Rolle Slave: `cfg set slave.observer on`, dazu die Leitung des fremden Busses, z. B.
+   `cfg set slave.baud 19200`, `cfg set slave.stop 1` und `cfg set slave.checksum enhanced` (oder `classic`, bei Truma-Bus `enhanced-np`)
 2. `cfg save`, `reboot`
-3. Die mitgehörten Frames erscheinen **als INFO im Log**. Ein kleinerer Laufzeit-Level (z. B. `log level warn`) unterdrückt sie bewusst, mit `log level info` kommen sie
-   wieder. Beim Start meldet die Firmware, dass der Observer aktiv ist.
+3. Die mitgehörten Frames erscheinen **als INFO im Log** (Tag `lin_observer`). Ein kleinerer Laufzeit-Level (z. B. `log level warn`) unterdrückt sie bewusst, mit
+   `log level info` kommen sie wieder. Beim Start meldet die Firmware, dass der Observer aktiv ist.
 
-Observer aus: immer Truma-Standard (9600 8N2). Observer an und nichts gespeichert: ebenfalls Truma-Standard.
+Neben einem aktiven Slave-Gerät (z. B. `dev.truma` an) benutzt der Observer die Einstellungen des Geräts; `slave.baud`, `slave.stop` und `slave.checksum`
+gelten dann nicht. Beschreibung der Ausgabe: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md).
 
 ### WLAN, MQTT, OTA ein- und ausschalten
 

@@ -209,20 +209,30 @@ einen Neustart.
 | IO27 (`LBA_ROLE_PIN`) | Ausgang des ESP. High = Master, hochohmig = Slave (externer Pulldown). Beim Start sofort hochohmig; High erst nach bestandener Bus-Prüfung |
 | Bus-Prüfung | Vor dem Master-Start lauscht der Adapter `LBA_MASTER_PROBE_MS` (Standard 2 s) bei hochohmigem IO27. Hört er Verkehr, läuft bereits ein Master (z. B. der CP Plus) oder es gibt Störungen: Master wird **abgelehnt**, der Adapter läuft als Slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` erzwingt den Master trotzdem |
 | Rollenunabhängig | WLAN, MQTT, OTA, USB-Konsole, RS485, CS-Pin, HA-Discovery des Adapter-Geräts |
-| Nur Slave | Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), HA-Discovery der Truma, Uhr-Funktionen (`Ct`), Observer-/Sniffer-Betrieb |
+| Nur Slave | Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), HA-Discovery der Truma, Uhr-Funktionen (`Ct`); der Observer läuft in der Slave-Rolle (mit oder ohne Slave-Gerät) |
 | Nur Master | `lin …`-Befehle, MQTT nur `status`, `info/…` und die HA-Discovery des Adapter-Geräts (Gerätetopics und -entities folgen mit den Geräten) |
 
 ### Slave
 
-Truma-iNet-Box-Emulation, 9600 Baud 8N2, LIN-Prüfsumme wahlweise `enhanced` (Standard) oder `classic` (`slave.checksum`). LIN-Kern und
-Truma-Anwendungsschicht stammen aus [havanti/esphome-truma](https://github.com/havanti/esphome-truma), mit einem kleinen Patch für den Observer-Modus
-(siehe [PORTIERUNG.md](PORTIERUNG.md)).
+Truma-iNet-Box-Emulation (Slave-Gerät `truma`, eingeschaltet mit `dev.truma`, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)), 9600 Baud 8N2. Die LIN-Prüfsumme gibt
+das Gerät vor: `enhanced-np` (Standard: Master-Frames mit der PID ohne Paritätsbits, Slave-Frames enhanced) oder `classic` (Kconfig
+`LBA_TRUMA_LIN_CHECKSUM_V1`). LIN-Kern und Truma-Anwendungsschicht stammen aus [havanti/esphome-truma](https://github.com/havanti/esphome-truma) und sind
+**unverändert** (siehe [PORTIERUNG.md](PORTIERUNG.md)).
 
-**Observer-Modus / Sniffer** (`slave.observer on`, Neustart): Der Slave hört nur mit und sendet nichts. Mit `slave.baud` und `slave.stop` lässt sich die
-Leitung anpassen, z. B. 19200 8N1, um den Verkehr eines **anderen LIN-Masters** mitzulesen (so kann ein Adapter im Master-Betrieb von einem zweiten
-Adapter im Slave-Betrieb mit Observer überwacht werden). Mit Observer **aus** gilt immer der Truma-Standard (9600 8N2), gespeicherte Werte werden
-ignoriert. Die mitgehörten Frames erscheinen **als INFO im Log** (ein kleinerer Laufzeit-Log-Level unterdrückt sie bewusst, siehe `log level` in
-[USB_DEBUGGER.md](USB_DEBUGGER.md)). Das geht über einen kleinen Patch am LIN-Kern (`patches/truma_observer_log.patch`); ohne Observer ändert sich nichts. Die Uhr-Funktionen (`Ct`, `clock.from_cp`) sind im Observer-Betrieb nicht verfügbar.
+**Observer / Sniffer** (`slave.observer on`, Neustart): Der Observer hört nur mit und sendet nichts. Er liest den Bus unabhängig vom Truma-Kern:
+
+* **Neben einem aktiven Slave-Gerät** (z. B. `dev.truma` an) liest er die Bytes mit, die das Gerät empfängt, mit den Einstellungen des Geräts. Das Gerät
+  arbeitet unverändert weiter, auch die Uhr-Funktionen (`Ct`, `clock.from_cp`) bleiben verfügbar.
+* **Ohne aktives Slave-Gerät** (Standard) besitzt der Observer den UART und benutzt `slave.baud`, `slave.stop` und `slave.checksum`, z. B. 19200 8N1, um den
+  Verkehr eines **anderen LIN-Masters** mitzulesen (so kann ein Adapter im Master-Betrieb von einem zweiten Adapter im Slave-Betrieb überwacht werden).
+  Der Bustreiber ist dabei an, gesendet wird nichts.
+
+Die Frames erscheinen **als INFO im Log** mit dem Tag `lin_observer` (ein kleinerer Laufzeit-Log-Level unterdrückt sie bewusst, siehe `log level` in
+[USB_DEBUGGER.md](USB_DEBUGGER.md)). Eine Zeile je Frame: `PID 0C      22.05.00.01.00.00.80.80` (ID und Datenbytes), mit ` - MASTER` oder ` - SLAVE` nur
+beim Truma-Profil (`enhanced-np`), `INVALID` bei falscher Prüfsumme, `order no answer` für einen Kopf ohne Antwort und `partial data received` für einen
+unvollständigen Frame. Weil der Observer nur Bytes sieht, erkennt er den Frame-Anfang an der Folge `00 55 <PID mit gültiger Parität>` und einer Lücke davor;
+steht diese Folge zufällig in den Nutzdaten, können in seltenen Fällen ein bis zwei falsche Zeilen entstehen, danach stimmt die Ausgabe wieder. Ist der interne
+Puffer voll, meldet der Observer, wie viele Bytes er nicht aufzeichnen konnte; das Slave-Gerät verliert dabei nie Bytes.
 
 ### Master
 

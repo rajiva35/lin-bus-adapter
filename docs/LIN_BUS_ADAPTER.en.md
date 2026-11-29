@@ -211,15 +211,24 @@ The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **
 
 ### Slave
 
-Truma iNet-Box emulation, 9600 baud 8N2, LIN checksum either `enhanced` (default) or `classic` (`slave.checksum`). The LIN core and the Truma
-application layer come from [havanti/esphome-truma](https://github.com/havanti/esphome-truma), with a small patch for the observer mode
-(see [PORTIERUNG.en.md](PORTIERUNG.en.md)).
+Truma iNet-Box emulation (slave device `truma`, switched on with `dev.truma`, see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)), 9600 baud 8N2. The LIN checksum
+is set by the device: `enhanced-np` (default: master frames with the PID without parity bits, slave frames enhanced) or `classic` (Kconfig
+`LBA_TRUMA_LIN_CHECKSUM_V1`). The LIN core and the Truma application layer come from [havanti/esphome-truma](https://github.com/havanti/esphome-truma) and are
+**unchanged** (see [PORTIERUNG.en.md](PORTIERUNG.en.md)).
 
-**Observer mode / sniffer** (`slave.observer on`, reboot): the slave only listens and sends nothing. `slave.baud` and `slave.stop` adapt the line, e.g.
-19200 8N1, to read the traffic of **another LIN master** (so an adapter in master mode can be monitored by a second adapter in slave mode with
-observer). With observer **off** the Truma default (9600 8N2) always applies; stored values are ignored. The sniffed frames appear **as INFO in the log** (a lower runtime log level deliberately suppresses them, see `log level` in
-[USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)). This works through a small patch to the LIN core (`patches/truma_observer_log.patch`); without observer nothing changes. The clock functions (`Ct`, `clock.from_cp`) are not
-available in observer operation.
+**Observer / sniffer** (`slave.observer on`, reboot): the observer only listens and sends nothing. It reads the bus independently of the Truma core:
+
+* **Next to an active slave device** (e.g. `dev.truma` on) it reads along the bytes the device receives, with the settings of the device. The device keeps
+  working unchanged, and the clock functions (`Ct`, `clock.from_cp`) stay available.
+* **Without an active slave device** (default) the observer owns the UART and uses `slave.baud`, `slave.stop` and `slave.checksum`, e.g. 19200 8N1, to read
+  the traffic of **another LIN master** (so an adapter in master mode can be monitored by a second adapter in slave mode). The bus driver is on, nothing is sent.
+
+The frames appear **as INFO in the log** with the tag `lin_observer` (a lower runtime log level deliberately suppresses them, see `log level` in
+[USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)). One line per frame: `PID 0C      22.05.00.01.00.00.80.80` (ID and data bytes), with ` - MASTER` or ` - SLAVE` only
+for the Truma profile (`enhanced-np`), `INVALID` for a wrong checksum, `order no answer` for a header without a response and `partial data received` for an
+incomplete frame. Because the observer only sees bytes, it recognises the start of a frame by the sequence `00 55 <PID with valid parity>` and a gap before it;
+if that sequence happens to occur in the payload, one or two wrong lines can appear in rare cases, after which the output is correct again. If the internal buffer
+is full, the observer reports how many bytes it could not record; the slave device never loses bytes because of it.
 
 ### Master
 

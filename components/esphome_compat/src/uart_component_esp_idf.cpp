@@ -5,6 +5,7 @@
 #include "esphome/core/defines.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
+#include "esp_timer.h"
 
 namespace esphome {
 namespace uart {
@@ -15,6 +16,13 @@ static constexpr uint8_t UART_RX_FLOW_CTRL_THRESH = 122;
 static constexpr int UART_EVENT_QUEUE_SIZE = 20;
 // Blocking read timeout; LIN bytes arrive within a few ms or not at all.
 static constexpr uint32_t UART_READ_TIMEOUT_MS = 20;
+
+// MQTT-Projekt: gelesene Bytes an den Observer melden (nur wenn ein Abgriff gesetzt ist; sonst bleibt der Lesepfad unverändert).
+void IDFUARTComponent::tap_(const uint8_t *data, size_t len) {
+  RxTapFn fn = this->tap_fn_;
+  if (fn != nullptr && len > 0)
+    fn(this->tap_ctx_, data, len, (uint32_t) esp_timer_get_time());
+}
 
 uart_config_t IDFUARTComponent::get_config_() {
   uart_parity_t parity = UART_PARITY_DISABLE;
@@ -159,6 +167,7 @@ bool IDFUARTComponent::peek_byte(uint8_t *data) {
     } else {
       this->has_peek_ = true;
       this->peek_byte_ = *data;
+      this->tap_(data, 1);  // gemeldet wird beim Holen aus dem Treiber, nicht noch einmal beim späteren read_array()
     }
   }
   return true;
@@ -174,8 +183,11 @@ bool IDFUARTComponent::read_array(uint8_t *data, size_t len) {
     data++;
     this->has_peek_ = false;
   }
-  if (length_to_read > 0)
-    uart_read_bytes(this->uart_num_, data, length_to_read, pdMS_TO_TICKS(UART_READ_TIMEOUT_MS));
+  if (length_to_read > 0) {
+    const int n = uart_read_bytes(this->uart_num_, data, length_to_read, pdMS_TO_TICKS(UART_READ_TIMEOUT_MS));
+    if (n > 0)
+      this->tap_(data, (size_t) n);  // nur die tatsächlich gelesenen Bytes
+  }
   return true;
 }
 

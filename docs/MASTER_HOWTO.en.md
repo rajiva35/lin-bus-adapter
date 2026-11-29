@@ -55,9 +55,10 @@ a **status per statement** ("source" or "confirmed on the device"). Everything t
 **1.2 Record it yourself (sniffer).** If there is already a working master on the bus (e.g. the original control panel), the adapter can **only listen** and sends nothing:
 
 ```bash
-cfg set slave.observer on
+cfg set slave.observer on       # slave role, no slave device active (dev.truma off, the default)
 cfg set slave.baud 19200        # assumed baud rate, vary if needed
 cfg set slave.stop 1
+cfg set slave.checksum enhanced # or classic; enhanced-np for a Truma bus
 cfg save
 reboot
 ```

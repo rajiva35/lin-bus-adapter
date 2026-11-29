@@ -121,11 +121,11 @@ via USB; `ota.token` is never shown.
 | `ota.mqtt` | reboot | `off` | OTA via MQTT: Home Assistant buttons *Firmware Update* / *Cancel Firmware Update* and status sensors. Off = none of this is published. Details: [OTA.en.md](OTA.en.md), section 3.1 |
 | `id.suffix` | reboot | empty | Suffix for several adapters on one broker (1..16 characters: letters, digits, `-`, `_`, start/end with a letter or digit, no spaces). Appends `_<suffix>` to base topic and node id, `-<suffix>` to client id and hostname, the suffix to the HA device name. Stored in NVS with `cfg save`, survives OTA, only applies after `reboot`. Details: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 7 |
 | `tz` | reboot | Kconfig (CET/CEST) | POSIX time zone, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` |
-| `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Not in observer operation and not in master. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
-| `slave.checksum` | reboot | `enhanced` | Slave: checksum `classic` or `enhanced` |
-| `slave.observer` | reboot | off | Slave: listen only (sniffer), send nothing |
-| `slave.baud` | reboot | 9600 | Slave baud rate (1200..20000), **only with `slave.observer` on**, otherwise the Truma default 9600 applies |
-| `slave.stop` | reboot | 2 | Slave stop bits (1..2), **only with `slave.observer` on**, otherwise the Truma default 2 applies |
+| `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Only while the slave device `truma` is active. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
+| `slave.checksum` | reboot | `enhanced-np` | Checksum of the observer **without an active slave device**: `classic`, `enhanced` or `enhanced-np` (Truma variant). An active slave device brings its own checksum |
+| `slave.observer` | reboot | off | Observer: listen only, send nothing. Runs next to an active slave device or alone (slave role) |
+| `slave.baud` | reboot | 9600 | Baud rate of the observer (1200..20000), **only without an active slave device** |
+| `slave.stop` | reboot | 2 | Stop bits of the observer (1..2), **only without an active slave device** |
 | `master.baud` | immediately | 19200 | master baud rate (1200..20000) |
 | `master.stop` | immediately | 1 | master stop bits |
 | `master.checksum` | immediately | `enhanced` | default checksum (`classic`, `enhanced`, `enhanced-np`) |
@@ -145,12 +145,14 @@ stored under the old names are not carried over and have to be set again.
 
 ### Setting up observer / sniffer
 
-1. `cfg set slave.observer on`, if needed `cfg set slave.baud 19200` and `cfg set slave.stop 1`
+1. Without an active slave device (default, `dev.truma` off) and in the slave role: `cfg set slave.observer on`, plus the line of the foreign bus, e.g.
+   `cfg set slave.baud 19200`, `cfg set slave.stop 1` and `cfg set slave.checksum enhanced` (or `classic`, `enhanced-np` for a Truma bus)
 2. `cfg save`, `reboot`
-3. The sniffed frames appear **as INFO in the log**. A lower runtime level (e.g. `log level warn`) deliberately suppresses them, `log level info` brings them back. At
-   startup the firmware reports that the observer is active.
+3. The sniffed frames appear **as INFO in the log** (tag `lin_observer`). A lower runtime level (e.g. `log level warn`) deliberately suppresses them, `log level info`
+   brings them back. At startup the firmware reports that the observer is active.
 
-Observer off: always the Truma default (9600 8N2). Observer on and nothing stored: also the Truma default.
+Next to an active slave device (e.g. `dev.truma` on) the observer uses the settings of the device; `slave.baud`, `slave.stop` and `slave.checksum` do not apply then.
+Description of the output: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md).
 
 ### Switching Wi-Fi, MQTT, OTA on and off
 

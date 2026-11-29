@@ -58,6 +58,9 @@
 #include "lin_scheduled.h"
 #include "master_commands.h"
 #include "master_devices.h"
+#include "lin_frame_parser.h"
+#include "lin_observer.h"
+#include "lin_observer_port.h"
 #include "master_mqtt.h"
 #include "slave_commands.h"
 #include "slave_devices.h"
@@ -93,7 +96,9 @@ static EspGpioPin s_rx_pin(CONFIG_LBA_LIN_RX_PIN, EspGpioPin::INPUT_PULLUP);
 static time::RealTimeClock s_rtc;
 static TrumaiNetBoxApp *s_app = nullptr;
 static TrumaBridge *s_bridge = nullptr;
-static bool s_observer = false;           // Slave im Observer-Modus (Sniffer): Log-Queue häufiger leeren
+static LinObserver s_obs;                  // Observer (slave.observer): liest den Bus mit, Zeilen als INFO (lin_observer.h)
+static bool s_obs_on = false;              // Observer läuft (neben einem Slave-Gerät oder allein)
+static const char *const OBS_TAG = "lin_observer";
 static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ctl.h)
 // --- Master
 static lin::LinMaster *s_master = nullptr;
@@ -233,12 +238,56 @@ static bool slave_enabled(const std::string &id) { return s_cfg != nullptr && s_
 
 // Slave-Rolle ohne aktives Slave-Gerät: passiv. Kein LIN-Stack, IO27 bleibt hochohmig (role_pin_release), der Bustreiber schläft, nur die LED
 // wird eingerichtet. Absichtlich ohne Log- und status-Hinweis. MQTT/RS485/Konsole laufen wie im Master-Betrieb ohne Geräte.
+static lin::FrameChecksum frame_checksum_of(SlaveChecksum c) {
+  switch (c) {
+    case SlaveChecksum::CLASSIC: return lin::FrameChecksum::CLASSIC;
+    case SlaveChecksum::ENHANCED: return lin::FrameChecksum::ENHANCED;
+    case SlaveChecksum::ENHANCED_NP: return lin::FrameChecksum::ENHANCED_NP;
+  }
+  return lin::FrameChecksum::ENHANCED;
+}
+
+static void observer_sink_setup() {
+  s_obs.set_line_sink([](const std::string &line) { ESP_LOGI(OBS_TAG, "%s", line.c_str()); });
+}
+
+// Observer ohne Slave-Gerät: eigener UART mit slave.baud/slave.stop/slave.checksum, der Bustreiber bleibt wach, gesendet wird nichts.
+static void start_observer_alone() {
+  lin::FrameChecksum cs = lin::FrameChecksum::ENHANCED_NP;
+  if (!lin::parse_frame_checksum(s_cfg->get("slave.checksum"), &cs))
+    cs = lin::FrameChecksum::ENHANCED_NP;
+  const uint32_t baud = (uint32_t) s_cfg->get_int("slave.baud");
+  const uint8_t stop = (uint8_t) s_cfg->get_int("slave.stop");
+  s_uart = new uart::IDFUARTComponent();
+  s_uart->set_uart_num((uart_port_t) CONFIG_LBA_LIN_UART_NUM);
+  s_uart->set_tx_pin(&s_tx_pin);
+  s_uart->set_rx_pin(&s_rx_pin);
+  s_uart->set_baud_rate(baud);
+  s_uart->set_stop_bits(stop);
+  s_uart->set_data_bits(8);
+  s_uart->set_parity(uart::UART_CONFIG_PARITY_NONE);
+  s_uart->set_rx_buffer_size(512);
+  s_uart->setup();
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+  s_cs_pin.digital_write(true);  // ein schlafender Bustreiber würde auch das Mitlesen stoppen
+#endif
+  ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_ALONE, CONFIG_LBA_LIN_UART_NUM, (unsigned) baud, (unsigned) stop, lin::frame_checksum_name(cs));
+  ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
+  observer_sink_setup();
+  s_obs.configure(cs, baud, stop);
+  s_obs_on = !s_uart->is_failed() && lin_observer_rx_start(CONFIG_LBA_LIN_UART_NUM, LinObserver::tap, &s_obs);
+  if (!s_obs_on)
+    ESP_LOGE(TAG, LBA_T_MAIN_OBSERVER_RX_FAIL);
+}
+
 static void start_slave_passive() {
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_cs_pin.setup();
   s_cs_pin.digital_write(false);
 #endif
   init_fault_led();
+  if (s_cfg->get_bool("slave.observer"))
+    start_observer_alone();
 }
 
 // Kennungen der Master-Geräte, die seit dem Start laufen (leer ohne laufenden Master). Sie geben die Leitung vor (Debugger gesperrt).
@@ -310,7 +359,7 @@ static bool start_master() {
 }
 
 // ---------------------------------------------------------------- Slave (Truma iNet-Box-Emulation, Code wie zuvor)
-static void start_slave() {
+static void start_slave(const SlaveDeviceDesc &sd) {
   s_slave_truma = true;
   s_uart = new uart::IDFUARTComponent();
   s_app = new TrumaiNetBoxApp();
@@ -319,29 +368,28 @@ static void start_slave() {
   s_uart->set_uart_num((uart_port_t) CONFIG_LBA_LIN_UART_NUM);
   s_uart->set_tx_pin(&s_tx_pin);
   s_uart->set_rx_pin(&s_rx_pin);
-  // Truma-Standard 9600 8N2. Nur im Observer-Modus (Sniffer) gelten slave.baud/slave.stop, z. B. 19200 8N1 für den Verkehr eines
-  // anderen LIN-Masters. Ohne Observer werden sie ignoriert, auch wenn sie gespeichert sind.
-  int slave_baud = 9600, slave_stop = 2;
-  s_observer = s_cfg->get_bool("slave.observer");
-  if (s_observer) {
-    slave_baud = (int) s_cfg->get_int("slave.baud");
-    slave_stop = (int) s_cfg->get_int("slave.stop");
-    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_MODE, slave_baud, slave_stop);
-    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
-  }
-  s_uart->set_baud_rate(slave_baud);
-  s_uart->set_stop_bits(slave_stop);
-  s_uart->set_data_bits(8);
+  // Die Leitung gibt das Slave-Gerät vor (Descriptor, Truma: 9600 8N2); slave.baud/stop/checksum gelten nur für einen Observer ohne Gerät.
+  const SlaveProfile &pf = sd.profile;
+  s_uart->set_baud_rate(pf.baud);
+  s_uart->set_stop_bits(pf.stop_bits);
+  s_uart->set_data_bits(pf.data_bits);
   s_uart->set_parity(uart::UART_CONFIG_PARITY_NONE);
   s_uart->set_rx_buffer_size(256);
   s_uart->setup();
 
   s_app->set_uart_parent(s_uart);
   s_app->set_update_interval(500);
-  s_app->set_lin_checksum(s_cfg->get("slave.checksum") == "classic" ? LIN_CHECKSUM::LIN_CHECKSUM_VERSION_1
-                                                                    : LIN_CHECKSUM::LIN_CHECKSUM_VERSION_2);
-  s_app->set_observer_mode(s_cfg->get_bool("slave.observer"));
+  s_app->set_lin_checksum(pf.checksum == SlaveChecksum::CLASSIC ? LIN_CHECKSUM::LIN_CHECKSUM_VERSION_1
+                                                                : LIN_CHECKSUM::LIN_CHECKSUM_VERSION_2);
   s_app->set_time(&s_rtc);
+  if (s_cfg->get_bool("slave.observer")) {  // Observer neben dem Gerät: liest die Bytes des Slaves mit, ändert nichts an dessen Betrieb
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_WITH_SLAVE, sd.id, (unsigned) pf.baud, (unsigned) pf.stop_bits, slave_checksum_name(pf.checksum));
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
+    observer_sink_setup();
+    s_obs.configure(frame_checksum_of(pf.checksum), pf.baud, pf.stop_bits);
+    s_uart->set_rx_tap(LinObserver::tap, &s_obs);
+    s_obs_on = true;
+  }
 
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_app->set_cs_pin(&s_cs_pin);
@@ -350,7 +398,7 @@ static void start_slave() {
   // (Truma meldet sich nicht, LIN-Stack-Setup-Fehler), nicht der Kern (Prüfsummen-/UART-Fehler sind ohne Kernänderung nicht erreichbar).
   init_fault_led();
 
-  // ---- Uhr: Zeit setzen (MQTT/RS485) und Richtung CP Plus -> ESP (clock.from_cp), nur ohne Observer ----
+  // ---- Uhr: Zeit setzen (MQTT/RS485) und Richtung CP Plus -> ESP (clock.from_cp) ----
   {
     ClockControl::Hooks h;
     h.set_system = [](time_t t) {
@@ -369,7 +417,7 @@ static void start_slave() {
       return true;
     };
     s_clock = new ClockControl(h, clock_build_time());
-    s_clock->set_available(!s_cfg->get_bool("slave.observer"));
+    s_clock->set_available(true);
     s_clock->apply_from_cp(s_cfg->get_bool("clock.from_cp"));
     s_app->get_clock()->add_on_message_callback([](const StatusFrameClock *f) {
       s_clock->on_cp_time(f->clock_hour, f->clock_minute, f->clock_second);
@@ -457,12 +505,13 @@ static void main_loop_task(void *) {
     s_loop_alive_ms = now;
     if (s_slave_truma) {
       s_app->scheduler_tick(now);  // Intervalle (Log-Queue alle 50 ms) + update() alle 500 ms
-      if (s_observer)
-        s_app->process_log_queue(0);  // Sniffer: Log-Queue (32 Plätze) alle 10 ms leeren, damit bei dichtem Verkehr nichts verloren geht
       s_bridge->loop(now);
     } else {
       s_master_mqtt->loop();  // Master-Betrieb und passive Slave-Rolle
     }
+
+    if (s_obs_on)
+      s_obs.loop((uint32_t) esp_timer_get_time());  // Observer: Bytes auswerten, Frame-Zeilen ausgeben (Zeitbasis wie der Abgriff)
 
     // OTA-Zustand für MQTT (nur mit ota.mqtt): während eines Updates alle 100 ms, damit auch die kurzen Schlusszustände (Prüfen, Neustart) ankommen
     if (s_ota_mqtt_poll && now - last_ota_ms >= (ota_busy() ? 100u : 500u)) {
@@ -757,7 +806,7 @@ extern "C" void app_main(void) {
     if (sd != nullptr) {
       if (!sup.empty())
         ESP_LOGW(TAG, LBA_T_MAIN_SLAVE_DEV_SUPERSEDED, sd->id, sup.c_str());
-      start_slave();  // bisher nur truma (Kern unverändert)
+      start_slave(*sd);  // bisher nur truma (Kern unverändert)
       ESP_LOGI(TAG, LBA_T_MAIN_SLAVE_DEV_STARTED, sd->id, sd->version);
     } else {
       start_slave_passive();
@@ -973,7 +1022,7 @@ extern "C" void app_main(void) {
       if (s_clock == nullptr)
         return s_active == LinRole::MASTER ? LBA_T_MAIN_CLOCK_ONLY_SLAVE : LBA_T_MAIN_CLOCK_NO_TRUMA;
       s_clock->apply_from_cp(s_cfg->get_bool("clock.from_cp"));
-      return s_clock->available() ? "" : LBA_T_MAIN_CLOCK_NO_OBSERVER;
+      return "";
     }
     if (key.compare(0, 7, "master.") != 0)
       return "";

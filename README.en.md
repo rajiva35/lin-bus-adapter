@@ -57,13 +57,13 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 
 * **Truma iNet-Box emulation** (slave): control and monitoring of Truma Combi (gas/diesel), Vario Heat, boiler, timer, clock and Aventa air conditioner via
   the CP Plus. The LIN core and the Truma application layer come from
-  [esphome-truma](https://github.com/havanti/esphome-truma), with a small documented patch for the observer mode
+  [esphome-truma](https://github.com/havanti/esphome-truma), taken over unchanged
   ([PORTIERUNG.en.md](docs/PORTIERUNG.en.md)).
 * **MQTT with Home Assistant discovery:** one topic per value, commands on `…/set`, acknowledgement on `command_result` →
   [MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md).
 * **LIN master:** the adapter can alternatively act as master to address devices on the CI bus (first the Dometic refrigerator) →
   [LIN_MASTER.en.md](docs/LIN_MASTER.en.md). The role is selected via the USB console and signalled to the hardware via a switch pin (IO27).
-* **Sniffer:** in observer mode the slave only listens, with freely adjustable baud rate, including the traffic of another master. The frames appear as INFO in the log.
+* **Sniffer:** the observer only listens, next to a slave device or alone with a freely adjustable baud rate, including on the bus of another master. The frames appear as INFO in the log ([LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md)).
 * **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, **pin debugger** (`pin`: change free GPIO pins, not saved), factory reset →
   [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
 * **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock, reboot, pin debugger, master devices such as the refrigerator) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).

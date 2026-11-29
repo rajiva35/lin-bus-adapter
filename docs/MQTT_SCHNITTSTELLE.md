@@ -78,7 +78,7 @@ Fehlertexte in `command_result`:
 | `invalid <was> '<wert>'` | Payload nicht erlaubt (Klammer nennt die erlaubten Werte). |
 | `not accepted (no CP Plus data / device not ready)` | Der Kern hat den Befehl abgelehnt, meist weil noch keine Statusdaten vom CP Plus vorliegen oder das Gerät nicht gemeldet ist. |
 | `timer status not received yet` | Timer-Parameter können erst gesetzt werden, wenn der CP Plus einmal einen Timer-Status geliefert hat. |
-| `clock function only available as LIN slave …` | Uhr-Befehle funktionieren nicht im Master- oder Observer-Betrieb. |
+| `clock function only available as LIN slave …` | Uhr-Befehle funktionieren nur, solange das Slave-Gerät `truma` aktiv ist. |
 
 ## 3. Heizung (`heater/…`)
 
@@ -165,7 +165,7 @@ Stufe, `gas`/`diesel` setzt sie auf 0.
 | `clock/from_cp` | lesen | `ON`/`OFF` | Richtung: `ON` = der CP Plus stellt die ESP-Uhr, `OFF` = die ESP-Uhr (SNTP oder gesetzt) stellt den CP Plus (Standard). |
 | `clock/from_cp/set` | schreiben | `ON`/`OFF` | Richtung umschalten, **dauerhaft gespeichert** (`clock.from_cp`). Bei `ON` wird SNTP nicht benutzt. |
 
-Die Uhr-Funktionen gibt es nur im Slave-Betrieb ohne Observer (sonst `command_result` = `ERROR …: clock function only available as LIN slave …`).
+Die Uhr-Funktionen gibt es nur bei aktivem Slave-Gerät `truma` (sonst `command_result` = `ERROR …: clock function only available as LIN slave …`).
 In Home Assistant erscheinen *Set Clock* (Textfeld, Muster `HH:MM[:SS]`) und der Schalter *Clock From CP Plus*. Das Textfeld ist bewusst ein `text`-
 Entity wie beim Timer; HA kennt inzwischen auch ein MQTT-`time`-Entity, das aber nur in neueren Versionen vorhanden ist. Der Payload `HH:MM:SS`
 entspricht dem ISO-Format, das auch ein `time`-Entity senden würde.

@@ -57,13 +57,12 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 
 * **Truma iNet-Box-Emulation** (Slave): Steuerung und Überwachung von Truma Combi (Gas/Diesel), Vario Heat, Boiler, Timer, Uhr und Aventa-Klimaanlage
   über den CP Plus. Der LIN-Kern und die Truma-Anwendungsschicht stammen aus
-  [esphome-truma](https://github.com/havanti/esphome-truma), mit einem kleinen, dokumentierten Patch für den Observer-Modus
-  ([PORTIERUNG.md](docs/PORTIERUNG.md)).
+  [esphome-truma](https://github.com/havanti/esphome-truma), unverändert übernommen ([PORTIERUNG.md](docs/PORTIERUNG.md)).
 * **MQTT mit Home-Assistant-Discovery:** ein Topic je Wert, Befehle auf `…/set`, Quittung auf `command_result` →
   [MQTT_SCHNITTSTELLE.md](docs/MQTT_SCHNITTSTELLE.md).
 * **LIN-Master:** der Adapter kann alternativ als Master Geräte am CI-Bus ansprechen (zuerst Dometic-Kühlschrank) →
   [LIN_MASTER.md](docs/LIN_MASTER.md). Die Rolle wird per USB-Konsole gewählt und über eine Hardware-Umschaltung (IO27) angezeigt.
-* **Sniffer:** Der Slave kann im Observer-Modus mit frei einstellbarer Baudrate nur mithören, auch den Verkehr eines anderen Masters. Die Frames erscheinen als INFO im Log.
+* **Sniffer:** Der Observer hört nur mit, neben einem Slave-Gerät oder allein mit frei einstellbarer Baudrate, auch am Bus eines anderen Masters. Die Frames erscheinen als INFO im Log ([LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md)).
 * **USB-Debugger:** Konsole für `lin …`-Befehle (Frames senden/lesen, Diagnose, Break-Test), Laufzeit-Konfiguration (`cfg`), Log-Level,
   **Pin-Debugger** (`pin`: freie GPIO-Pins ändern, nicht gespeichert), Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
 * **RS485-Schnittstelle:** eigenes, kompaktes Befehlsprotokoll (WLAN ein/aus, OTA, Uhr stellen, Neustart, Pin-Debugger, Master-Geräte wie der Kühlschrank) unabhängig von USB und MQTT → [RS485.md](docs/RS485.md).

@@ -64,7 +64,7 @@ Experimentiervariante erhalten. Beim Lesen werden bei „enhanced“ beide Varia
 ### Baudrate und Stoppbits
 
 Kconfig `LIN_MASTER_BAUD` (Standard **19200**) und `LIN_MASTER_STOP_BITS` (Standard **1**, also 8N1) gelten nur in der Master-Rolle (zur Laufzeit `master.baud`/`master.stop` bzw. `lin baud`).
-Der Truma-Slave bleibt bei 9600 8N2; nur im Observer-Modus lassen sich seine Werte ändern (`slave.baud`/`slave.stop`, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Die Werte stammen aus Community-Quellen zum Dometic-CI-Bus, nicht von Dometic.
+Das Slave-Gerät Truma bleibt bei 9600 8N2 (fest im Gerät); `slave.baud`/`slave.stop` gelten nur für den Observer ohne Slave-Gerät, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). Die Werte stammen aus Community-Quellen zum Dometic-CI-Bus, nicht von Dometic.
 
 ### Diagnose-Transport (`lin diag`)
 

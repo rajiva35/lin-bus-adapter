@@ -1,12 +1,14 @@
 # Herkunft von components/truma_inetbox
 
 * Upstream: https://github.com/havanti/esphome-truma (Branch main), Dateien aus `components/truma_inetbox`
-* Stand: 2026-11-23, Commit 4d74a779af3af8f18c38b4e8b3b74d005211a88c
-* Aktualisieren: `./tools/update-external.sh` im Projektordner (lädt, wendet die Patches an, schreibt erst dann)
+* Stand: wird von `./update-external.sh` beim nächsten Aktualisieren eingetragen (Datum, Commit)
+* Aktualisieren: `./update-external.sh` im Projektordner (lädt, wendet die Patches an, schreibt erst dann)
 
-## Eigene Änderungen (Patches)
+## Eigene Änderungen
 
-* `patches/truma_observer_log.patch`: LinBusListener.cpp LinBusListener.h LinBusLog.h 
-
-Die geänderten Stellen sind im Code mit `// LBA:` markiert. Alle anderen Dateien sind unverändert von Upstream.
-Bei Konflikten beim Aktualisieren: Hinweise am Anfang von `tools/update-external.sh`.
+Keine. Alle Dateien in diesem Ordner sind unverändert von Upstream (es gibt keinen Ordner `patches/` mehr). Der Observer (mitgelesene
+LIN-Frames als INFO im Log) liegt außerhalb des Kerns: der UART-Shim `components/esphome_compat` reicht die gelesenen Bytes über einen
+optionalen Abgriff weiter, `components/lin_slave` wertet sie aus und `main/lin_observer.*` gibt die Zeilen aus.
+Bei Bedarf für künftige eigene Änderungen: Änderungen mit `// LBA:` markieren und `./update-external.sh --make-patch` ausführen, das legt
+`patches/truma_observer_log.patch` an; `./update-external.sh` wendet vorhandene Patches beim Aktualisieren wieder an.
+Bei Konflikten beim Aktualisieren: Hinweise am Anfang von `update-external.sh`.

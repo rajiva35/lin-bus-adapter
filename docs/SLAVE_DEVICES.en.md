@@ -32,8 +32,9 @@ neither in the log nor in `status`.
 (`cfg set dev.truma on`, `cfg save`, `reboot`). Until then the adapter is passive and the Truma values in Home Assistant stay as they were. This also applies in
 **safe mode** (the defaults apply there, so all devices are off).
 
-The keys `slave.checksum`, `slave.observer`, `slave.baud` and `slave.stop` belong to the Truma device and only take effect while `dev.truma` is on and the
-adapter started as a slave. The same applies to `clock.from_cp`.
+The LIN line (baud rate, stop bits, checksum) is set by the slave device itself and cannot be configured. The keys `slave.baud`, `slave.stop` and
+`slave.checksum` only apply to the observer without an active slave device (section 5). `clock.from_cp` only takes effect while `dev.truma` is on and the adapter
+started as a slave.
 
 ## 3. Console command `slave`
 
@@ -54,11 +55,19 @@ For each device the command shows id, name, version, the fixed LIN line (baud ra
 | `on, not started (adapter does not run as slave)` | master role selected or the adapter runs as master |
 | `on, not started (slave device <id> is active)` | several are on in NVS, another one comes first in the table |
 
-The command works in both roles, since it shows firmware data. The line shown is the device's preset. For the Truma the checksum is the Kconfig default
-(`LBA_TRUMA_LIN_CHECKSUM_V1/_V2`); a different value in `slave.checksum` changes the checksum actually used, but not this display.
+The command works in both roles, since it shows firmware data. The line shown is the one the device actually uses. For the Truma the checksum is `enhanced-np`
+(Kconfig default `LBA_TRUMA_LIN_CHECKSUM_V2`: master frames with the PID without parity bits, slave frames enhanced) or `classic` (`_V1`).
 
 ## 4. Home Assistant and MQTT
 
 The Truma entities and the topics under `<base>/slave/truma/…` exist only while `dev.truma` is on and the adapter runs as a slave. When you switch the Truma
 off, the adapter does **not** remove its entities from Home Assistant automatically (the heater and air-conditioner entities are only created at runtime, from
 what the CP Plus reports). You can delete them in Home Assistant by hand.
+
+## 5. Observer
+
+The observer (`slave.observer on`, reboot) only reads a LIN bus along and prints every frame as INFO in the log (format: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)).
+
+* **With an active slave device** it runs next to it and uses the line of the device. It does not change the device's operation or MQTT.
+* **Without an active slave device** it owns the UART and uses `slave.baud`, `slave.stop` and `slave.checksum` (`classic`, `enhanced` or `enhanced-np`). The bus
+  driver is on, nothing is sent. This is the way to record a foreign bus ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md), "Setting up observer / sniffer").

@@ -33,14 +33,15 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  registry of the master devices (descriptor, switch `dev.<id>`, compatibility), table of the devices, console command `master`
   slave_registry.*, slave_devices.*, slave_commands.*     registry of the slave devices (descriptor, switch `dev.<id>`, at most one device active), table of the devices (Truma), console command `slave`
+  lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines; reader task without a slave device
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic
   master_device_rs485.h       `Rs485Device`: RS485 interface of a master device (read/write functions, write state), generic
   dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)
   dometic_fridge.*, dometic_discovery.cpp  Dometic refrigerator: device (read status, write with SYNC pulse, MQTT) and HA discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (0x1F0000 = 1984 KB each)
-components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (update-external.sh), three files patched
-patches/                      truma_observer_log.patch (observer log, see PORTIERUNG.en.md)
-update-external.sh            load upstream, apply patches (--check, --make-patch)
+components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (update-external.sh), unchanged
+update-external.sh            load upstream, apply patches if present (--check, --make-patch)
+components/lin_slave/         frame parser, ring buffer and line format of the observer (receive only), standalone
 components/lin_master/        LIN master (break, frames, diagnostic transport, break test tool), self-contained
 components/esphome_compat/    thin shims for the few ESPHome interfaces the core uses
                               (logging, millis/micros, component scheduler, CallbackManager, GPIO, UART wrapper)
@@ -113,7 +114,7 @@ tools/check_doc_language.sh      # guides: console messages in the language of t
 
 The bridge host test uses the **real** `TrumaiNetBoxApp` and feeds in heater/timer/aircon status frames (topic mapping, discovery content, commands → Truma
 actions incl. timer staging, clock commands, error paths, reconnect reconciliation, HA restart). The LIN test pushes break/sync/PID byte sequences through
-the core (with observer patch) and checks the response on the TX path including checksum as well as discarding faulty frames.
+the core and checks the response on the TX path including checksum as well as discarding faulty frames.
 
 ## Contributing
 

@@ -69,15 +69,9 @@ struct QUEUE_LOG_MSG {
   uint8_t current_PID;
   uint8_t data[9];
   uint8_t len;
-  // LBA: always present (the observer mode logs frames at runtime, independent of the compile-time log level)
+#ifdef ESPHOME_LOG_HAS_VERBOSE
   bool current_data_valid;
   bool message_source_know;
   bool message_from_master;
+#endif  // ESPHOME_LOG_HAS_VERBOSE
 };
-
-// LBA: frames are logged in observer mode at runtime (INFO), otherwise only from compile-time log level VERBOSE.
-#ifdef ESPHOME_LOG_HAS_VERBOSE
-#define LBA_LOG_FRAMES(_observer_) (true)
-#else
-#define LBA_LOG_FRAMES(_observer_) (_observer_)
-#endif

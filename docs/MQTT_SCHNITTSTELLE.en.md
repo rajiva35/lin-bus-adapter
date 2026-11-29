@@ -77,7 +77,7 @@ Error texts in `command_result`:
 | `invalid <what> '<value>'` | Payload not allowed (the parentheses name the allowed values). |
 | `not accepted (no CP Plus data / device not ready)` | The core rejected the command, usually because no status data from the CP Plus is available yet or the device is not reported. |
 | `timer status not received yet` | Timer parameters can only be set once the CP Plus has delivered a timer status. |
-| `clock function only available as LIN slave …` | Clock commands do not work in master or observer operation. |
+| `clock function only available as LIN slave …` | Clock commands only work while the slave device `truma` is active. |
 
 ## 3. Heater (`heater/…`)
 
@@ -163,7 +163,7 @@ The core always keeps energy mix and power level consistent: `energy_mix/set` wi
 | `clock/from_cp` | read | `ON`/`OFF` | Direction: `ON` = the CP Plus sets the ESP clock, `OFF` = the ESP clock (SNTP or set manually) sets the CP Plus (default). |
 | `clock/from_cp/set` | write | `ON`/`OFF` | Switch direction, **stored persistently** (`clock.from_cp`). With `ON` SNTP is not used. |
 
-The clock functions only exist in slave operation without observer (otherwise `command_result` = `ERROR …: clock function only available as LIN slave …`).
+The clock functions only exist while the slave device `truma` is active (otherwise `command_result` = `ERROR …: clock function only available as LIN slave …`).
 In Home Assistant *Set Clock* (text field, pattern `HH:MM[:SS]`) and the switch *Clock From CP Plus* appear. The text field is deliberately a `text`
 entity like for the timer; Home Assistant now also has an MQTT `time` entity, but only in newer versions. The payload `HH:MM:SS` corresponds to the ISO format a
 `time` entity would send as well.

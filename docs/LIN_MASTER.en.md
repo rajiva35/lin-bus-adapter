@@ -63,7 +63,7 @@ parity bits; Kconfig `LIN_MASTER_DEFAULT_CHECKSUM`, at runtime `lin cs …`). It
 ### Baud rate and stop bits
 
 Kconfig `LIN_MASTER_BAUD` (default **19200**) and `LIN_MASTER_STOP_BITS` (default **1**, i.e. 8N1) only apply in the master role (at runtime `master.baud`/`master.stop` or `lin baud`). The Truma slave stays at
-9600 8N2; only in observer mode can its values be changed (`slave.baud`/`slave.stop`, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). The values come from community sources on the Dometic CI bus, not from Dometic.
+9600 8N2 (fixed in the device); `slave.baud`/`slave.stop` only apply to the observer without a slave device, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). The values come from community sources on the Dometic CI bus, not from Dometic.
 
 ### Diagnostic transport (`lin diag`)
 

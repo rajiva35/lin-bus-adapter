@@ -33,14 +33,15 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  Registry der Master-Geräte (Descriptor, Schalter `dev.<id>`, Verträglichkeit), Tabelle der Geräte, Konsolenbefehl `master`
   slave_registry.*, slave_devices.*, slave_commands.*     Registry der Slave-Geräte (Descriptor, Schalter `dev.<id>`, höchstens ein Gerät aktiv), Tabelle der Geräte (Truma), Konsolenbefehl `slave`
+  lin_observer.*, lin_observer_port.cpp                Observer: Byte-Abgriff -> Ringpuffer -> Parser -> Log-Zeilen; Lese-Task ohne Slave-Gerät
   master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein
   master_device_rs485.h       `Rs485Device`: RS485-Schnittstelle eines Master-Geräts (Funktionen lesen/schreiben, Schreibstatus), allgemein
   dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)
   dometic_fridge.*, dometic_discovery.cpp  Dometic-Kühlschrank: Gerät (Status lesen, Schreiben mit SYNC-Impuls, MQTT) und HA-Discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 0x1F0000 = 1984 KB)
-components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (update-external.sh), drei Dateien gepatcht
-patches/                      truma_observer_log.patch (Observer-Log, siehe PORTIERUNG.md)
-update-external.sh            Upstream laden, Patches anwenden (--check, --make-patch)
+components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (update-external.sh), unverändert
+update-external.sh            Upstream laden, Patches anwenden, falls vorhanden (--check, --make-patch)
+components/lin_slave/         Frame-Parser, Ringpuffer und Zeilenformat des Observers (nur Empfang), eigenständig
 components/lin_master/        LIN-Master (Break, Frames, Diagnose-Transport, Break-Testwerkzeug), eigenständig
 components/esphome_compat/    Dünne Shims für die wenigen ESPHome-Schnittstellen, die der Kern nutzt
                               (Logging, millis/micros, Component-Scheduler, CallbackManager, GPIO, UART-Wrapper)
@@ -115,7 +116,7 @@ tools/check_doc_language.sh      # Anleitungen: Konsolenmeldungen in der Sprache
 
 Der Host-Test der Bridge verwendet die **echte** `TrumaiNetBoxApp` und speist Heater-/Timer-/Aircon-Statusframes ein (Mapping der Topics,
 Discovery-Inhalte, Befehle → Truma-Actions inkl. Timer-Staging, Uhr-Befehle, Fehlerpfade, Reconnect-Abgleich, HA-Neustart). Der LIN-Test schiebt
-Break/Sync/PID-Bytefolgen durch den Kern (mit Observer-Patch) und prüft die Antwort auf dem TX-Pfad inkl. Prüfsumme sowie das Verwerfen defekter Frames.
+Break/Sync/PID-Bytefolgen durch den Kern und prüft die Antwort auf dem TX-Pfad inkl. Prüfsumme sowie das Verwerfen defekter Frames.
 
 ## Beitragen
 

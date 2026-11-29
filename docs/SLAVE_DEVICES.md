@@ -33,8 +33,9 @@ dafür gibt es weder im Log noch in `status`.
 (`cfg set dev.truma on`, `cfg save`, `reboot`). Bis dahin ist der Adapter passiv, und die Truma-Werte in Home Assistant bleiben stehen. Das gilt auch im
 **Safe Mode** (dort gelten die Standardwerte, also alle Geräte aus).
 
-Die Schlüssel `slave.checksum`, `slave.observer`, `slave.baud` und `slave.stop` gehören zum Truma-Gerät und wirken nur, solange `dev.truma` eingeschaltet ist
-und der Adapter beim Start als Slave läuft. Dasselbe gilt für `clock.from_cp`.
+Die LIN-Leitung (Baudrate, Stoppbits, Prüfsumme) gibt das Slave-Gerät selbst vor und lässt sich nicht einstellen. Die Schlüssel `slave.baud`, `slave.stop` und
+`slave.checksum` gelten nur für den Observer ohne aktives Slave-Gerät (Abschnitt 5). `clock.from_cp` wirkt nur, solange `dev.truma` eingeschaltet ist und der
+Adapter beim Start als Slave läuft.
 
 ## 3. Konsolenbefehl `slave`
 
@@ -55,12 +56,20 @@ Je Gerät zeigt der Befehl Kennung, Name, Version, die feste LIN-Leitung (Baudra
 | `an, nicht gestartet (Adapter läuft nicht als Slave)` | Rolle Master gewählt oder der Adapter läuft als Master |
 | `an, nicht gestartet (Slave-Gerät <id> ist aktiv)` | im NVS sind mehrere eingeschaltet, ein anderes ist zuerst in der Tabelle |
 
-Der Befehl funktioniert in beiden Rollen, es sind Firmware-Angaben. Die angezeigte Leitung ist die Vorgabe des Geräts. Für die Truma ist die Prüfsumme der
-Kconfig-Standard (`LBA_TRUMA_LIN_CHECKSUM_V1/_V2`); ein abweichender Wert in `slave.checksum` ändert die tatsächlich benutzte Prüfsumme, aber nicht diese
-Anzeige.
+Der Befehl funktioniert in beiden Rollen, es sind Firmware-Angaben. Die angezeigte Leitung ist die, die das Gerät tatsächlich benutzt. Für die Truma ist die
+Prüfsumme `enhanced-np` (Kconfig-Standard `LBA_TRUMA_LIN_CHECKSUM_V2`: Master-Frames mit der PID ohne Paritätsbits, Slave-Frames enhanced) oder `classic` (`_V1`).
 
 ## 4. Home Assistant und MQTT
 
 Die Truma-Entities und die Topics unter `<base>/slave/truma/…` gibt es nur, solange `dev.truma` an ist und der Adapter als Slave läuft. Schaltet man die Truma
 aus, entfernt der Adapter ihre Entities **nicht** automatisch aus Home Assistant (die Heizungs- und Klimaanlagen-Entities entstehen erst zur Laufzeit, aus dem,
 was der CP Plus meldet). Sie lassen sich in Home Assistant von Hand löschen.
+
+## 5. Observer
+
+Der Observer (`slave.observer on`, Neustart) liest einen LIN-Bus nur mit und gibt jeden Frame als INFO im Log aus (Format: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)).
+
+* **Mit aktivem Slave-Gerät** läuft er daneben und benutzt die Leitung des Geräts. Er verändert dessen Betrieb und MQTT nicht.
+* **Ohne aktives Slave-Gerät** besitzt er den UART und benutzt `slave.baud`, `slave.stop` und `slave.checksum` (`classic`, `enhanced` oder `enhanced-np`).
+  Der Bustreiber ist an, gesendet wird nichts. Das ist der Weg, um einen fremden Bus mitzuschneiden ([USB_DEBUGGER.md](USB_DEBUGGER.md), „Observer / Sniffer
+  einrichten“).

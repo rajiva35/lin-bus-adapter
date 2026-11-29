@@ -195,19 +195,17 @@ void LinBusListener::read_lin_frame_() {
             }
             if (crc_valid) {
               // Valid complete frame with a shorter-than-8-byte payload - log at verbose only.
-#if ESPHOME_LOG_LEVEL > ESPHOME_LOG_LEVEL_NONE  // LBA: observer mode logs at runtime
-              if (LBA_LOG_FRAMES(this->observer_mode_)) {
-                log_msg.type = QUEUE_LOG_MSG_TYPE::VERBOSE_READ_LIN_FRAME_MSG;
-                for (uint8_t i = 0; i < this->current_data_count_; i++) {
-                  log_msg.data[i] = this->current_data_[i];
-                }
-                log_msg.len = this->current_data_count_;
-                log_msg.current_data_valid = true;
-                log_msg.message_source_know = false;
-                log_msg.message_from_master = false;
-                truma_logfromisr(log_msg);
+#ifdef ESPHOME_LOG_HAS_VERBOSE
+              log_msg.type = QUEUE_LOG_MSG_TYPE::VERBOSE_READ_LIN_FRAME_MSG;
+              for (uint8_t i = 0; i < this->current_data_count_; i++) {
+                log_msg.data[i] = this->current_data_[i];
               }
-#endif  // ESPHOME_LOG_LEVEL > ESPHOME_LOG_LEVEL_NONE
+              log_msg.len = this->current_data_count_;
+              log_msg.current_data_valid = true;
+              log_msg.message_source_know = false;
+              log_msg.message_from_master = false;
+              TRUMA_LOGV_ISR(log_msg);
+#endif  // ESPHOME_LOG_HAS_VERBOSE
             } else {
               // Truly partial frame - data was cut off before the frame completed.
               log_msg.type = QUEUE_LOG_MSG_TYPE::ERROR_READ_LIN_FRAME_LOST_MSG;
@@ -326,20 +324,18 @@ void LinBusListener::read_lin_frame_() {
       }
     }
 
-#if ESPHOME_LOG_LEVEL > ESPHOME_LOG_LEVEL_NONE  // LBA: observer mode logs at runtime
-    if (LBA_LOG_FRAMES(this->observer_mode_)) {
-      log_msg.type = QUEUE_LOG_MSG_TYPE::VERBOSE_READ_LIN_FRAME_MSG;
-      log_msg.current_PID = this->current_PID_;
-      for (uint8_t i = 0; i < this->current_data_count_; i++) {
-        log_msg.data[i] = this->current_data_[i];
-      }
-      log_msg.len = this->current_data_count_;
-      log_msg.current_data_valid = this->current_data_valid;
-      log_msg.message_source_know = message_source_know;
-      log_msg.message_from_master = message_from_master;
-      truma_logfromisr(log_msg);
+#ifdef ESPHOME_LOG_HAS_VERBOSE
+    log_msg.type = QUEUE_LOG_MSG_TYPE::VERBOSE_READ_LIN_FRAME_MSG;
+    log_msg.current_PID = this->current_PID_;
+    for (uint8_t i = 0; i < this->current_data_count_; i++) {
+      log_msg.data[i] = this->current_data_[i];
     }
-#endif  // ESPHOME_LOG_LEVEL > ESPHOME_LOG_LEVEL_NONE
+    log_msg.len = this->current_data_count_;
+    log_msg.current_data_valid = this->current_data_valid;
+    log_msg.message_source_know = message_source_know;
+    log_msg.message_from_master = message_from_master;
+    TRUMA_LOGV_ISR(log_msg);
+#endif  // ESPHOME_LOG_HAS_VERBOSE
 
     if (this->current_data_valid && (message_from_master || this->current_PID_ == LIN_PID_STATUS_2 ||
                                      this->current_PID_ == LIN_PID_COMMAND_STATUS ||
@@ -402,17 +398,8 @@ void LinBusListener::process_log_queue(TickType_t xTicksToWait) {
         break;
       case QUEUE_LOG_MSG_TYPE::ERROR_READ_LIN_FRAME_LOST_MSG:
         if (log_msg.len == 0) {
-          if (this->observer_mode_) {  // LBA: sniffer output at INFO
-            ESP_LOGI(TAG, "PID %02X      order no answer", current_PID);
-          } else {
-            ESP_LOGV(TAG, "PID %02X      order no answer", current_PID);
-          }
+          ESP_LOGV(TAG, "PID %02X      order no answer", current_PID);
         } else if (log_msg.len < 8) {
-          if (this->observer_mode_) {  // LBA: sniffer output at INFO
-            ESP_LOGI(TAG, "PID %02X      %s partial data received", current_PID,
-                     format_hex_pretty(log_msg.data, log_msg.len).c_str());
-            break;
-          }
           // Logged at VERBOSE: on ESP32-S3 the UART hardware clears the FIFO on break detection,
           // causing the last byte (CRC) of shorter LIN frames to be lost consistently.
           // These frames are typically from non-Truma devices and are not processed by the app.
@@ -436,12 +423,6 @@ void LinBusListener::process_log_queue(TickType_t xTicksToWait) {
         ESP_LOGW(TAG, "LIN v2 CRC error");
         break;
       case QUEUE_LOG_MSG_TYPE::VERBOSE_READ_LIN_FRAME_MSG:
-        if (this->observer_mode_) {  // LBA: sniffer output at INFO, all PIDs
-          ESP_LOGI(TAG, "PID %02X      %s %s %s", current_PID, format_hex_pretty(log_msg.data, log_msg.len).c_str(),
-                   log_msg.message_source_know ? (log_msg.message_from_master ? " - MASTER" : " - SLAVE") : "",
-                   log_msg.current_data_valid ? "" : "INVALID");
-          break;
-        }
         // Mark the PID of the TRUMA Combi heater as very verbose message.
         if (current_PID == LIN_PID_COMMAND_STATUS || current_PID == LIN_PID_STATUS_1 || current_PID == LIN_PID_STATUS_2 ||
             ((current_PID == DIAGNOSTIC_FRAME_MASTER || current_PID == DIAGNOSTIC_FRAME_SLAVE) &&

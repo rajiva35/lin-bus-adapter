@@ -11,7 +11,7 @@
 | Framework | ESPHome (ESP-IDF darunter) | reines ESP-IDF ≥ 5.2, CMake-Projekt |
 | Schnittstelle | ESPHome-Entities (sensor, climate, number, select, …), API, YAML | MQTT: ein Topic je Wert, Befehle auf `…/set`, HA-Discovery |
 | WLAN/Zeit | ESPHome `wifi`, `time` | `esp_wifi` mit Reconnect (+ optionales Zweitnetz), SNTP, POSIX-Zeitzone |
-| LIN-Kern, Truma-App-Schicht | – | übernommen, nur der Observer-Log ist gepatcht (Abschnitt 3) |
+| LIN-Kern, Truma-App-Schicht | – | übernommen, unverändert (der Observer liegt außerhalb des Kerns, Abschnitt 3) |
 
 ## 2. Übernommen aus Upstream (belegt)
 
@@ -19,8 +19,7 @@
 [Fabian Schmidts esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox). Die Dateien in `components/truma_inetbox/` stammen von dort und lassen
 sich mit `update-external.sh` aktuell halten (Herkunft und Stand: `components/truma_inetbox/UPSTREAM.md`).
 
-Beim Portieren waren alle 28 Dateien **byteidentisch** zum Original (`cmp`-Vergleich). Seit dem Observer-Patch (Abschnitt 3) sind es **25 identische Dateien und drei
-gepatchte** (`LinBusListener.cpp`, `LinBusListener.h`, `LinBusLog.h`). Damit sind LIN-Zustandsmaschine, Timeouts, Checksummen, Antwortlogik, UART-Konfiguration
+Alle 28 Dateien sind **byteidentisch** zum Original (`cmp`-Vergleich). Der frühere Observer-Patch am Kern (drei Dateien) wurde entfernt (Abschnitt 3). Damit sind LIN-Zustandsmaschine, Timeouts, Checksummen, Antwortlogik, UART-Konfiguration
 (9600 8N2), Task-Prioritäten/-Kerne und Stackgrößen identisch zum Original.
 
 Die ESPHome-Schnittstellen, die der Kern braucht, stellt `components/esphome_compat/` mit gleichem Verhalten
@@ -30,31 +29,19 @@ Intervall-Scheduler (`set_interval`, `update()` alle 500 ms), `RealTimeClock::no
 
 ## 3. Änderungen an übernommenem Code
 
-### 3.1 Observer-Patch (`patches/truma_observer_log.patch`)
+### 3.1 Observer außerhalb des Kerns
 
-Ziel: Der Observer-Modus (Sniffer) soll mitgehörte LIN-Frames zur Laufzeit ausgeben. Im Original gibt es die Frame-Ausgabe nur, wenn der Kern mit Log-Level
-VERBOSE übersetzt ist. Der Patch betrifft drei Dateien, jede Stelle ist mit `// LBA:` markiert:
+Der Kern ist unverändert. Der Observer (mitgehörte LIN-Frames als INFO im Log) arbeitet daneben:
 
-| Datei | Änderung |
+| Teil | Aufgabe |
 |---|---|
-| `LinBusLog.h` | Die Felder von `QUEUE_LOG_MSG` (`current_data_valid`, `message_source_know`, `message_from_master`) sind immer vorhanden; Makro `LBA_LOG_FRAMES` |
-| `LinBusListener.cpp` | Die zwei Stellen, die einen Frame in die Log-Queue legen, tun das zusätzlich bei `observer_mode_` zur Laufzeit. `process_log_queue` gibt im Observer Frames, Header ohne Antwort und unvollständige Frames als **INFO** aus |
-| `LinBusListener.h` | Log-Queue von 6 auf 32 Plätze (der Sniffer braucht Reserve bei dichtem Verkehr) |
+| `components/esphome_compat` (UART-Shim) | Optionaler Abgriff `set_rx_tap`: jedes Byte, das der Kern aus dem UART-Treiber liest, wird zusätzlich samt Zeitstempel gemeldet (`read_array` und `peek_byte`, je Byte einmal). Ohne gesetzten Abgriff ist der Lesepfad wie im Original |
+| `main/lin_observer.*` | legt die Bytes nicht blockierend in einen Ringpuffer (ist er voll, geht nur ein Beobachtungs-Byte verloren, nie ein Byte des Kerns), wertet ihn in der Main-Loop aus und gibt die Zeilen aus |
+| `components/lin_slave` | Frame-Parser (Parität, Prüfsumme classic/enhanced/enhanced-np, Frame-Anfang `00 55 <PID>`), Ringpuffer und Zeilenformat; ohne Abhängigkeit zu ESP-IDF |
+| `main/lin_observer_port.*` | ohne aktives Slave-Gerät: ein kleiner Lese-Task für den UART |
 
-Ohne Observer ändert sich das Verhalten nicht (eine einzelne `bool`-Abfrage). Aktualisieren und Konflikte: Hinweise am Anfang von `update-external.sh`
-(`--check` prüft nur, `--make-patch` erzeugt den Patch nach einem manuellen Zusammenführen neu). Der Kern übersetzt mit den Log-Level-Stufen 0, 3, 5, 6 und 7.
-
-### 3.1a Vorschlag, nicht angewendet: Fehlerzähler im Kern (`vorschlag_truma_stats_errors.patch`)
-
-Im Slave gibt es keine firmware-eigene Busfehler-Erkennung: Der Kern meldet Prüfsummen-/ID-Paritätsfehler nur als Eintrag in der privaten Log-Queue und verwirft UART-Fehlerereignisse
-(`uartEventTask_` behandelt nur `UART_DATA` und `UART_BREAK`). Der Vorschlag ist ein zweiter, kleiner Patch (11 neue Zeilen in `LinBusListener.h`, `LinBusListener.cpp`,
-`LinBusListener_esp_idf.cpp`), der nur **zählt** und das Verhalten nicht ändert: `get_crc_error_count()` (drei Stellen: ID-Parität, Prüfsumme Klassisch, Prüfsumme Erweitert) und
-`get_uart_error_count()` (UART-Ereignisse `UART_PARITY_ERR`, `UART_FIFO_OVF`, `UART_BUFFER_FULL`). Er liegt **nicht** in `patches/`, weil `update-external.sh` dort alles anwendet.
-Geprüft: Der Patch lässt sich mit `git apply -p1 -C1 --ignore-whitespace` auf den aktuellen Stand anwenden und zählt im Host-Test (`test_lin`) eine falsche Prüfsumme und eine falsche
-ID-Parität, gültige Frames nicht. **Nicht geprüft:** das UART-Ereignis (der Host-Test kennt die Ereignisschlange nicht; der Host-Stub `uart_event_type_t` braucht die drei Werte), die
-Anwendung nach `truma_observer_log.patch` auf dem Upstream-Stand (kein Netz) und ob der ESP-IDF-Treiber diese Ereignisse mit der Standardmaske tatsächlich meldet (nach meiner Erinnerung ist
-die Frame-Fehler-Unterbrechung nicht aktiv; ein Break selbst ist ein Rahmenfehler, ein Zähler dafür wäre ohnehin wertlos). Die Firmware-Seite (nicht gebaut): ein Fehlerpin-Ersatz für
-`set_fault_pin()`, dessen `digital_read()` bei mehr als N neuen Fehlern in T Sekunden Low liefert; der Kern setzt daraus `get_lin_bus_fault()` selbst.
+Aktualisieren und Konflikte: Hinweise am Anfang von `update-external.sh` (`--check` prüft nur; `--make-patch` ist nur nötig, wenn im Kern wieder eigene
+Änderungen stehen). Der Kern übersetzt mit den Log-Level-Stufen 0, 3, 5, 6 und 7.
 
 ### 3.2 UART-Komponente
 
@@ -70,7 +57,7 @@ Treiberinstallation, Pins, Parameter und Eventqueue sind nicht berührt.
 ## 4. LIN-Kern: gefundene Fehler
 
 **Ich habe keinen Fehler gefunden, der eine Änderung rechtfertigt**, deshalb wurde die zeitkritische Kommunikation
-nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchlesen fielen zwei Punkte auf, die ich bewusst **nicht** geändert habe:
+nicht angefasst (der Kern ist unverändert). Beim Durchlesen fielen zwei Punkte auf, die ich bewusst **nicht** geändert habe:
 
 1. `uartEventTask_` behandelt nur `UART_DATA` und `UART_BREAK`. Ereignisse wie FIFO-Überlauf oder voller
    Treiberpuffer werden nicht behandelt (kein Flush). Bei 9600 Baud, 256-Byte-Puffer und Priorität 24 ist das
@@ -139,7 +126,7 @@ nicht angefasst (der Observer-Patch betrifft nur die Log-Ausgabe). Beim Durchles
 |---|---|
 | LIN-Kern + Shims übersetzen (Log-Level 0, 3, 5, 6, 7) | ok (eine Warnung `unused-but-set`, im Original identisch) |
 | Bridge-Host-Test (echte `TrumaiNetBoxApp`) | ok (`host_test/run_tests.sh`) |
-| LIN-Bytestrom-Test (Break/Sync/PID, Heartbeat, Antwort + CRC, defekter Frame, falsche Parität) | ok (`host_test/run_tests.sh`), inklusive Observer-Frame-Ausgabe |
+| LIN-Bytestrom-Test (Break/Sync/PID, Heartbeat, Antwort + CRC, defekter Frame, falsche Parität) | ok (`host_test/run_tests.sh`), inklusive Byte-Abgriff für den Observer |
 | OTA-Logik (`ota_update.cpp`, nur Pull) gegen Fakes der IDF-API | ok (Mutationstests bestanden) |
 | Syntaxcheck `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` gegen **eigene** API-Stubs | ok — prüft Tippfehler/Typen, **nicht** die tatsächliche ESP-IDF-API |
 | Build mit echtem ESP-IDF | lokal vom Autor durchgeführt (zuletzt gemeldet: Image 1.291.537 Byte), hier nicht möglich |
