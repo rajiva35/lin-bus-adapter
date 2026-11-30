@@ -92,7 +92,7 @@ std::string slave_line_note(const SlaveTable &t, const EnabledFn &enabled, const
     return std::string();
   for (const SlaveDeviceDesc *d : t) {
     if (enabled(d->id)) {  // wie resolve_slave_devices: das erste eingeschaltete Gerät
-      char b[200];
+      char b[255];
       snprintf(b, sizeof(b), LBA_T_SLAVE_LINE_FIXED, d->id);
       return b;
     }
