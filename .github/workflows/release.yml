@@ -37,6 +37,15 @@ jobs:
           test -f "sdkconfig.defaults.${{ matrix.lang }}" || { echo "Fehlt: sdkconfig.defaults.${{ matrix.lang }}"; exit 1; }
           cat "sdkconfig.defaults.${{ matrix.lang }}" >> sdkconfig.defaults
 
+      - name: Speicherplatz auf dem Runner freigeben
+        shell: bash
+        run: |
+          # Docker-Images, Container und Volumes aufräumen (spart Speicherplatz für den Build)
+          docker system prune -af --volumes || true
+          # Debian Paket-Cache aufräumen
+          sudo apt-get clean || true
+          sudo rm -rf /var/lib/apt/lists/* || true
+
       - name: Firmware mit ESP-IDF bauen
         uses: espressif/esp-idf-ci-action@v1
         with:
