@@ -1,16 +1,16 @@
 # Slave-Devices
 
 Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet**, während ein anderer Teilnehmer der Master ist. Das erste und bisher einzige ist die
-**Truma iNet Box** (Kennung `truma`, Emulation am CP Plus). Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
+**iNet-Box-Emulation** (Kennung `inetbox`): Der Adapter meldet sich am CP Plus von Truma als iNet Box. Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
 [MASTER_DEVICES.md](MASTER_DEVICES.md).
 
 ## 1. Ein Schalter je Gerät, höchstens ein Gerät aktiv
 
-Jedes Slave-Device hat **einen** veränderbaren Wert: den Schalter `dev.<id>` (ein/aus), also den Schlüssel selbst (Beispiel: `dev.truma`). Er liegt im NVS
-(`cfg save`), überlebt ein OTA und gilt **nach einem Neustart**. Der Standard ist **aus**, auch für die Truma.
+Jedes Slave-Device hat **einen** veränderbaren Wert: den Schalter `dev.<id>` (ein/aus), also den Schlüssel selbst (Beispiel: `dev.inetbox`). Er liegt im NVS
+(`cfg save`), überlebt ein OTA und gilt **nach einem Neustart**. Der Standard ist **aus**, für jedes Slave-Device.
 
 ```
-cfg set dev.truma on
+cfg set dev.inetbox on
 cfg save
 reboot
 ```
@@ -29,12 +29,12 @@ Läuft der Adapter in der Rolle **Slave**, ist aber kein Slave-Device eingeschal
 Bustreiber (`LBA_LIN_CS_PIN`) schläft. WLAN, MQTT, RS485, USB-Konsole und OTA laufen weiter wie im Master-Betrieb ohne Geräte. Einen eigenen Hinweis
 dafür gibt es weder im Log noch in `status`.
 
-**Wichtig nach einem Update:** Bisher startete ein Adapter in der Rolle Slave immer die Truma. Jetzt muss sie einmal eingeschaltet werden
-(`cfg set dev.truma on`, `cfg save`, `reboot`). Bis dahin ist der Adapter passiv, und die Truma-Werte in Home Assistant bleiben stehen. Das gilt auch im
+**Wichtig nach einem Update:** Bisher startete ein Adapter in der Rolle Slave immer die iNet-Box-Emulation. Jetzt muss sie einmal eingeschaltet werden
+(`cfg set dev.inetbox on`, `cfg save`, `reboot`). Bis dahin ist der Adapter passiv, und die Werte der iNet Box in Home Assistant bleiben stehen. Das gilt auch im
 **Safe Mode** (dort gelten die Standardwerte, also alle Geräte aus).
 
 Die LIN-Leitung (Baudrate, Stoppbits, Prüfsumme) gibt das Slave-Gerät selbst vor und lässt sich nicht einstellen. Die Schlüssel `slave.baud`, `slave.stop` und
-`slave.checksum` gelten nur für den Observer ohne aktives Slave-Gerät (Abschnitt 5). `clock.from_cp` wirkt nur, solange `dev.truma` eingeschaltet ist und der
+`slave.checksum` gelten nur für den Observer ohne aktives Slave-Gerät (Abschnitt 5); bei aktivem Slave-Device bleiben sie gespeichert, wirken aber nicht, und `cfg set` weist darauf hin (wie `master.*` bei aktivem Master-Device). `clock.from_cp` wirkt nur, solange `dev.inetbox` eingeschaltet ist und der
 Adapter beim Start als Slave läuft.
 
 ## 3. Konsolenbefehl `slave`
@@ -56,12 +56,12 @@ Je Gerät zeigt der Befehl Kennung, Name, Version, die feste LIN-Leitung (Baudra
 | `an, nicht gestartet (Adapter läuft nicht als Slave)` | Rolle Master gewählt oder der Adapter läuft als Master |
 | `an, nicht gestartet (Slave-Gerät <id> ist aktiv)` | im NVS sind mehrere eingeschaltet, ein anderes ist zuerst in der Tabelle |
 
-Der Befehl funktioniert in beiden Rollen, es sind Firmware-Angaben. Die angezeigte Leitung ist die, die das Gerät tatsächlich benutzt. Für die Truma ist die
+Der Befehl funktioniert in beiden Rollen, es sind Firmware-Angaben. Die angezeigte Leitung ist die, die das Gerät tatsächlich benutzt. Für `inetbox` ist die
 Prüfsumme `enhanced-np` (Kconfig-Standard `LBA_TRUMA_LIN_CHECKSUM_V2`: Master-Frames mit der PID ohne Paritätsbits, Slave-Frames enhanced) oder `classic` (`_V1`).
 
 ## 4. Home Assistant und MQTT
 
-Die Truma-Entities und die Topics unter `<base>/slave/truma/…` gibt es nur, solange `dev.truma` an ist und der Adapter als Slave läuft. Schaltet man die Truma
+Die Entities der iNet-Box-Emulation und ihre Topics unter `<base>/slave/truma/…` (der Themenname bleibt `truma`) gibt es nur, solange `dev.inetbox` an ist und der Adapter als Slave läuft. Schaltet man das Gerät
 aus, entfernt der Adapter ihre Entities **nicht** automatisch aus Home Assistant (die Heizungs- und Klimaanlagen-Entities entstehen erst zur Laufzeit, aus dem,
 was der CP Plus meldet). Sie lassen sich in Home Assistant von Hand löschen.
 

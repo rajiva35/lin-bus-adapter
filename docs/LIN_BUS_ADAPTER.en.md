@@ -211,14 +211,14 @@ The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **
 
 ### Slave
 
-Truma iNet-Box emulation (slave device `truma`, switched on with `dev.truma`, see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)), 9600 baud 8N2. The LIN checksum
+Truma iNet-Box emulation (slave device `inetbox`, switched on with `dev.inetbox`, see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)), 9600 baud 8N2. The LIN checksum
 is set by the device: `enhanced-np` (default: master frames with the PID without parity bits, slave frames enhanced) or `classic` (Kconfig
 `LBA_TRUMA_LIN_CHECKSUM_V1`). The LIN core and the Truma application layer come from [havanti/esphome-truma](https://github.com/havanti/esphome-truma) and are
 **unchanged** (see [PORTIERUNG.en.md](PORTIERUNG.en.md)).
 
 **Observer / sniffer** (`slave.observer on`, reboot): the observer only listens and sends nothing. It reads the bus independently of the Truma core:
 
-* **Next to an active slave device** (e.g. `dev.truma` on) it reads along the bytes the device receives, with the settings of the device. The device keeps
+* **Next to an active slave device** (e.g. `dev.inetbox` on) it reads along the bytes the device receives, with the settings of the device. The device keeps
   working unchanged, and the clock functions (`Ct`, `clock.from_cp`) stay available.
 * **Without an active slave device** (default) the observer owns the UART and uses `slave.baud`, `slave.stop` and `slave.checksum`, e.g. 19200 8N1, to read
   the traffic of **another LIN master** (so an adapter in master mode can be monitored by a second adapter in slave mode). The bus driver is on, nothing is sent.

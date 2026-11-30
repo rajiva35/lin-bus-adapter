@@ -55,7 +55,7 @@ ein **Status je Aussage** („Quelle“ oder „am Gerät bestätigt“). Alles,
 **1.2 Selbst mitschneiden (Sniffer).** Gibt es am Bus schon einen funktionierenden Master (z. B. das Originalbediengerät), kann der Adapter **nur mithören** und nichts senden:
 
 ```bash
-cfg set slave.observer on       # Rolle Slave, kein Slave-Gerät aktiv (dev.truma aus, Standard)
+cfg set slave.observer on       # Rolle Slave, kein Slave-Gerät aktiv (dev.inetbox aus, Standard)
 cfg set slave.baud 19200        # vermutete Baudrate, bei Bedarf variieren
 cfg set slave.stop 1
 cfg set slave.checksum enhanced # oder classic; bei einem Truma-Bus enhanced-np

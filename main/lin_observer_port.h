@@ -11,4 +11,8 @@ using LinObserverTapFn = void (*)(void *ctx, const uint8_t *data, size_t len, ui
 // Startet den Lese-Task für den UART uart_num (Treiber muss installiert sein). false, wenn der Task nicht angelegt werden konnte.
 bool lin_observer_rx_start(int uart_num, LinObserverTapFn tap, void *ctx);
 
+// Freier Stack des Lese-Tasks in Byte (kleinster Stand seit dem Start, uxTaskGetStackHighWaterMark), -1 wenn der Task nicht läuft.
+// Liest nur den Stack-Wasserstand des Tasks (kein Suchen nach dem Namen, kein Anhalten des Schedulers).
+int64_t lin_observer_rx_stack_free_min();
+
 }  // namespace lin_bus_adapter

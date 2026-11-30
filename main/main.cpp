@@ -118,7 +118,7 @@ static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte
 static MasterCommandContext s_master_cmd;          // Befehl "master"
 static SlaveSelection s_slave_boot_sel;            // Auswahl der Slave-Geräte beim Start (slave_registry.h)
 static SlaveCommandContext s_slave_cmd;            // Befehl "slave"
-static bool s_slave_truma = false;                 // Slave-Gerät truma läuft (LIN-Stack, TrumaBridge); sonst ist die Slave-Rolle passiv
+static bool s_slave_inetbox = false;                 // Slave-Gerät inetbox läuft (LIN-Stack, TrumaBridge); sonst ist die Slave-Rolle passiv
 static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
 #if CONFIG_LIN_MASTER_BREAK_TESTER
 static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft im Master-Task
@@ -360,7 +360,7 @@ static bool start_master() {
 
 // ---------------------------------------------------------------- Slave (Truma iNet-Box-Emulation, Code wie zuvor)
 static void start_slave(const SlaveDeviceDesc &sd) {
-  s_slave_truma = true;
+  s_slave_inetbox = true;
   s_uart = new uart::IDFUARTComponent();
   s_app = new TrumaiNetBoxApp();
 
@@ -503,7 +503,7 @@ static void main_loop_task(void *) {
       s_net->poll();
     }
     s_loop_alive_ms = now;
-    if (s_slave_truma) {
+    if (s_slave_inetbox) {
       s_app->scheduler_tick(now);  // Intervalle (Log-Queue alle 50 ms) + update() alle 500 ms
       s_bridge->loop(now);
     } else {
@@ -581,7 +581,14 @@ static std::vector<TaskStackInfo> collect_task_stacks() {
   }
   if (s_active == LinRole::MASTER) {
     v.push_back(stack_of(lin::LinMaster::kTaskName, lin::LinMaster::kTaskStack));
-  } else if (s_slave_truma) {
+  } else if (!s_slave_inetbox && s_obs_on) {
+    TaskStackInfo t;  // Observer ohne Slave-Gerät: Lese-Task, Stack direkt über sein Handle (ohne Suche nach dem Namen)
+    t.name = kTaskLinObsRx.name;
+    t.total = kTaskLinObsRx.stack;
+    t.free_min = lin_observer_rx_stack_free_min();
+    t.running = t.free_min >= 0;
+    v.push_back(t);
+  } else if (s_slave_inetbox) {
     // Die beiden LIN-Tasks des Slave-Kerns (components/truma_inetbox/LinBusListener_esp_idf.cpp, dort LIN_TASK_STACK_SIZE = 4096, Core 0).
     // Der Kern bleibt unverändert, deshalb Name und Größe hier als Kopie: bei Änderung im Kern nachziehen.
     v.push_back(stack_of("uart_event_task", 4096));
@@ -761,7 +768,11 @@ extern "C" void app_main(void) {
   s_cfg = new Config(s_cfg_keys, &s_cfg_store);
   // Höchstens ein Slave-Gerät: wird eines eingeschaltet, schaltet der Hook das bisherige aus.
   s_cfg->add_after_set([](const std::string &name, const std::string &value) {
-    return slave_enable_after_set(slave_device_table(), *s_cfg, name, value);
+    std::string n = slave_enable_after_set(slave_device_table(), *s_cfg, name, value);
+    const std::string l = slave_line_note(slave_device_table(), slave_enabled, name);  // Leitungswerte des Observers bei aktivem Slave-Gerät
+    if (!l.empty())
+      n += (n.empty() ? "" : "\n") + l;
+    return n;
   });
   // Einschalten eines Master-Geräts nur, wenn es zu den bereits eingeschalteten passt (gleiche Leitung, keine gemeinsamen Frame-IDs).
   s_cfg->add_guard([](const std::string &name, const std::string &value, std::string *err) {
@@ -838,7 +849,7 @@ extern "C" void app_main(void) {
   cfg.discovery_enabled = false;
 #endif
   MqttListener *listener = nullptr;
-  if (s_slave_truma) {
+  if (s_slave_inetbox) {
     static TrumaBridge bridge(s_app, &s_transport, cfg);
     s_bridge = &bridge;
     bridge.set_clock_control(s_clock);
@@ -1020,7 +1031,7 @@ extern "C" void app_main(void) {
       return s_net->apply();
     if (key == "clock.from_cp") {
       if (s_clock == nullptr)
-        return s_active == LinRole::MASTER ? LBA_T_MAIN_CLOCK_ONLY_SLAVE : LBA_T_MAIN_CLOCK_NO_TRUMA;
+        return s_active == LinRole::MASTER ? LBA_T_MAIN_CLOCK_ONLY_SLAVE : LBA_T_MAIN_CLOCK_NO_INETBOX;
       s_clock->apply_from_cp(s_cfg->get_bool("clock.from_cp"));
       return "";
     }
@@ -1132,7 +1143,7 @@ extern "C" void app_main(void) {
       return false;
     if (s_active == LinRole::MASTER)
       return s_master != nullptr && s_master->is_up();
-    if (!s_slave_truma)
+    if (!s_slave_inetbox)
       return true;  // passive Slave-Rolle: kein LIN-Stack, die lebende Main-Loop genügt
     return s_uart != nullptr && !s_uart->is_failed() && s_app != nullptr && !s_app->is_failed();
   });

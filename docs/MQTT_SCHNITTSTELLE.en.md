@@ -77,7 +77,7 @@ Error texts in `command_result`:
 | `invalid <what> '<value>'` | Payload not allowed (the parentheses name the allowed values). |
 | `not accepted (no CP Plus data / device not ready)` | The core rejected the command, usually because no status data from the CP Plus is available yet or the device is not reported. |
 | `timer status not received yet` | Timer parameters can only be set once the CP Plus has delivered a timer status. |
-| `clock function only available as LIN slave …` | Clock commands only work while the slave device `truma` is active. |
+| `clock function only available as LIN slave …` | Clock commands only work while the slave device `inetbox` is active. |
 
 ## 3. Heater (`heater/…`)
 
@@ -163,7 +163,7 @@ The core always keeps energy mix and power level consistent: `energy_mix/set` wi
 | `clock/from_cp` | read | `ON`/`OFF` | Direction: `ON` = the CP Plus sets the ESP clock, `OFF` = the ESP clock (SNTP or set manually) sets the CP Plus (default). |
 | `clock/from_cp/set` | write | `ON`/`OFF` | Switch direction, **stored persistently** (`clock.from_cp`). With `ON` SNTP is not used. |
 
-The clock functions only exist while the slave device `truma` is active (otherwise `command_result` = `ERROR …: clock function only available as LIN slave …`).
+The clock functions only exist while the slave device `inetbox` is active (otherwise `command_result` = `ERROR …: clock function only available as LIN slave …`).
 In Home Assistant *Set Clock* (text field, pattern `HH:MM[:SS]`) and the switch *Clock From CP Plus* appear. The text field is deliberately a `text`
 entity like for the timer; Home Assistant now also has an MQTT `time` entity, but only in newer versions. The payload `HH:MM:SS` corresponds to the ISO format a
 `time` entity would send as well.
@@ -277,7 +277,7 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
   until they are deleted (`mosquitto_pub -r -n -t <topic>`).
 * **Master operation:** the **adapter device** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`, additionally `lin/bus_fault`) is created in both roles, even if no master device
   exists yet. In master operation the adapter subscribes to `<discovery-prefix>/status` for this and resends after every (re)connect and on Home Assistant's
-  "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation **and only with `dev.truma` switched on** ([SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)); the entities
+  "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation **and only with `dev.inetbox` switched on** ([SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)); the entities
   of master devices (e.g. Dometic) are added together with the devices: only **active** devices (`dev.<id>`) are reported, for inactive ones the adapter sends empty retained discovery messages at every connect, which remove entities created earlier ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 5).
 * **Availability:** `<base>/status` (`online`/`offline`), the same topic for both devices.
 * **Unknown values:** numeric sensors and climate actual temperatures have a `value_template` that displays the payload `unknown` as "unknown".

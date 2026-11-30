@@ -34,7 +34,7 @@ struct SlaveProfile {
 };
 
 struct SlaveDeviceDesc {
-  const char *id;       // z. B. "truma": Konfiguration (dev.<id>), später MQTT-Topics (<base>/slave/<id>/...)
+  const char *id;       // z. B. "inetbox": Konfiguration (dev.<id>), später MQTT-Topics (<base>/slave/<id>/...)
   const char *name;     // Anzeigename
   const char *version;  // Version des Geräte-Codes
   SlaveProfile profile;
@@ -56,6 +56,11 @@ std::string slave_line_text(const SlaveProfile &p);  // z. B. "9600 8N2, enhance
 // Nachher-Hook für Config::add_after_set: Wird dev.<slave> eingeschaltet, werden alle anderen Slave-Schalter im RAM ausgeschaltet.
 // Rückgabe = Hinweis für die Konsole (eine Zeile je ausgeschaltetem Gerät), sonst leer. Ausschalten und fremde Schlüssel: nichts.
 std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized);
+
+// Hinweis für die Konsole beim Setzen von slave.baud/slave.stop/slave.checksum: Ist ein Slave-Gerät eingeschaltet, gibt es die Leitung vor und diese
+// Werte (nur für einen Observer ohne Slave-Gerät) wirken nicht, sie bleiben aber gespeichert (wie master.* bei aktivem Master-Gerät). Leer, wenn
+// kein Slave-Gerät eingeschaltet ist oder der Schlüssel ein anderer ist.
+std::string slave_line_note(const SlaveTable &t, const EnabledFn &enabled, const std::string &key);
 
 // ---- Auswahl beim Start ----
 enum class SlaveReason : uint8_t { NONE, NOT_ENABLED, NOT_SLAVE, SUPERSEDED };

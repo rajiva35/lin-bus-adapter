@@ -4,12 +4,13 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "status_info.h"
 
 namespace lin_bus_adapter {
 
 namespace {
 
-constexpr uint32_t kRxStack = 3072;
+TaskHandle_t s_rx_task = nullptr;
 constexpr UBaseType_t kRxPriority = 10;  // über der Main-Loop (5), unter dem LIN-Event-Task des Slaves (24) und dem WLAN (23)
 
 struct RxCtx {
@@ -33,7 +34,9 @@ void rx_task(void *arg) {
 bool lin_observer_rx_start(int uart_num, LinObserverTapFn tap, void *ctx) {
   static RxCtx rx;  // lebt bis zum Neustart (es läuft höchstens ein Observer-Task)
   rx = RxCtx{uart_num, tap, ctx};
-  return xTaskCreatePinnedToCore(rx_task, "lin_obs_rx", kRxStack, &rx, kRxPriority, nullptr, 0) == pdPASS;
+  return xTaskCreatePinnedToCore(rx_task, kTaskLinObsRx.name, kTaskLinObsRx.stack, &rx, kRxPriority, &s_rx_task, 0) == pdPASS;
 }
+
+int64_t lin_observer_rx_stack_free_min() { return s_rx_task != nullptr ? (int64_t) uxTaskGetStackHighWaterMark(s_rx_task) : -1; }
 
 }  // namespace lin_bus_adapter

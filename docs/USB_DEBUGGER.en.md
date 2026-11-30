@@ -121,11 +121,11 @@ via USB; `ota.token` is never shown.
 | `ota.mqtt` | reboot | `off` | OTA via MQTT: Home Assistant buttons *Firmware Update* / *Cancel Firmware Update* and status sensors. Off = none of this is published. Details: [OTA.en.md](OTA.en.md), section 3.1 |
 | `id.suffix` | reboot | empty | Suffix for several adapters on one broker (1..16 characters: letters, digits, `-`, `_`, start/end with a letter or digit, no spaces). Appends `_<suffix>` to base topic and node id, `-<suffix>` to client id and hostname, the suffix to the HA device name. Stored in NVS with `cfg save`, survives OTA, only applies after `reboot`. Details: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 7 |
 | `tz` | reboot | Kconfig (CET/CEST) | POSIX time zone, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` |
-| `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Only while the slave device `truma` is active. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
+| `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Only while the slave device `inetbox` is active. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
 | `slave.checksum` | reboot | `enhanced-np` | Checksum of the observer **without an active slave device**: `classic`, `enhanced` or `enhanced-np` (Truma variant). An active slave device brings its own checksum |
 | `slave.observer` | reboot | off | Observer: listen only, send nothing. Runs next to an active slave device or alone (slave role) |
-| `slave.baud` | reboot | 9600 | Baud rate of the observer (1200..20000), **only without an active slave device** |
-| `slave.stop` | reboot | 2 | Stop bits of the observer (1..2), **only without an active slave device** |
+| `slave.baud` | reboot | 9600 | Baud rate of the observer (1200..20000), **only without an active slave device**; with an active slave device the value stays stored but has no effect (note when setting) |
+| `slave.stop` | reboot | 2 | Stop bits of the observer (1..2), **only without an active slave device**; with an active slave device the value stays stored but has no effect (note when setting) |
 | `master.baud` | immediately | 19200 | master baud rate (1200..20000) |
 | `master.stop` | immediately | 1 | master stop bits |
 | `master.checksum` | immediately | `enhanced` | default checksum (`classic`, `enhanced`, `enhanced-np`) |
@@ -134,7 +134,7 @@ via USB; `ota.token` is never shown.
 | `master.echo` | immediately | on | check the echo of the own transmit data |
 | `master.resp` | immediately | 1.4 | factor for response/frame timeout |
 | `master.gap_ms` | immediately | 0 | minimum gap between frames (0 = automatic) |
-| `dev.<id>` (slave) | reboot | `off` | **slave device** on/off (e.g. `dev.truma`), USB console only. At most one slave device is active: switching one on switches another off in RAM (the output of `cfg set` says so). Without an enabled slave device the slave role is passive. List: `slave`. Details: [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md) |
+| `dev.<id>` (slave) | reboot | `off` | **slave device** on/off (e.g. `dev.inetbox`), USB console only. At most one slave device is active: switching one on switches another off in RAM (the output of `cfg set` says so). Without an enabled slave device the slave role is passive. List: `slave`. Details: [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md) |
 | `dev.<id>` (master) | reboot | `off` | **master device** on/off, one key per device in the namespace `dev.` (e.g. `dev.dom_rc10`), USB console only. Enabling works only if the device fits the enabled ones (same LIN line, no shared frame IDs), otherwise a message names the devices that must go off first. List of devices: `master`. Details: [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 
 `master.*` can also be set in the slave role but only takes effect once the master runs; likewise `slave.*` in the master. With an active master device the line values (`master.baud/stop/checksum/brk_bits/delim`) stay stored but have no effect (a note appears when setting them). The role itself is stored in the
@@ -145,13 +145,13 @@ stored under the old names are not carried over and have to be set again.
 
 ### Setting up observer / sniffer
 
-1. Without an active slave device (default, `dev.truma` off) and in the slave role: `cfg set slave.observer on`, plus the line of the foreign bus, e.g.
+1. Without an active slave device (default, `dev.inetbox` off) and in the slave role: `cfg set slave.observer on`, plus the line of the foreign bus, e.g.
    `cfg set slave.baud 19200`, `cfg set slave.stop 1` and `cfg set slave.checksum enhanced` (or `classic`, `enhanced-np` for a Truma bus)
 2. `cfg save`, `reboot`
 3. The sniffed frames appear **as INFO in the log** (tag `lin_observer`). A lower runtime level (e.g. `log level warn`) deliberately suppresses them, `log level info`
    brings them back. At startup the firmware reports that the observer is active.
 
-Next to an active slave device (e.g. `dev.truma` on) the observer uses the settings of the device; `slave.baud`, `slave.stop` and `slave.checksum` do not apply then.
+Next to an active slave device (e.g. `dev.inetbox` on) the observer uses the settings of the device; `slave.baud`, `slave.stop` and `slave.checksum` do not apply then.
 Description of the output: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md).
 
 ### Switching Wi-Fi, MQTT, OTA on and off
@@ -206,7 +206,7 @@ A boot counter protects against a configuration that makes the adapter crash per
 
 Besides role and heap, `status` shows the **smallest free stack since start** of every own task (bytes). The value is a low-water mark (high-water mark in FreeRTOS terms): it never grows until the task restarts. It is only meaningful after the critical operations have run once (e.g. `cfg save`, Wi-Fi on/off, OTA). Below 512 bytes free `<-- LOW` appears (own threshold, not a vendor value). In between, the log reports the stack **only in the critical range**: a warning `Console stack LOW: only N of M bytes free` (likewise for the network worker) appears as soon as a task falls below 512 bytes and again when it loses another 64 bytes. In the normal range there are no stack messages any more, the overview in `status` is enough.
 
-Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave: `uart_event_task`, `lin_event_task`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
+Shown: `lba_main` (main loop), `console`, `rs485`, `lba_netw` (network worker: Wi-Fi/MQTT on/off), `ota_pull` (only during an update; afterwards the value of the last run, before that "not run yet") and the LIN tasks of the active role (slave device `inetbox`: `uart_event_task`, `lin_event_task`; observer without a slave device: `lin_obs_rx`; master: `lin_master`). ESP-IDF's own tasks (Wi-Fi, MQTT, timer) are not included.
 
 **Log line:** `Log: on` means output is enabled. `Log: OFF | level none` means `log off` (or `log level none`) is active, then no messages appear, and the line names the command to switch it on (`log on`). "level" is the current runtime level, "maximum possible" the highest level compiled into the image (`CONFIG_LOG_MAXIMUM_LEVEL`, menuconfig: Component config → Log → Maximum log verbosity): the level cannot be set above it, such messages are removed from the image. "at start" is the level every restart falls back to (`LBA_LOG_DEFAULT_LEVEL`); **a value set with `log level` or `log off` only lasts until the next restart**, which is why the log often looks quieter after a restart or OTA than before. The line only shows the general level; a tag set individually (`log level debug lin`) is not included.
 

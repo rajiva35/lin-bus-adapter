@@ -214,14 +214,14 @@ einen Neustart.
 
 ### Slave
 
-Truma-iNet-Box-Emulation (Slave-Gerät `truma`, eingeschaltet mit `dev.truma`, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)), 9600 Baud 8N2. Die LIN-Prüfsumme gibt
+Truma-iNet-Box-Emulation (Slave-Gerät `inetbox`, eingeschaltet mit `dev.inetbox`, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)), 9600 Baud 8N2. Die LIN-Prüfsumme gibt
 das Gerät vor: `enhanced-np` (Standard: Master-Frames mit der PID ohne Paritätsbits, Slave-Frames enhanced) oder `classic` (Kconfig
 `LBA_TRUMA_LIN_CHECKSUM_V1`). LIN-Kern und Truma-Anwendungsschicht stammen aus [havanti/esphome-truma](https://github.com/havanti/esphome-truma) und sind
 **unverändert** (siehe [PORTIERUNG.md](PORTIERUNG.md)).
 
 **Observer / Sniffer** (`slave.observer on`, Neustart): Der Observer hört nur mit und sendet nichts. Er liest den Bus unabhängig vom Truma-Kern:
 
-* **Neben einem aktiven Slave-Gerät** (z. B. `dev.truma` an) liest er die Bytes mit, die das Gerät empfängt, mit den Einstellungen des Geräts. Das Gerät
+* **Neben einem aktiven Slave-Gerät** (z. B. `dev.inetbox` an) liest er die Bytes mit, die das Gerät empfängt, mit den Einstellungen des Geräts. Das Gerät
   arbeitet unverändert weiter, auch die Uhr-Funktionen (`Ct`, `clock.from_cp`) bleiben verfügbar.
 * **Ohne aktives Slave-Gerät** (Standard) besitzt der Observer den UART und benutzt `slave.baud`, `slave.stop` und `slave.checksum`, z. B. 19200 8N1, um den
   Verkehr eines **anderen LIN-Masters** mitzulesen (so kann ein Adapter im Master-Betrieb von einem zweiten Adapter im Slave-Betrieb überwacht werden).

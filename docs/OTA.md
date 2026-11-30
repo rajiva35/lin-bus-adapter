@@ -43,7 +43,7 @@ Ohne `rm sdkconfig` bleibt die alte Partitionstabelle („Single factory app“)
 erhalten, solange Offset und Größe gleich geblieben sind; im Zweifel vorher `esptool.py -p <Port> erase_flash` (löscht
 dann auch NVS).
 
-**Hinweis für Adapter in der Rolle Slave:** Die Truma-Emulation ist nach diesem Update **aus** (Schalter `dev.truma`, Standard aus). Der Adapter läuft in der Rolle Slave dann passiv, bis man sie einschaltet: `cfg set dev.truma on`, `cfg save`, `reboot` (USB-Konsole, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)). Das Update selbst funktioniert unabhängig davon. Wer den Adapter nur per Fernzugriff erreicht, schaltet `dev.truma` vorher ein und speichert es (`cfg save`); der Wert bleibt über das Update erhalten.
+**Hinweis für Adapter in der Rolle Slave:** Die iNet-Box-Emulation (`inetbox`), die in der Rolle Slave bisher immer lief, ist nach diesem Update **aus** (Schalter `dev.inetbox`, Standard aus). Der Adapter läuft in der Rolle Slave dann passiv, bis man sie einschaltet: `cfg set dev.inetbox on`, `cfg save`, `reboot` (USB-Konsole, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)). Das Update selbst funktioniert unabhängig davon. Wer den Adapter nur per Fernzugriff erreicht, schaltet `dev.inetbox` vorher ein und speichert es (`cfg save`); der Wert bleibt über das Update erhalten.
 
 ## 3. Wie ein Update abläuft
 

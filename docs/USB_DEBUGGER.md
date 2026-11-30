@@ -122,11 +122,11 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `ota.mqtt` | Neustart | `off` | OTA über MQTT: Home-Assistant-Buttons *Firmware Update* / *Cancel Firmware Update* und Status-Sensoren. Aus = nichts davon wird veröffentlicht. Details: [OTA.md](OTA.md), Abschnitt 3.1 |
 | `id.suffix` | Neustart | leer | Suffix für mehrere Adapter an einem Broker (1..16 Zeichen: Buchstaben, Ziffern, `-`, `_`, Anfang/Ende Buchstabe oder Ziffer, keine Leerzeichen). Hängt `_<suffix>` an Base-Topic und Node-ID, `-<suffix>` an Client-ID und Hostname, den Suffix an den HA-Gerätenamen. Mit `cfg save` im NVS, überlebt OTA, gilt erst nach `reboot`. Details: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 7 |
 | `tz` | Neustart | Kconfig (CET/CEST) | POSIX-Zeitzone, z. B. `CET-1CEST,M3.5.0,M10.5.0/3` |
-| `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nur solange das Slave-Gerät `truma` aktiv ist. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
+| `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nur solange das Slave-Gerät `inetbox` aktiv ist. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
 | `slave.checksum` | Neustart | `enhanced-np` | Prüfsumme des Observers **ohne aktives Slave-Gerät**: `classic`, `enhanced` oder `enhanced-np` (Truma-Variante). Ein aktives Slave-Gerät bringt seine Prüfsumme selbst mit |
 | `slave.observer` | Neustart | aus | Observer: nur mithören, nichts senden. Läuft neben einem aktiven Slave-Gerät oder allein (Rolle Slave) |
-| `slave.baud` | Neustart | 9600 | Baudrate des Observers (1200..20000), **nur ohne aktives Slave-Gerät** |
-| `slave.stop` | Neustart | 2 | Stoppbits des Observers (1..2), **nur ohne aktives Slave-Gerät** |
+| `slave.baud` | Neustart | 9600 | Baudrate des Observers (1200..20000), **nur ohne aktives Slave-Device**; mit aktivem Slave-Device bleibt der Wert gespeichert, wirkt aber nicht (Hinweis beim Setzen) |
+| `slave.stop` | Neustart | 2 | Stoppbits des Observers (1..2), **nur ohne aktives Slave-Device**; mit aktivem Slave-Device bleibt der Wert gespeichert, wirkt aber nicht (Hinweis beim Setzen) |
 | `master.baud` | sofort | 19200 | Baudrate des Masters (1200..20000) |
 | `master.stop` | sofort | 1 | Stoppbits des Masters |
 | `master.checksum` | sofort | `enhanced` | Standard-Prüfsumme (`classic`, `enhanced`, `enhanced-np`) |
@@ -135,7 +135,7 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `master.echo` | sofort | an | Echo der eigenen Sendedaten prüfen |
 | `master.resp` | sofort | 1,4 | Faktor für Antwort-/Frame-Timeout |
 | `master.gap_ms` | sofort | 0 | Mindestabstand zwischen Frames (0 = automatisch) |
-| `dev.<id>` (Slave) | Neustart | `off` | **Slave-Device** ein/aus (z. B. `dev.truma`), nur über die USB-Konsole. Es ist höchstens ein Slave-Device aktiv: Einschalten schaltet ein anderes im RAM aus (die Ausgabe von `cfg set` sagt es). Ohne eingeschaltetes Slave-Device ist die Slave-Rolle passiv. Liste: `slave`. Details: [SLAVE_DEVICES.md](SLAVE_DEVICES.md) |
+| `dev.<id>` (Slave) | Neustart | `off` | **Slave-Device** ein/aus (z. B. `dev.inetbox`), nur über die USB-Konsole. Es ist höchstens ein Slave-Device aktiv: Einschalten schaltet ein anderes im RAM aus (die Ausgabe von `cfg set` sagt es). Ohne eingeschaltetes Slave-Device ist die Slave-Rolle passiv. Liste: `slave`. Details: [SLAVE_DEVICES.md](SLAVE_DEVICES.md) |
 | `dev.<id>` (Master) | Neustart | `off` | **Master-Device** ein/aus, ein Schlüssel je Gerät im Namensraum `dev.` (z. B. `dev.dom_rc10`), nur über die USB-Konsole. Einschalten nur, wenn das Gerät zu den eingeschalteten passt (gleiche LIN-Leitung, keine gemeinsamen Frame-IDs), sonst Meldung mit den Geräten, die zuerst aus müssen. Liste der Geräte: `master`. Details: [MASTER_DEVICES.md](MASTER_DEVICES.md) |
 
 `master.*` lässt sich auch in der Slave-Rolle einstellen, greift aber erst, wenn der Master läuft; ebenso `slave.*` im Master. Mit aktivem Master-Device bleiben die Leitungswerte (`master.baud/stop/checksum/brk_bits/delim`) gespeichert, wirken aber nicht (Hinweis beim Setzen). Die Rolle selbst liegt im
@@ -146,13 +146,13 @@ Gespeicherte Werte unter den alten Namen werden nicht übernommen und müssen ne
 
 ### Observer / Sniffer einrichten
 
-1. Ohne aktives Slave-Gerät (Standard, `dev.truma` aus) und in der Rolle Slave: `cfg set slave.observer on`, dazu die Leitung des fremden Busses, z. B.
+1. Ohne aktives Slave-Gerät (Standard, `dev.inetbox` aus) und in der Rolle Slave: `cfg set slave.observer on`, dazu die Leitung des fremden Busses, z. B.
    `cfg set slave.baud 19200`, `cfg set slave.stop 1` und `cfg set slave.checksum enhanced` (oder `classic`, bei Truma-Bus `enhanced-np`)
 2. `cfg save`, `reboot`
 3. Die mitgehörten Frames erscheinen **als INFO im Log** (Tag `lin_observer`). Ein kleinerer Laufzeit-Level (z. B. `log level warn`) unterdrückt sie bewusst, mit
    `log level info` kommen sie wieder. Beim Start meldet die Firmware, dass der Observer aktiv ist.
 
-Neben einem aktiven Slave-Gerät (z. B. `dev.truma` an) benutzt der Observer die Einstellungen des Geräts; `slave.baud`, `slave.stop` und `slave.checksum`
+Neben einem aktiven Slave-Gerät (z. B. `dev.inetbox` an) benutzt der Observer die Einstellungen des Geräts; `slave.baud`, `slave.stop` und `slave.checksum`
 gelten dann nicht. Beschreibung der Ausgabe: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md).
 
 ### WLAN, MQTT, OTA ein- und ausschalten
@@ -211,7 +211,7 @@ Ein Boot-Zähler schützt vor einer Konfiguration, die den Adapter dauerhaft abs
 
 `status` zeigt neben Rolle und Heap den **kleinsten freien Stack seit dem Start** jedes eigenen Tasks (Byte, „mind. N von M frei“). Der Wert ist ein Tiefstwert (High-Water-Mark): Er wird nie größer, bis der Task neu startet. Aussagekräftig ist er erst, nachdem die kritischen Abläufe einmal gelaufen sind (z. B. `cfg save`, WLAN ein/aus, OTA). Unter 512 Byte frei erscheint `<-- KNAPP` (eigene Schwelle, kein Herstellerwert). Zwischendurch meldet das Log den Stack **nur im kritischen Bereich**: Eine Warnung `Console-Stack KNAPP: nur noch N von M Byte frei` (ebenso für den Network-Worker) erscheint, sobald ein Task unter 512 Byte fällt und danach, wenn er weitere 64 Byte verliert. Im normalen Bereich gibt es keine Stack-Meldungen mehr, die Übersicht in `status` genügt.
 
-Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Netzwerk-Worker: WLAN/MQTT ein/aus), `ota_pull` (nur während eines Updates; danach der Wert des letzten Laufs, davor „noch nicht gelaufen“) und die LIN-Tasks der aktiven Rolle (Slave: `uart_event_task`, `lin_event_task`; Master: `lin_master`). Tasks der ESP-IDF selbst (WLAN, MQTT, Timer) gehören nicht dazu.
+Angezeigt werden: `lba_main` (Hauptschleife), `console`, `rs485`, `lba_netw` (Netzwerk-Worker: WLAN/MQTT ein/aus), `ota_pull` (nur während eines Updates; danach der Wert des letzten Laufs, davor „noch nicht gelaufen“) und die LIN-Tasks der aktiven Rolle (Slave-Device `inetbox`: `uart_event_task`, `lin_event_task`; Observer ohne Slave-Device: `lin_obs_rx`; Master: `lin_master`). Tasks der ESP-IDF selbst (WLAN, MQTT, Timer) gehören nicht dazu.
 
 **Log-Zeile:** `Log: an` heißt, die Ausgabe ist eingeschaltet. `Log: AUS | Level none` heißt, `log off` (oder `log level none`) ist aktiv, dann kommen keine Meldungen mehr, und die Zeile nennt den Befehl zum Einschalten (`log on`). „Level“ ist der aktuelle Laufzeit-Level, „maximal möglich“ der höchste in das Image einkompilierte (`CONFIG_LOG_MAXIMUM_LEVEL`, menuconfig: Component config → Log → Maximum log verbosity): darüber lässt sich der Level nicht stellen, solche Meldungen sind aus dem Image entfernt. „Beim Start“ ist der Level, auf den jeder Neustart zurückfällt (`LBA_LOG_DEFAULT_LEVEL`); **ein mit `log level` oder `log off` gesetzter Wert gilt nur bis zum nächsten Neustart**, deshalb wirkt das Log nach einem Neustart oder OTA oft ruhiger als davor. Die Zeile erscheint nur bei einem allgemeinen Level; ein einzeln gesetztes Tag (`log level debug lin`) ist nicht darin enthalten.
 

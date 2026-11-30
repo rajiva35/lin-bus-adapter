@@ -7,11 +7,11 @@ namespace lin_bus_adapter {
 
 namespace {
 
-// Truma iNet Box (CP Plus): 9600 8N2. Die Prüfsumme ist der Kconfig-Standard (LBA_TRUMA_LIN_CHECKSUM_V1 = classic, V2 = enhanced-np: Master-Frames
+// Emulation der Truma iNet Box (Kennung inetbox, Gegenstück am CP Plus): 9600 8N2. Die Prüfsumme ist der Kconfig-Standard (LBA_TRUMA_LIN_CHECKSUM_V1 = classic, V2 = enhanced-np: Master-Frames
 // mit der PID ohne Paritätsbits, Slave-Frames enhanced). Das Profil ist verbindlich: der Start des Geräts (main.cpp, start_slave) und der
 // Observer neben dem Gerät benutzen es, slave.baud/stop/checksum gelten nicht für ein aktives Slave-Gerät.
 const SlaveDeviceDesc kTruma = {
-    "truma",
+    "inetbox",
     "Truma iNet Box (CP Plus)",
     esphome::truma_inetbox::TRUMA_INETBOX_VERSION,
     {9600, 2, 8,
@@ -21,7 +21,7 @@ const SlaveDeviceDesc kTruma = {
      SlaveChecksum::ENHANCED_NP
 #endif
     }};
-static_assert(slave_id_valid("truma"), "Kennung truma ungueltig");
+static_assert(slave_id_valid("inetbox"), "Kennung inetbox ungueltig");
 
 }  // namespace
 

@@ -82,6 +82,19 @@ std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::
   return note;
 }
 
+std::string slave_line_note(const SlaveTable &t, const EnabledFn &enabled, const std::string &key) {
+  if (key != "slave.baud" && key != "slave.stop" && key != "slave.checksum")
+    return std::string();
+  for (const SlaveDeviceDesc *d : t) {
+    if (enabled(d->id)) {  // wie resolve_slave_devices: das erste eingeschaltete Gerät
+      char b[200];
+      snprintf(b, sizeof(b), LBA_T_SLAVE_LINE_FIXED, d->id);
+      return b;
+    }
+  }
+  return std::string();
+}
+
 const SlavePick *SlaveSelection::find(const std::string &id) const {
   for (const auto &p : picks)
     if (p.desc != nullptr && id == p.desc->id)

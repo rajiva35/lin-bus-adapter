@@ -39,7 +39,7 @@ Then flash **completely** (not only the app) so that bootloader and partition ta
 Without `rm sdkconfig` the old partition table ("Single factory app") stays active. The content of `nvs` is preserved as long as offset and size stayed the
 same; if in doubt `esptool.py -p <port> erase_flash` before flashing (this also erases NVS).
 
-**Note for adapters in the slave role:** After this update the Truma emulation is **off** (switch `dev.truma`, default off). The adapter then runs passively in the slave role until you switch it on: `cfg set dev.truma on`, `cfg save`, `reboot` (USB console, see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)). The update itself works regardless. If you can only reach the adapter remotely, switch `dev.truma` on and store it (`cfg save`) beforehand; the value is kept across the update.
+**Note for adapters in the slave role:** After this update the iNet Box emulation (`inetbox`), which always ran in the slave role before, is **off** (switch `dev.inetbox`, default off). The adapter then runs passively in the slave role until you switch it on: `cfg set dev.inetbox on`, `cfg save`, `reboot` (USB console, see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)). The update itself works regardless. If you can only reach the adapter remotely, switch `dev.inetbox` on and store it (`cfg save`) beforehand; the value is kept across the update.
 
 ## 3. How an update works
 

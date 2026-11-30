@@ -124,8 +124,10 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after
 Mit einem Terminalprogramm die USB-Konsole öffnen (Baudrate laut Board) und prüfen: `status`, `help`. Danach WLAN/MQTT einrichten und mit `cfg save` speichern
 ([USB_DEBUGGER.md](docs/USB_DEBUGGER.md)). Spätere Updates gehen per OTA ([OTA.md](docs/OTA.md)). Zurück auf Werkseinstellungen: `factory-reset confirm`.
 
-**Die Truma-Emulation ist nach dem Flashen aus.** In der Rolle Slave bleibt der Adapter passiv, bis man sie einschaltet: `cfg set dev.truma on`, `cfg save`, `reboot`
-([SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md)). Das gilt auch für einen Adapter, der bisher als Slave lief und per OTA aktualisiert wird.
+**Nach dem Flashen ist kein Device aktiv.** Der Adapter tut am LIN-Bus nichts, bis man mindestens ein Device einschaltet: ein Master-Device (Rolle Master,
+[MASTER_DEVICES.md](docs/MASTER_DEVICES.md)) oder ein Slave-Device (Rolle Slave, [SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md)) mit `cfg set dev.<id> on`, `cfg save`, `reboot`.
+Welche Devices die Firmware kennt, zeigen `master` und `slave` in der USB-Konsole. Das gilt auch für einen Adapter, der per OTA aktualisiert wird: ein Device, das
+vorher automatisch lief, muss einmal eingeschaltet werden.
 
 ---
 

@@ -78,7 +78,7 @@ Fehlertexte in `command_result`:
 | `invalid <was> '<wert>'` | Payload nicht erlaubt (Klammer nennt die erlaubten Werte). |
 | `not accepted (no CP Plus data / device not ready)` | Der Kern hat den Befehl abgelehnt, meist weil noch keine Statusdaten vom CP Plus vorliegen oder das Gerät nicht gemeldet ist. |
 | `timer status not received yet` | Timer-Parameter können erst gesetzt werden, wenn der CP Plus einmal einen Timer-Status geliefert hat. |
-| `clock function only available as LIN slave …` | Uhr-Befehle funktionieren nur, solange das Slave-Gerät `truma` aktiv ist. |
+| `clock function only available as LIN slave …` | Uhr-Befehle funktionieren nur, solange das Slave-Gerät `inetbox` aktiv ist. |
 
 ## 3. Heizung (`heater/…`)
 
@@ -165,7 +165,7 @@ Stufe, `gas`/`diesel` setzt sie auf 0.
 | `clock/from_cp` | lesen | `ON`/`OFF` | Richtung: `ON` = der CP Plus stellt die ESP-Uhr, `OFF` = die ESP-Uhr (SNTP oder gesetzt) stellt den CP Plus (Standard). |
 | `clock/from_cp/set` | schreiben | `ON`/`OFF` | Richtung umschalten, **dauerhaft gespeichert** (`clock.from_cp`). Bei `ON` wird SNTP nicht benutzt. |
 
-Die Uhr-Funktionen gibt es nur bei aktivem Slave-Gerät `truma` (sonst `command_result` = `ERROR …: clock function only available as LIN slave …`).
+Die Uhr-Funktionen gibt es nur bei aktivem Slave-Gerät `inetbox` (sonst `command_result` = `ERROR …: clock function only available as LIN slave …`).
 In Home Assistant erscheinen *Set Clock* (Textfeld, Muster `HH:MM[:SS]`) und der Schalter *Clock From CP Plus*. Das Textfeld ist bewusst ein `text`-
 Entity wie beim Timer; HA kennt inzwischen auch ein MQTT-`time`-Entity, das aber nur in neueren Versionen vorhanden ist. Der Payload `HH:MM:SS`
 entspricht dem ISO-Format, das auch ein `time`-Entity senden würde.
@@ -288,7 +288,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
 * **Master-Betrieb:** Das **Adapter-Gerät** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`, zusätzlich `lin/bus_fault`) wird in beiden Rollen angelegt, auch
   wenn noch kein Master-Gerät existiert. Im Master-Betrieb abonniert der Adapter dafür `<discovery-prefix>/status` und sendet nach jedem
   (Re)Connect und bei der „online“-Nachricht von Home Assistant erneut: zuerst `<base>/status`, dann die Discovery, dann die `info/…`-Werte.
-  Die **Truma**-Entities gibt es nur im Slave-Betrieb **und nur bei eingeschaltetem `dev.truma`** ([SLAVE_DEVICES.md](SLAVE_DEVICES.md)), die Entities der Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu: nur **aktive** Geräte (`dev.<id>`) werden gemeldet, für inaktive sendet der Adapter bei jedem Verbinden leere retained Discovery-Nachrichten, die früher angelegte Entities entfernen ([MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 5).
+  Die **Truma**-Entities gibt es nur im Slave-Betrieb **und nur bei eingeschaltetem `dev.inetbox`** ([SLAVE_DEVICES.md](SLAVE_DEVICES.md)), die Entities der Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu: nur **aktive** Geräte (`dev.<id>`) werden gemeldet, für inaktive sendet der Adapter bei jedem Verbinden leere retained Discovery-Nachrichten, die früher angelegte Entities entfernen ([MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 5).
 * **Verfügbarkeit:** `<base>/status` (`online`/`offline`), für beide Geräte dasselbe Topic.
 * **Unbekannte Werte:** Zahlen-Sensoren und Klima-Ist-Temperaturen haben ein `value_template`, das den Payload
   `unknown` als „unbekannt“ darstellt.
