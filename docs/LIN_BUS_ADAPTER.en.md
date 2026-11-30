@@ -171,7 +171,7 @@ The LIN bus adapter is connected in **parallel** to the LIN bus, just like an ac
 
 **Fault pin (LED):** The default is **GPIO 2** (many ESP32 boards have the on-board LED there), **inverted**. The pin is an **output in both roles** and shows the **global bus fault**:
 inverted means high = fault (the LED lights only while a fault is reported), without `_INVERTED` low = fault (on GPIO 2 the LED would then light at idle). With
-`LBA_LIN_FAULT_PIN = -1` the indication is off. The firmware no longer **reads** the pin; a fault signal from hardware can no longer be connected to this pin.
+`LBA_LIN_FAULT_PIN = -1` the indication is off. The firmware does not **read** the pin; a fault signal from hardware cannot be connected to this pin.
 
 Every bus participant has its **own fault flag**, the adapter a **global value** as the OR of all flags. The global value goes off only when no participant reports a fault any more:
 
@@ -206,8 +206,8 @@ The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **
 | IO27 (`LBA_ROLE_PIN`) | ESP output. High = master, high impedance = slave (external pull-down). High impedance right at startup; high only after a successful bus check |
 | Bus check | Before starting as master the adapter listens for `LBA_MASTER_PROBE_MS` (default 2 s) with IO27 high impedance. If it hears traffic, a master (e.g. the CP Plus) is already running or there is interference: the master is **rejected** and the adapter runs as slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` forces the master anyway |
 | Role independent | Wi-Fi, MQTT, OTA, USB console, RS485, CS pin, HA discovery of the adapter device |
-| Slave only | Truma bridge and its topics (`heater/…`, `timer/…`, `clock/…`), HA discovery of the Truma, clock functions (`Ct`), observer/sniffer operation |
-| Master only | `lin …` commands, MQTT only `status`, `info/…` and the HA discovery of the adapter device (device topics and entities will follow with the devices) |
+| Slave only | the observer/sniffer (with or without a slave device); with `dev.inetbox` switched on additionally the Truma bridge and its topics (`heater/…`, `timer/…`, `clock/…`), the HA discovery of the Truma and the clock functions (`Ct`) |
+| Master only | `lin …` commands; MQTT: `status`, `info/…`, the HA discovery of the adapter device and the topics of the switched-on master devices (`<base>/master/<id>/…`) |
 
 ### Slave
 
@@ -232,9 +232,8 @@ is full, the observer reports how many bytes it could not record; the slave devi
 
 ### Master
 
-See [LIN_MASTER.en.md](LIN_MASTER.en.md). The master has nothing to do with the Truma slave code: it controls devices on the CI bus (first the Dometic
-refrigerator, see [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). In master operation MQTT only provides `<base>/status` (`online`, last will `offline`) and
-`<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`) and the Home Assistant discovery of the adapter device, so the adapter also shows up in HA without a master device. There are no device commands yet; only with `ota.mqtt` the OTA commands ([OTA.en.md](OTA.en.md)) and their status topics are added.
+See [LIN_MASTER.en.md](LIN_MASTER.en.md). The master has nothing to do with the Truma slave code: it controls devices on the CI bus (see [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), example [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). In master operation the adapter provides `<base>/status` (`online`, last will `offline`) and
+`<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`) via MQTT and the Home Assistant discovery of the adapter device, so the adapter also shows up in HA without a master device. The topics and commands of a switched-on master device are under `<base>/master/<id>/…` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md)); the OTA commands ([OTA.en.md](OTA.en.md)) and their status topics are only added with `ota.mqtt`.
 
 ## 5. Kconfig (hardware and role)
 

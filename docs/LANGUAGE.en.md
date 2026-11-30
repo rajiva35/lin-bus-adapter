@@ -1,5 +1,7 @@
 # Firmware languages
 
+[🇩🇪 Deutsch](LANGUAGE.md) | [🇬🇧 English](LANGUAGE.en.md)
+
 The firmware prints its runtime texts (console, `help`, error messages, log) in the language chosen at build time. Available: **English (`en`)** and **German (`de`)**. There is no default language: you choose the language at the first installation (matching file from the release) and the device keeps it during OTA updates. This page explains how it is built and how to add a **new language** (section 3). German version: [LANGUAGE.md](LANGUAGE.md).
 
 ## 1. How it works

@@ -39,8 +39,6 @@ Then flash **completely** (not only the app) so that bootloader and partition ta
 Without `rm sdkconfig` the old partition table ("Single factory app") stays active. The content of `nvs` is preserved as long as offset and size stayed the
 same; if in doubt `esptool.py -p <port> erase_flash` before flashing (this also erases NVS).
 
-**Note for adapters in the slave role:** After this update the iNet Box emulation (`inetbox`), which always ran in the slave role before, is **off** (switch `dev.inetbox`, default off). The adapter then runs passively in the slave role until you switch it on: `cfg set dev.inetbox on`, `cfg save`, `reboot` (USB console, see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)). The update itself works regardless. If you can only reach the adapter remotely, switch `dev.inetbox` on and store it (`cfg save`) beforehand; the value is kept across the update.
-
 ## 3. How an update works
 
 1. A trigger (RS485 command, console command or MQTT button, section 3.1) calls `ota_start_url(url)`. The call returns immediately, the download runs in its own task and may be called
@@ -213,7 +211,7 @@ The firmware exists in several languages (console and log texts; chosen at build
 | `lin_bus_adapter-<code>.bin` | OTA image (app only). This is the file the device downloads. |
 | `lin_bus_adapter-full-<code>.bin` | Complete image (bootloader, partition table, otadata, app) for the first installation via USB, flash address `0x0` (README). |
 
-During an OTA update the device always downloads the asset **of its own language** (`LBA_GITHUB_ASSET_PREFIX` + `-` + `LBA_LANGUAGE_CODE` + `.bin`, assembled in the code), so it stays in its language. Changing the language needs a USB flash. Devices built earlier with the old name `lin_bus_adapter.bin` no longer find the asset and need one USB flash.
+During an OTA update the device always downloads the asset **of its own language** (`LBA_GITHUB_ASSET_PREFIX` + `-` + `LBA_LANGUAGE_CODE` + `.bin`, assembled in the code), so it stays in its language. Changing the language needs a USB flash.
 
 ## 7. Flashing alongside OTA
 

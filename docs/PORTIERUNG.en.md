@@ -17,9 +17,9 @@
 
 "Original" here means the ESPHome project [havanti/esphome-truma](https://github.com/havanti/esphome-truma) (Roland Zänger), a fork of
 [Fabian Schmidt's esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox). The files in `components/truma_inetbox/` come from there and can be kept
-up to date with `update-external.sh` (origin and state: `components/truma_inetbox/UPSTREAM.md`).
+up to date with `tools/update-external.sh` (origin and state: `components/truma_inetbox/UPSTREAM.md`).
 
-All 28 files are **byte-identical** to the original (`cmp` comparison). The former observer patch to the core (three files) was removed (section 3). LIN state machine, timeouts, checksums, response logic, UART configuration (9600 8N2), task
+All 28 files are **byte-identical** to the original (`cmp` comparison). The observer lives outside the core (section 3). LIN state machine, timeouts, checksums, response logic, UART configuration (9600 8N2), task
 priorities/cores and stack sizes are therefore identical to the original.
 
 The ESPHome interfaces the core needs are provided by `components/esphome_compat/` with the same behaviour: `micros()`/`millis()` (32 bit, wrapping),
@@ -39,7 +39,7 @@ The core is unchanged. The observer (sniffed LIN frames as INFO in the log) work
 | `components/lin_slave` | frame parser (parity, checksum classic/enhanced/enhanced-np, frame start `00 55 <PID>`), ring buffer and line format; no dependency on ESP-IDF |
 | `main/lin_observer_port.*` | without an active slave device: a small reader task for the UART |
 
-Updating and conflicts: see the notes at the top of `update-external.sh` (`--check` only checks; `--make-patch` is only needed if the core carries own changes again).
+Updating and conflicts: see the notes at the top of `tools/update-external.sh` (`--check` only checks; `--make-patch` is only needed if the core carries own changes again).
 The core compiles at log levels 0, 3, 5, 6 and 7.
 
 ### 3.2 UART component
@@ -115,18 +115,6 @@ did **not** change:
 * **OTA trigger:** the OTA updater (see [OTA.en.md](OTA.en.md), section 3.1) can be triggered via RS485 (`#:CO>#`), USB console (`ota start`) and an MQTT button (only with `ota.mqtt`). Open: an `update` entity in Home Assistant with "new version available" (the adapter would have to query the latest version).
 * TLS client certificates (server verification via the CA bundle only).
 
-## 8. Test status
+## 8. Tests
 
-| Check | Result |
-|---|---|
-| LIN core + shims compile (log level 0, 3, 5, 6, 7) | ok (one `unused-but-set` warning, identical in the original) |
-| Bridge host test (real `TrumaiNetBoxApp`) | ok (`host_test/run_tests.sh`) |
-| LIN byte stream test (break/sync/PID, heartbeat, response + CRC, faulty frame, wrong parity) | ok (`host_test/run_tests.sh`), including the byte tap for the observer |
-| OTA logic (`ota_update.cpp`, pull only) against fakes of the IDF API | ok (mutation tests passed) |
-| Syntax check `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` against **own** API stubs | ok — checks typos/types, **not** the actual ESP-IDF API |
-| Build with a real ESP-IDF | performed locally by the author (last reported: image 1,291,537 bytes), not possible here |
-| Test on ESP32 / CP Plus / heater, real OTA, real rollback | **not performed** |
-| Test against a real Home Assistant instance | **not performed** (discovery JSON is checked structurally: well-formedness, unique `unique_id`, largest message 990 bytes) |
-
-Most likely to be adapted in a real build: signatures of the `esp-mqtt`/`esp_netif_sntp` calls in `mqtt_esp.cpp` and `wifi.cpp` as well as the
-`esp_https_ota`/`esp_ota_*` calls in `ota_update.cpp`, if an IDF version differs. (The author's last local build, with OTA, MQTT button and ID suffix, ran through; so these files have also been compiled against a real IDF, but nothing of it has been tested on the device yet.)
+The automated tests (host tests for core, bridge, master, slave, RS485, configuration) run without an ESP32: `host_test/run_tests.sh`, see [ENTWICKLUNG.en.md](ENTWICKLUNG.en.md), section "Tests (without ESP32)".

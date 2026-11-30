@@ -21,7 +21,7 @@
 | 1. Protokoll sammeln | Baudrate, IDs, Prüfsumme, Bedeutung der Bytes | Community-Quellen, Anleitung, **Observer/Sniffer** des Adapters |
 | 2. Adapter vorbereiten | Rolle Master, Parameter | `role`, `lin …`, `cfg …` |
 | 3. Bus prüfen | Break, Sync, Echo, Timing | `lin hdr`, Oszilloskop |
-| 4. Lesen | Slave antwortet, Prüfsumme und Bytes plausibel | `lin rx`, `lin trace` |
+| 4. Lesen | Slave antwortet, Prüfsumme und Bytes plausibel | `lin rx` |
 | 5. Schreiben | Steuerframe wirkt, Gerät bestätigt | `lin tx`, `lin txrx` |
 | 6. Werte speichern | Konfiguration überlebt Neustart und OTA | `cfg save` |
 | 7. C++-Device | Status lesen, Schreiblogik, MQTT autonom | `MasterDevice` |
@@ -109,7 +109,7 @@ lin status              # Zähler: ok=100 echo=0 erwartet
 
 * Jeder `lin hdr` setzt die Zähler von `lin status` auf 0. Bei fester Anzahl meldet der Adapter am Ende `Header-Test beendet: N gesendet, M fehlgeschlagen`.
 * **`ECHO_ERROR`:** Der Adapter liest seine eigenen Sendedaten auf RX zurück. Fehlt das Echo, stimmt etwas an der Hardware nicht (Transceiver fehlt oder defekt, Kollision, Kurzschluss).
-  `lin trace on` zeigt dann die tatsächlich zurückgelesenen Bytes (`Echo empfangen=[00 55]`, bei keinem Byte `Echo empfangen=nichts` mit dem Pegel am RX-Pin). Nur für Experimente ohne Transceiver `lin echo off`.
+  Bei `lin hdr` zeigt `lin trace on` die tatsächlich zurückgelesenen Bytes (`Echo empfangen=[00 55]`, bei keinem Byte `Echo empfangen=nichts` mit dem Pegel am RX-Pin); Konsolenbefehle wie `lin rx` und `lin tx` drucken das in ihrer eigenen Ausgabe. Nur für Experimente ohne Transceiver `lin echo off`.
 * Mit Oszilloskop (Trigger auf die fallende Flanke am TX-Pin, 1 ms/div) bei **19200 Baud** (1 Bitzeit = 52,1 µs):
   * Break-Low mindestens 13 Bitzeiten (Spezifikation: 677 µs), der Adapter sendet standardmäßig 13,5 Bit = 703 µs. Die Dometic-Quelle sendet ca. 18 Bit (937 µs).
   * Delimiter (High nach dem Break) mindestens 1 Bitzeit (52 µs).
@@ -127,7 +127,6 @@ lin status              # Zähler: ok=100 echo=0 erwartet
 
 ```bash
 lin status                 # Master-Konfiguration prüfen
-lin trace on               # alle folgenden Transaktionen loggen (VOR dem ersten lin rx)
 lin rx 0x0C 8              # Status anfordern (PID 0x4C, 8 Datenbytes)
 ```
 
@@ -332,7 +331,7 @@ Zusätzlich lohnen **Mutationstests**: absichtlich Fehler einbauen (z. B. SYNC-B
 | ☐ | Rolle `master`, `reboot`, `role` zeigt „aktiv: master“ |
 | ☐ | `lin status`: Parameter wie in Phase 1 |
 | ☐ | `lin hdr` ohne Echo-Fehler (optional mit Oszilloskop: Break, Delimiter, Sync) |
-| ☐ | `lin trace on` + `lin rx` → plausible Status-Frames, Bits folgen den Änderungen am Gerät |
+| ☐ | `lin rx` → plausible Status-Frames, Bits folgen den Änderungen am Gerät |
 | ☐ | Steuerframes mit SYNC: Gerät übernimmt die Änderung, Status bestätigt |
 | ☐ | `cfg save`, Test nach `reboot` |
 | ☐ | `MasterDevice` implementiert, Host-Tests und Mutationstests grün, in `main` angemeldet |
@@ -346,7 +345,7 @@ Zusätzlich lohnen **Mutationstests**: absichtlich Fehler einbauen (z. B. SYNC-B
 | Symptom | Wahrscheinliche Ursache | Abhilfe |
 |---|---|---|
 | `lin rx` → `TIMEOUT` oder `CHECKSUM` | Baudrate, Prüfsumme oder Break falsch | `lin baud …`, `lin cs …`, `lin brk bits …` systematisch durchprobieren |
-| `ECHO_ERROR` bei jedem Frame | Transceiver/Rückleitung fehlt oder defekt (nicht der Break) | `lin trace on` zeigt `Echo empfangen=[…]`; Hardware prüfen |
+| `ECHO_ERROR` bei jedem Frame | Transceiver/Rückleitung fehlt oder defekt (nicht der Break) | Die Ausgabe zeigt `Echo empfangen=[…]` (bei `lin hdr`: `lin trace on`); Hardware prüfen |
 | Status kommt, Werte passen nicht (z. B. Stufe immer 0) | Parität der PID oder Byte-Reihenfolge | `lin cs enhanced-np` testen, Rohbytes mit der Quelle vergleichen |
 | Gerät stellt nach `lin tx` **falsche** Werte ein | Vom Gerät vorgegebene Bits nicht aus dem Status übernommen | Erst `lin rx` lesen, diese Bits in den Steuerframe kopieren |
 | Nach Neustart oder OTA ist der Master weg | Rolle oder `cfg` nicht gespeichert | `role set master`, `reboot`; `cfg save` nach Parameteränderung |

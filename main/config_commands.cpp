@@ -53,6 +53,18 @@ std::string line(const Config &c, const CfgKey &k) {
   return s;
 }
 
+// Zeile für "cfg list": Geräteschalter (dev.<id>) bekommen den Hinweis, ob es ein Master- oder Slave-Gerät ist (sonst nicht erkennbar).
+std::string list_line(const Config &c, const CfgKey &k) {
+  std::string s = line(c, k);
+  if (std::string(k.name).compare(0, 4, "dev.") == 0) {
+    if (k.scope == CFG_MASTER)
+      s += LBA_T_CC_DEV_MASTER;
+    else if (k.scope == CFG_SLAVE)
+      s += LBA_T_CC_DEV_SLAVE;
+  }
+  return s;
+}
+
 }  // namespace
 
 void register_config_commands(Console &console, Config &config, ConfigChangedFn on_changed, std::function<bool()> safe_mode) {
@@ -63,7 +75,7 @@ void register_config_commands(Console &console, Config &config, ConfigChangedFn 
     if (sub == "list") {
       std::string out;
       for (const auto &k : cfg->keys())
-        out += (out.empty() ? "" : "\n") + line(*cfg, k);
+        out += (out.empty() ? "" : "\n") + list_line(*cfg, k);
       out += LBA_T_CC_LIST_FOOT;
       con->print(out);
     } else if (sub == "get") {

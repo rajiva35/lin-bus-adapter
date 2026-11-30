@@ -39,19 +39,19 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)
   dometic_fridge.*, dometic_discovery.cpp  Dometic refrigerator: device (read status, write with SYNC pulse, MQTT) and HA discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (0x1F0000 = 1984 KB each)
-components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (update-external.sh), unchanged
-update-external.sh            load upstream, apply patches if present (--check, --make-patch)
+components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (tools/update-external.sh), unchanged
 components/lin_slave/         frame parser, ring buffer and line format of the observer (receive only), standalone
 components/lin_master/        LIN master (break, frames, diagnostic transport, break test tool), self-contained
 components/esphome_compat/    thin shims for the few ESPHome interfaces the core uses
                               (logging, millis/micros, component scheduler, CallbackManager, GPIO, UART wrapper)
 host_test/                    host tests and syntax checks (run without ESP-IDF)
-tools/                        rs485_test.py
+tools/                        rs485_test.py (RS485 test client), update-external.sh (load upstream, apply patches if present:
+                              --check, --make-patch), check_texts.* and check_doc_language.* (language checks, run in run_tests.sh)
 docs/                         documentation (German and English)
 ```
 
 Thread model (as under ESPHome): the two LIN tasks run on **core 0** (UART event task priority 24, LIN event task priority 2), main loop and MQTT bridge on
-**core 1**. Commands from the MQTT task are handed over to the main loop, so the Truma actions run only there as before. The RS485 `Ct` commands call the clock
+**core 1**. Commands from the MQTT task are handed over to the main loop, so the Truma actions run only there. The RS485 `Ct` commands call the clock
 control from the RS485 task (the Truma action only sets an atomic flag).
 
 ## Names and prefixes

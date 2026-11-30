@@ -90,20 +90,25 @@ Errors and diagnosis of the master (echo, checksum) are described in [LIN_MASTER
 
 ## Consequences for this adapter
 
-1. The master UART must be **19200 8N1** (previously fixed 9600 8N2): now via Kconfig `LIN_MASTER_BAUD`/`LIN_MASTER_STOP_BITS`.
-2. Default checksum `enhanced` with parity PID (changed; `enhanced-np` remains selectable).
+1. The master UART is **19200 8N1** (Kconfig `LIN_MASTER_BAUD`/`LIN_MASTER_STOP_BITS`, at runtime `master.baud`/`master.stop`).
+2. Default checksum `enhanced` with parity PID (`enhanced-np` remains selectable).
 3. The break mechanism ("lower the baud rate") matches the source; at 19200 baud 13.5 bits calculate to approx. 703 µs low (break baud rate 12800). The source sends with
-   approx. 18 bits (937 µs); if the refrigerator does not accept the shorter break, try `lin brk bits 18`. The refrigerator answers the default break of 13.5 bits, `lin brk bits 18` is not needed.
+   approx. 18 bits (937 µs). The refrigerator answers the default break of 13.5 bits; `lin brk bits 18` is only needed if a device does not accept the shorter break.
 4. The device `dom_rc10` in the registry ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md)) fixes 19200 8N1 and the frame IDs 0x0B/0x0C, reads the status (0x0C) every 2 s and writes changes with the SYNC pulse (0x0B). There is no cyclic heartbeat. State and commands via MQTT: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md). Over RS485 the same functions are available purely passively as `#:CM…#` (master 1, [RS485.en.md](RS485.en.md)).
 5. Write only after successfully reading the status (supply bits are taken from there).
 
 ## Reading the status with the debugger (read only)
 
+Prerequisite: role master (`role set master`, `reboot`), because `lin` exists only in master operation.
+
 ```
 lin status
-lin rx 0x0C 8        # read status; expectation: 8 bytes, ok
-lin trace on
+lin rx 0x0C 8        # read status; expectation: len=8 [8 bytes] -> OK
 ```
+
+A console command prints its own result; `lin trace on` changes nothing about that. It only shows transactions from other sources, e.g. the status polling of an
+active `dom_rc10` device. With `dom_rc10` active, `lin rx` keeps working; only `lin baud/brk/cs` with a value are locked
+([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 4). For experiments with other line values, switch the device off first (`cfg set dev.dom_rc10 off`, `cfg save`, `reboot`).
 
 Only once the status arrives plausibly (checksum accepted, values match the display) try control commands (`lin tx 0x0B …`). A frame 0x0B without correct status values
 can change operating mode and level. For comparison try `lin cs enhanced-np` and other baud rates; if the refrigerator deviates, document the deviation here.

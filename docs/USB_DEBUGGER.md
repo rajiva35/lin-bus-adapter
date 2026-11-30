@@ -96,7 +96,7 @@ Alles, was vom Fahrzeug oder der Umgebung abhängt, wird hier eingestellt und im
 ([CONFIG.md](CONFIG.md)); Pins, UART-Nummern, MQTT-Topic-Aufbau, Discovery-Namen und die OTA-Quelle bleiben fest im Code.
 
 ```
-cfg                      alle Werte (* = nicht gespeichert, (Standard) = Standardwert)
+cfg                      alle Werte (* = nicht gespeichert, (Standard) = Standardwert; die Schalter dev.<id> tragen (Master-Gerät) bzw. (Slave-Gerät))
 cfg get <key>            Wert, Hilfetext, Bereich, ob Neustart nötig ist
 cfg set <key> <wert>     setzt NUR im RAM; Leerzeichen im Wert sind erlaubt, leer = ""
 cfg save                 schreibt die geänderten Werte in den Speicher
@@ -141,9 +141,6 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 `master.*` lässt sich auch in der Slave-Rolle einstellen, greift aber erst, wenn der Master läuft; ebenso `slave.*` im Master. Mit aktivem Master-Device bleiben die Leitungswerte (`master.baud/stop/checksum/brk_bits/delim`) gespeichert, wirken aber nicht (Hinweis beim Setzen). Die Rolle selbst liegt im
 NVS-Namespace `lba_role` (`role set …`). Die RS485-Baudrate ist fest.
 
-**Umbenennung:** Die Schlüssel `truma.checksum` und `truma.observer` heißen jetzt `slave.checksum` und `slave.observer` (konsistent zu `master.*`).
-Gespeicherte Werte unter den alten Namen werden nicht übernommen und müssen neu gesetzt werden.
-
 ### Observer / Sniffer einrichten
 
 1. Ohne aktives Slave-Gerät (Standard, `dev.inetbox` aus) und in der Rolle Slave: `cfg set slave.observer on`, dazu die Leitung des fremden Busses, z. B.
@@ -185,8 +182,7 @@ WLAN und ohne NTP).
 * Die NVS-Partition liegt außerhalb der OTA-Slots; ein Update ändert sie nicht. Verloren geht die Konfiguration nur bei `factory-reset` oder einem
   Komplett-Erase des Flashs.
 * **Schema additiv:** Neue Schlüssel bekommen Standardwerte; unbekannte Schlüssel einer anderen Firmware werden ignoriert. Schlüsselnamen sind höchstens
-  15 Zeichen lang (NVS-Grenze, vom Test geprüft). Die Umbenennung `truma.*` → `slave.*` ist die einzige Ausnahme; eine ältere Firmware nach einem
-  Rollback liest die neuen Namen nicht.
+  15 Zeichen lang (NVS-Grenze, vom Test geprüft).
 * Beim Laden wird jeder Wert geprüft; ein ungültiger fällt einzeln auf seinen Standard zurück und wird im Log gemeldet. Der Start bricht nie wegen der
   Konfiguration ab. Wurde die Konfiguration von einer neueren Firmware geschrieben, steht eine Warnung im Log.
 

@@ -172,7 +172,7 @@ Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. 
 
 **Fault-Pin (LED):** Standard ist **GPIO 2** (dort hängt auf vielen ESP32-Boards die On-Board-LED), **invertiert**. Der Pin ist in **beiden Rollen ein Ausgang** und zeigt den
 **globalen Busfehler** an: Invertiert ist High = Fehler (die LED leuchtet nur, solange ein Fehler gemeldet wird), ohne `_INVERTED` ist Low = Fehler (an GPIO 2 würde die LED dann im
-Ruhezustand leuchten). Mit `LBA_LIN_FAULT_PIN = -1` ist die Anzeige aus. Die Firmware **liest** den Pin nicht mehr; ein Fehlersignal einer Hardware kann an diesem Pin nicht mehr
+Ruhezustand leuchten). Mit `LBA_LIN_FAULT_PIN = -1` ist die Anzeige aus. Die Firmware **liest** den Pin nicht; ein Fehlersignal einer Hardware kann an diesem Pin nicht
 angeschlossen werden.
 
 Jeder Busteilnehmer hat sein **eigenes Fehler-Flag**, der Adapter einen **globalen Wert** als ODER aller Flags. Der globale Wert geht erst aus, wenn kein Teilnehmer mehr einen Fehler meldet:
@@ -209,8 +209,8 @@ einen Neustart.
 | IO27 (`LBA_ROLE_PIN`) | Ausgang des ESP. High = Master, hochohmig = Slave (externer Pulldown). Beim Start sofort hochohmig; High erst nach bestandener Bus-Prüfung |
 | Bus-Prüfung | Vor dem Master-Start lauscht der Adapter `LBA_MASTER_PROBE_MS` (Standard 2 s) bei hochohmigem IO27. Hört er Verkehr, läuft bereits ein Master (z. B. der CP Plus) oder es gibt Störungen: Master wird **abgelehnt**, der Adapter läuft als Slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` erzwingt den Master trotzdem |
 | Rollenunabhängig | WLAN, MQTT, OTA, USB-Konsole, RS485, CS-Pin, HA-Discovery des Adapter-Geräts |
-| Nur Slave | Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), HA-Discovery der Truma, Uhr-Funktionen (`Ct`); der Observer läuft in der Slave-Rolle (mit oder ohne Slave-Gerät) |
-| Nur Master | `lin …`-Befehle, MQTT nur `status`, `info/…` und die HA-Discovery des Adapter-Geräts (Gerätetopics und -entities folgen mit den Geräten) |
+| Nur Slave | der Observer (mit oder ohne Slave-Gerät); mit eingeschaltetem `dev.inetbox` zusätzlich die Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), die HA-Discovery der Truma und die Uhr-Funktionen (`Ct`) |
+| Nur Master | `lin …`-Befehle; MQTT: `status`, `info/…`, die HA-Discovery des Adapter-Geräts und die Topics der eingeschalteten Master-Devices (`<base>/master/<id>/…`) |
 
 ### Slave
 
@@ -236,9 +236,8 @@ Puffer voll, meldet der Observer, wie viele Bytes er nicht aufzeichnen konnte; d
 
 ### Master
 
-Siehe [LIN_MASTER.md](LIN_MASTER.md). Der Master hat nichts mit dem Truma-Slave-Code zu tun: Er steuert Geräte am CI-Bus (zuerst der
-Dometic-Kühlschrank, siehe [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Im Master-Betrieb gibt es über MQTT nur `<base>/status` (`online`, Last-Will
-`offline`) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`) sowie die Home-Assistant-Discovery des Adapter-Geräts, damit der Adapter auch ohne Master-Gerät in HA erscheint. Befehle an Geräte gibt es noch nicht; nur mit `ota.mqtt` kommen die OTA-Befehle ([OTA.md](OTA.md)) und ihre Status-Topics dazu.
+Siehe [LIN_MASTER.md](LIN_MASTER.md). Der Master hat nichts mit dem Truma-Slave-Code zu tun: Er steuert Geräte am CI-Bus (siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Beispiel [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Im Master-Betrieb liefert der Adapter über MQTT `<base>/status` (`online`, Last-Will
+`offline`) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`) sowie die Home-Assistant-Discovery des Adapter-Geräts, damit der Adapter auch ohne Master-Device in HA erscheint. Die Topics und Befehle eines eingeschalteten Master-Devices liegen unter `<base>/master/<id>/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)); die OTA-Befehle ([OTA.md](OTA.md)) und ihre Status-Topics kommen nur mit `ota.mqtt` dazu.
 
 ## 5. Kconfig (Hardware und Rolle)
 

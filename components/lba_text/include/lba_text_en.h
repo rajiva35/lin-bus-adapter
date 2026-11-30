@@ -1,8 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
-// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
-// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
-
 #pragma once
 // Laufzeittexte der Firmware, Sprache: English (lba_text_en.h). Auswahl über Kconfig LBA_LANGUAGE, siehe lba_text.h und docs/LANGUAGE.md.
 // Regeln: gleiche Makronamen wie in allen anderen Sprachdateien, dieselben printf-Platzhalter in derselben Reihenfolge (tools/check_texts.sh prüft das).
@@ -139,6 +134,8 @@
 #define LBA_T_CC_SECRET_SET_B " characters>"
 #define LBA_T_CC_SCOPE_BOTH "both"
 #define LBA_T_CC_DEFAULT_MARK " (default)"
+#define LBA_T_CC_DEV_MASTER " (master device)"
+#define LBA_T_CC_DEV_SLAVE " (slave device)"
 #define LBA_T_CC_LIST_FOOT "\n(* = not saved, cfg save; details: cfg get <key>)"
 #define LBA_T_CC_UNKNOWN_KEY_A "Unknown key '"
 #define LBA_T_CC_UNKNOWN_KEY_B "' (cfg list)"

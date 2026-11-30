@@ -1,6 +1,8 @@
 # Slave devices
 
-Slave devices are devices the adapter **emulates** on the LIN bus while another participant is the master. The first and so far only one is the
+[🇩🇪 Deutsch](SLAVE_DEVICES.md) | [🇬🇧 English](SLAVE_DEVICES.en.md)
+
+Slave devices are devices the adapter **emulates** on the LIN bus while another participant is the master. The only one is the
 **iNet Box emulation** (id `inetbox`): the adapter registers as an iNet Box at the Truma CP Plus. The counterpart for devices the adapter drives itself as master is described in
 [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md).
 
@@ -28,9 +30,7 @@ If the adapter runs in the **slave** role but no slave device is enabled, it doe
 driver (`LBA_LIN_CS_PIN`) sleeps. Wi-Fi, MQTT, RS485, USB console and OTA keep running as in master operation without devices. There is no notice for this,
 neither in the log nor in `status`.
 
-**Important after an update:** Until now an adapter in the slave role always started the iNet Box emulation. It now has to be switched on once
-(`cfg set dev.inetbox on`, `cfg save`, `reboot`). Until then the adapter is passive and the iNet Box values in Home Assistant stay as they were. This also applies in
-**safe mode** (the defaults apply there, so all devices are off).
+The iNet Box emulation only runs once it is switched on (`cfg set dev.inetbox on`, `cfg save`, `reboot`). In **safe mode** the defaults apply, so all devices are off.
 
 The LIN line (baud rate, stop bits, checksum) is set by the slave device itself and cannot be configured. The keys `slave.baud`, `slave.stop` and
 `slave.checksum` only apply to the observer without an active slave device (section 5); with an active slave device they stay stored but have no effect, and `cfg set` points this out (like `master.*` with an active master device). `clock.from_cp` only takes effect while `dev.inetbox` is on and the adapter

@@ -63,7 +63,7 @@ Master devices run only when the adapter runs as **master**. If `dev.<id>` is se
 
 ## 4. USB debugger and the LIN line
 
-* **Without an active device** as before: `lin baud/brk/cs` and `master.*` set the line.
+* **Without an active device:** `lin baud/brk/cs` and `master.*` set the line.
 * **With an active device** the debugger takes over the line of the active devices (they all share it). `lin status` shows `line set by master device(s): <ids>`.
   `lin baud`, `lin brk bits|delim` and `lin cs` with a value are **refused** with a note (queries without a value still work).
   `cfg set master.baud` etc. stays **stored** but only takes effect when no device is active (a note appears with every such `cfg set`). The devices' values are **never**
@@ -75,7 +75,7 @@ Master devices run only when the adapter runs as **master**. If `dev.<id>` is se
 
 The adapter reports **active** master devices only. For **inactive** devices it publishes **empty retained messages** on the entities' discovery topics at every connect
 (as with `ota.mqtt` off). This removes earlier created entities from Home Assistant. Every active device appears as its own HA device.
-The device `dom_rc10` brings 12 entities (list in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10).
+The device `dom_rc10` brings 13 entities (list in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10).
 
 **MQTT topics:** A device that publishes values and accepts commands additionally inherits from `MqttDevice` (`main/master_device_mqtt.h`) and registers in its descriptor (`mqtt_of`). `MasterMqtt` creates
 its topics under `<base>/master/<id>/…`, subscribes to the commands, passes them on to the main loop and publishes the values (with retry when the broker does not accept). The device only knows suffixes such as `state` or `power/set`.
@@ -84,8 +84,8 @@ Interface and topics of the refrigerator: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNIT
 **RS485 (`CM`):** A device that can also be operated over RS485 additionally inherits from `Rs485Device` (`main/master_device_rs485.h`) and registers in its descriptor with a **fixed address** `rs485_id` (1..14, unique,
 never changes) and the hook `rs485_of`. The command `CM` ([RS485.en.md](RS485.en.md)) addresses the device through this number, the device defines its functions itself. Addresses: `dom_rc10` = 1. Master 0 is the adapter: `#:CM#` lists the active masters as a bit mask.
 
-**Open:** In **slave operation** this clean-up message is not sent yet (the Truma bridge runs there). Entities created by an earlier master run
-(e.g. those of the refrigerator) stay there until the adapter runs as master again and the device is switched off (`dev.<id>` off) and restarted.
+**Note:** While a slave emulation runs in slave operation (`dev.inetbox` on), this clean-up message is not sent. Entities created by an earlier master run
+(e.g. those of the refrigerator) then stay there until the adapter is restarted without a switched-on slave device (passive) or as master with the device switched off (`dev.<id>` off).
 
 ## 6. Scheduler
 

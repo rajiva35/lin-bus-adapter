@@ -19,7 +19,7 @@ Dometic-Kühlschrank RC 10.4). Das exakte Protokoll ist per Reverse Engineering 
 2. **Break** (Methode „Baudrate absenken“): Baudrate auf `Baudrate × 9 / Break-Bits` senken (bei 19200 Baud und 13,5 Bit: 12800 Baud), Byte `0x00` senden (9 dominante Bits),
    Baudrate zurück. Das Stoppbit des Trägerbytes bildet den Delimiter.
 3. Echo des Break-Bytes verwerfen, dann **Sync `0x55` + PID in einem Schreibaufruf**.
-4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware). Die Wartezeit ist Übertragungszeit der Bytes plus die Verzögerung des UART-Treibers (siehe unten) plus 5 ms Reserve. `lin trace` zeigt bei `ECHO_ERROR` die tatsächlich zurückgelesenen Bytes (`Echo empfangen=[00 55]`, bei keinem Byte `Echo empfangen=nichts` mit dem Pegel am RX-Pin, siehe unten).
+4. Echo prüfen (TX wird auf RX zurückgelesen): Abweichung = `ECHO_ERROR` (Kollision/Kurzschluss/kein Echo-Hardware). Die Wartezeit ist Übertragungszeit der Bytes plus die Verzögerung des UART-Treibers (siehe unten) plus 5 ms Reserve. Bei `ECHO_ERROR` steht in der Ausgabe, was tatsächlich zurückgelesen wurde (bei `lin hdr` und Geräten über `lin trace on`; `Echo empfangen=[00 55]`, bei keinem Byte `Echo empfangen=nichts` mit dem Pegel am RX-Pin, siehe unten).
 5. Je Typ: nur Header (`HEADER_ONLY`), Master sendet Daten + Prüfsumme (`PUBLISH`) oder Antwort des Slaves lesen (`SUBSCRIBE`).
 
 **Mehrere Aufträge in einem Bus-Auftrag:** `execute_pair(first, wait_ms, second)` (Senden, Pause, Lesen oder Senden) und `execute_sequence(steps)` (bis zu 8 Schritte, je mit einer Pause davor)
@@ -104,7 +104,7 @@ einwandfrei war (am Oszilloskop bestätigt). Beim Break selbst gab es keinen Feh
 
 Der Master stellt den RX-Timeout auf **1 Zeichen** (`uart_set_rx_timeout`, in `setup()` und nach `lin baud`) und rechnet diese Verzögerung in die Echo- und
 Antwortwartezeit ein. Die Ursache ist aus dem Code und dem Verhalten des Treibers abgeleitet.
-Falls `ECHO_ERROR` am Gerät bleibt, zeigt `lin trace`, was zurückgelesen wurde.
+Falls `ECHO_ERROR` am Gerät bleibt, zeigt die Ausgabe des Befehls (bei `lin hdr` und Geräten `lin trace on`), was zurückgelesen wurde.
 
 ### Echo-Prüfung aus (`lin echo off`)
 
@@ -112,12 +112,11 @@ Falls `ECHO_ERROR` am Gerät bleibt, zeigt `lin trace`, was zurückgelesen wurde
 das Echo (Sync + PID) deshalb trotzdem aus dem Empfangspuffer, wertet es aber nicht aus; ein Echo-Fehler entsteht dann nie. Fehlt das Echo (Aufbau ohne Rückleitung), sind die ersten empfangenen Bytes schon die Antwort und bleiben erhalten.
 Header ohne Antwort (`lin hdr`) und `PUBLISH` ändern sich nicht.
 
-**Früherer Fehler (behoben):** Früher blieb das Echo bei ausgeschalteter Prüfung im Puffer. Die Antwort begann dann mit `55 4C` (Sync + PID), die letzten beiden Datenbytes fehlten und die Prüfsumme
-stimmte nicht (`lin rx 0x0c 8` zeigte `[55 4C 22 01 02 05 00 00] … (erwartet 0xE7) -> CHECKSUM`). **Bekannte Grenze:** Ohne Echo-Hardware und mit ausgeschalteter Prüfung wird eine Antwort, die genau mit `0x55` und der PID beginnt, als Echo verbraucht (praktisch ausgeschlossen).
+**Bekannte Grenze:** Ohne Echo-Hardware und mit ausgeschalteter Prüfung wird eine Antwort, die genau mit `0x55` und der PID beginnt, als Echo verbraucht (praktisch ausgeschlossen).
 
 ### Echo-Fehler ohne Bytes: Pegel am RX-Pin
 
-Bei `ECHO_ERROR`, wenn **gar kein** Byte zurückkam, hält der Master den Pegel am RX-Pin im Fehlermoment fest. `lin trace` zeigt ihn hinter `Echo empfangen=nichts`:
+Bei `ECHO_ERROR`, wenn **gar kein** Byte zurückkam, hält der Master den Pegel am RX-Pin im Fehlermoment fest. Die Ausgabe zeigt ihn hinter `Echo empfangen=nichts` (bei `lin hdr` und Geräten über `lin trace on`):
 
 * `(RX-Pin low: Bus dauerhaft dominant oder Kurzschluss?)`: RX liegt dauerhaft auf Low, etwas hält den Bus dominant (anderes Gerät, Kurzschluss, Transceiver).
 * `(RX-Pin high: nichts empfangen)`: Der Bus ist frei, das gesendete Signal kam aber nicht zurück (z. B. Transceiver nicht aktiv, TX-Pfad).

@@ -39,19 +39,19 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)
   dometic_fridge.*, dometic_discovery.cpp  Dometic-Kühlschrank: Gerät (Status lesen, Schreiben mit SYNC-Impuls, MQTT) und HA-Discovery
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 0x1F0000 = 1984 KB)
-components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (update-external.sh), unverändert
-update-external.sh            Upstream laden, Patches anwenden, falls vorhanden (--check, --make-patch)
+components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (tools/update-external.sh), unverändert
 components/lin_slave/         Frame-Parser, Ringpuffer und Zeilenformat des Observers (nur Empfang), eigenständig
 components/lin_master/        LIN-Master (Break, Frames, Diagnose-Transport, Break-Testwerkzeug), eigenständig
 components/esphome_compat/    Dünne Shims für die wenigen ESPHome-Schnittstellen, die der Kern nutzt
                               (Logging, millis/micros, Component-Scheduler, CallbackManager, GPIO, UART-Wrapper)
 host_test/                    Host-Tests und Syntaxchecks (ohne ESP-IDF lauffähig)
-tools/                        rs485_test.py
+tools/                        rs485_test.py (RS485-Testclient), update-external.sh (Upstream laden, Patches anwenden, falls vorhanden:
+                              --check, --make-patch), check_texts.* und check_doc_language.* (Sprachprüfungen, laufen in run_tests.sh)
 docs/                         Dokumentation (Deutsch und Englisch)
 ```
 
 Thread-Modell (wie unter ESPHome): die zwei LIN-Tasks laufen auf **Core 0** (UART-Event-Task Priorität 24, LIN-Event-Task Priorität 2), Main-Loop und
-MQTT-Bridge auf **Core 1**. Befehle aus dem MQTT-Task werden an die Main-Loop übergeben, die Truma-Actions laufen also wie bisher ausschließlich dort.
+MQTT-Bridge auf **Core 1**. Befehle aus dem MQTT-Task werden an die Main-Loop übergeben, die Truma-Actions laufen also ausschließlich dort.
 Die RS485-Befehle `Ct` rufen die Uhr-Steuerung aus dem RS485-Task auf (die Truma-Action setzt nur ein atomares Flag).
 
 ## Namen und Präfixe

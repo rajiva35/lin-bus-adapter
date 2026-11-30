@@ -21,7 +21,7 @@
 | 1. Collect the protocol | baud rate, IDs, checksum, meaning of the bytes | community sources, manual, **observer/sniffer** of the adapter |
 | 2. Prepare the adapter | master role, parameters | `role`, `lin …`, `cfg …` |
 | 3. Check the bus | break, sync, echo, timing | `lin hdr`, oscilloscope |
-| 4. Read | slave answers, checksum and bytes plausible | `lin rx`, `lin trace` |
+| 4. Read | slave answers, checksum and bytes plausible | `lin rx` |
 | 5. Write | control frame works, device confirms | `lin tx`, `lin txrx` |
 | 6. Store values | configuration survives restart and OTA | `cfg save` |
 | 7. C++ device | status reading, write logic, MQTT autonomous | `MasterDevice` |
@@ -109,7 +109,7 @@ lin status              # counters: expect ok=100 echo=0
 
 * Every `lin hdr` resets the counters of `lin status` to 0. With a fixed count the adapter reports `Header test finished: N sent, M failed` at the end.
 * **`ECHO_ERROR`:** The adapter reads its own transmit data back on RX. If the echo is missing, something is wrong with the hardware (transceiver missing or defective, collision, short circuit).
-  `lin trace on` then shows the bytes that were actually read back (`echo rx=[00 55]`, `echo rx=none` if none). Use `lin echo off` only for experiments without a transceiver.
+  With `lin hdr`, `lin trace on` shows the bytes that were actually read back (`echo rx=[00 55]`, `echo rx=none` if none); console commands such as `lin rx` and `lin tx` print this in their own output. Use `lin echo off` only for experiments without a transceiver.
 * With an oscilloscope (trigger on the falling edge at the TX pin, 1 ms/div) at **19200 baud** (1 bit time = 52.1 µs):
   * Break low at least 13 bit times (specification: 677 µs), the adapter sends 13.5 bits = 703 µs by default. The Dometic source sends about 18 bits (937 µs).
   * Delimiter (high after the break) at least 1 bit time (52 µs).
@@ -127,7 +127,6 @@ lin status              # counters: expect ok=100 echo=0
 
 ```bash
 lin status                 # check the master configuration
-lin trace on               # log all following transactions (BEFORE the first lin rx)
 lin rx 0x0C 8              # request status (PID 0x4C, 8 data bytes)
 ```
 
@@ -332,7 +331,7 @@ that answers certain PIDs with given bytes; `test_dometic.cpp` simulates the ref
 | ☐ | Role `master`, `reboot`, `role` shows "active: master" |
 | ☐ | `lin status`: parameters as in phase 1 |
 | ☐ | `lin hdr` without echo errors (optionally with oscilloscope: break, delimiter, sync) |
-| ☐ | `lin trace on` + `lin rx` → plausible status frames, bits follow the changes on the device |
+| ☐ | `lin rx` → plausible status frames, bits follow the changes on the device |
 | ☐ | Control frames with SYNC: device takes over the change, status confirms |
 | ☐ | `cfg save`, test after `reboot` |
 | ☐ | `MasterDevice` implemented, host tests and mutation tests green, registered in `main` |
@@ -346,7 +345,7 @@ that answers certain PIDs with given bytes; `test_dometic.cpp` simulates the ref
 | Symptom | Likely cause | Remedy |
 |---|---|---|
 | `lin rx` → `TIMEOUT` or `CHECKSUM` | baud rate, checksum or break wrong | try `lin baud …`, `lin cs …`, `lin brk bits …` systematically |
-| `ECHO_ERROR` on every frame | transceiver/return path missing or defective (not the break) | `lin trace on` shows `echo rx=[…]`; check the hardware |
+| `ECHO_ERROR` on every frame | transceiver/return path missing or defective (not the break) | the output shows `echo rx=[…]` (with `lin hdr`: `lin trace on`); check the hardware |
 | Status arrives, values do not match (e.g. level always 0) | PID parity or byte order | try `lin cs enhanced-np`, compare raw bytes with the source |
 | Device sets **wrong** values after `lin tx` | bits specified by the device not taken from the status | read `lin rx` first, copy those bits into the control frame |
 | After restart or OTA the master is gone | role or `cfg` not saved | `role set master`, `reboot`; `cfg save` after parameter changes |

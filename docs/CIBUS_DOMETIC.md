@@ -92,19 +92,24 @@ Fehler und Diagnose des Masters (Echo, Prüfsumme) stehen in [LIN_MASTER.md](LIN
 
 ## Folgerungen für diesen Adapter
 
-1. Master-UART muss **19200 8N1** sein (bisher fest 9600 8N2): jetzt per Kconfig `LIN_MASTER_BAUD`/`LIN_MASTER_STOP_BITS`.
-2. Standard-Prüfsumme `enhanced` mit Paritäts-PID (geändert; `enhanced-np` bleibt wählbar).
-3. Der Break-Mechanismus („Baudrate absenken“) passt zur Quelle; bei 19200 Baud ergeben 13,5 Bit rechnerisch ca. 703 µs Low (Break-Baudrate 12800). Die Quelle sendet mit ca. 18 Bit (937 µs); falls der Kühlschrank den kürzeren Break nicht annimmt, `lin brk bits 18` probieren. Der Kühlschrank antwortet auf den Standard-Break von 13,5 Bit, `lin brk bits 18` ist nicht nötig.
+1. Der Master-UART ist **19200 8N1** (Kconfig `LIN_MASTER_BAUD`/`LIN_MASTER_STOP_BITS`, zur Laufzeit `master.baud`/`master.stop`).
+2. Standard-Prüfsumme `enhanced` mit Paritäts-PID (`enhanced-np` bleibt wählbar).
+3. Der Break-Mechanismus („Baudrate absenken“) passt zur Quelle; bei 19200 Baud ergeben 13,5 Bit rechnerisch ca. 703 µs Low (Break-Baudrate 12800). Die Quelle sendet mit ca. 18 Bit (937 µs). Der Kühlschrank antwortet auf den Standard-Break von 13,5 Bit; `lin brk bits 18` ist nur nötig, falls ein Gerät den kürzeren Break nicht annimmt.
 4. Das Gerät `dom_rc10` in der Registry ([MASTER_DEVICES.md](MASTER_DEVICES.md)) legt 19200 8N1 und die Frame-IDs 0x0B/0x0C fest, liest den Status (0x0C) alle 2 s und schreibt Änderungen mit dem SYNC-Impuls (0x0B). Einen zyklischen Heartbeat gibt es nicht. Zustand und Befehle per MQTT: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md). Über RS485 gibt es dieselben Funktionen rein passiv als `#:CM…#` (Master 1, [RS485.md](RS485.md)).
 5. Schreiben nur nach erfolgreichem Lesen des Status (Versorgungsbits werden von dort übernommen).
 
 ## Status mit dem Debugger lesen (nur lesen)
 
+Voraussetzung: Rolle Master (`role set master`, `reboot`), denn `lin` gibt es nur im Master-Betrieb.
+
 ```
 lin status
-lin rx 0x0C 8        # Status lesen; Erwartung: 8 Bytes, ok
-lin trace on
+lin rx 0x0C 8        # Status lesen; Erwartung: len=8 [8 Bytes] -> OK
 ```
+
+Ein Konsolenbefehl druckt sein Ergebnis selbst; `lin trace on` ändert daran nichts. Es zeigt nur Transaktionen anderer Quellen, z. B. den Status-Takt eines
+aktiven Geräts `dom_rc10`. Mit aktivem `dom_rc10` funktioniert `lin rx` weiter, nur `lin baud/brk/cs` mit einem Wert sind gesperrt
+([MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 4). Für Versuche mit anderen Leitungswerten das Gerät vorher ausschalten (`cfg set dev.dom_rc10 off`, `cfg save`, `reboot`).
 
 Erst wenn der Status plausibel kommt (Prüfsumme akzeptiert, Werte passen zum Display), Steuerbefehle (`lin tx 0x0B …`) versuchen. Ein Frame 0x0B ohne
 korrekte Statuswerte kann Betriebsart und Stufe verstellen. Zum Abgleich ggf. `lin cs enhanced-np` und andere Baudraten probieren; weicht der

@@ -138,11 +138,12 @@ menu "LIN-Bus-Adapter (lba)"
             prompt "LIN checksum"
             default LBA_TRUMA_LIN_CHECKSUM_V2
             config LBA_TRUMA_LIN_CHECKSUM_V2
-                bool "VERSION_2 (enhanced, default)"
+                bool "VERSION_2 (enhanced-np, default)"
             config LBA_TRUMA_LIN_CHECKSUM_V1
                 bool "VERSION_1 (classic)"
                 help
-                    Default value only. At runtime: cfg set slave.checksum classic|enhanced, cfg save.
+                    Default value only (iNet Box emulation and observer without a slave device). At runtime for the observer:
+                    cfg set slave.checksum classic|enhanced|enhanced-np, cfg save.
         endchoice
         config LBA_TRUMA_LIN_OBSERVER_MODE
             bool "Observer mode (listen only, send nothing)"

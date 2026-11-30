@@ -1,6 +1,8 @@
 # Slave-Devices
 
-Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet**, während ein anderer Teilnehmer der Master ist. Das erste und bisher einzige ist die
+[🇩🇪 Deutsch](SLAVE_DEVICES.md) | [🇬🇧 English](SLAVE_DEVICES.en.md)
+
+Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet**, während ein anderer Teilnehmer der Master ist. Das einzige ist die
 **iNet-Box-Emulation** (Kennung `inetbox`): Der Adapter meldet sich am CP Plus von Truma als iNet Box. Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
 [MASTER_DEVICES.md](MASTER_DEVICES.md).
 
@@ -29,9 +31,7 @@ Läuft der Adapter in der Rolle **Slave**, ist aber kein Slave-Device eingeschal
 Bustreiber (`LBA_LIN_CS_PIN`) schläft. WLAN, MQTT, RS485, USB-Konsole und OTA laufen weiter wie im Master-Betrieb ohne Geräte. Einen eigenen Hinweis
 dafür gibt es weder im Log noch in `status`.
 
-**Wichtig nach einem Update:** Bisher startete ein Adapter in der Rolle Slave immer die iNet-Box-Emulation. Jetzt muss sie einmal eingeschaltet werden
-(`cfg set dev.inetbox on`, `cfg save`, `reboot`). Bis dahin ist der Adapter passiv, und die Werte der iNet Box in Home Assistant bleiben stehen. Das gilt auch im
-**Safe Mode** (dort gelten die Standardwerte, also alle Geräte aus).
+Die iNet-Box-Emulation läuft erst, wenn sie eingeschaltet ist (`cfg set dev.inetbox on`, `cfg save`, `reboot`). Im **Safe Mode** gelten die Standardwerte, also alle Geräte aus.
 
 Die LIN-Leitung (Baudrate, Stoppbits, Prüfsumme) gibt das Slave-Gerät selbst vor und lässt sich nicht einstellen. Die Schlüssel `slave.baud`, `slave.stop` und
 `slave.checksum` gelten nur für den Observer ohne aktives Slave-Gerät (Abschnitt 5); bei aktivem Slave-Device bleiben sie gespeichert, wirken aber nicht, und `cfg set` weist darauf hin (wie `master.*` bei aktivem Master-Device). `clock.from_cp` wirkt nur, solange `dev.inetbox` eingeschaltet ist und der

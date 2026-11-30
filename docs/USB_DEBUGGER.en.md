@@ -95,7 +95,7 @@ Everything that depends on the vehicle or environment is set here and stored in 
 ([CONFIG.en.md](CONFIG.en.md)); pins, UART numbers, MQTT topic layout, discovery names and the OTA source stay fixed in the code.
 
 ```
-cfg                      all values (* = not saved, (default) = default value)
+cfg                      all values (* = not saved, (default) = default value; the dev.<id> switches carry (master device) or (slave device))
 cfg get <key>            value, help text, range, whether a reboot is needed
 cfg set <key> <value>    sets in RAM ONLY; spaces in the value are allowed, empty = ""
 cfg save                 writes the changed values to storage
@@ -140,9 +140,6 @@ via USB; `ota.token` is never shown.
 `master.*` can also be set in the slave role but only takes effect once the master runs; likewise `slave.*` in the master. With an active master device the line values (`master.baud/stop/checksum/brk_bits/delim`) stay stored but have no effect (a note appears when setting them). The role itself is stored in the
 NVS namespace `lba_role` (`role set …`). The RS485 baud rate is fixed.
 
-**Renaming:** The keys `truma.checksum` and `truma.observer` are now called `slave.checksum` and `slave.observer` (consistent with `master.*`). Values
-stored under the old names are not carried over and have to be set again.
-
 ### Setting up observer / sniffer
 
 1. Without an active slave device (default, `dev.inetbox` off) and in the slave role: `cfg set slave.observer on`, plus the line of the foreign bus, e.g.
@@ -182,7 +179,7 @@ internet and no NTP (e.g. a local Wi-Fi with a broker). With `clock.from_cp on` 
 
 * The NVS partition lies outside the OTA slots; an update does not change it. The configuration is only lost on `factory-reset` or a complete flash erase.
 * **Additive schema:** new keys get default values; unknown keys from another firmware are ignored. Key names are at most 15 characters long (NVS limit,
-  checked by the test). The rename `truma.*` → `slave.*` is the only exception; an older firmware after a rollback does not read the new names.
+  checked by the test).
 * On loading every value is checked; an invalid one falls back to its default individually and is reported in the log. Startup never aborts because of the
   configuration. If the configuration was written by a newer firmware a warning appears in the log.
 

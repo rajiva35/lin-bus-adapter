@@ -1,5 +1,7 @@
 # Sprachen der Firmware
 
+[🇩🇪 Deutsch](LANGUAGE.md) | [🇬🇧 English](LANGUAGE.en.md)
+
 Die Firmware gibt ihre Laufzeittexte (Konsole, `help`, Fehlermeldungen, Log) in der Sprache aus, die beim Bauen gewählt wurde. Verfügbar: **Englisch (`en`)** und **Deutsch (`de`)**. Es gibt keine Standardsprache: Man wählt die Sprache bei der Erstinstallation (passende Datei aus dem Release) und das Gerät bleibt bei OTA-Updates dabei. Diese Seite erklärt, wie das aufgebaut ist und wie man eine **neue Sprache** hinzufügt (Abschnitt 3). Englische Fassung: [LANGUAGE.en.md](LANGUAGE.en.md).
 
 ## 1. Wie es funktioniert

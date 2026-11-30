@@ -43,8 +43,6 @@ Ohne `rm sdkconfig` bleibt die alte Partitionstabelle („Single factory app“)
 erhalten, solange Offset und Größe gleich geblieben sind; im Zweifel vorher `esptool.py -p <Port> erase_flash` (löscht
 dann auch NVS).
 
-**Hinweis für Adapter in der Rolle Slave:** Die iNet-Box-Emulation (`inetbox`), die in der Rolle Slave bisher immer lief, ist nach diesem Update **aus** (Schalter `dev.inetbox`, Standard aus). Der Adapter läuft in der Rolle Slave dann passiv, bis man sie einschaltet: `cfg set dev.inetbox on`, `cfg save`, `reboot` (USB-Konsole, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)). Das Update selbst funktioniert unabhängig davon. Wer den Adapter nur per Fernzugriff erreicht, schaltet `dev.inetbox` vorher ein und speichert es (`cfg save`); der Wert bleibt über das Update erhalten.
-
 ## 3. Wie ein Update abläuft
 
 1. Ein Auslöser (RS485-Kommando, Konsolenbefehl oder MQTT-Button, Abschnitt 3.1) ruft `ota_start_url(url)` auf. Der Aufruf kehrt sofort zurück,
@@ -207,7 +205,7 @@ Die Firmware gibt es in mehreren Sprachen (Konsolen- und Logtexte; Auswahl zur C
 | `lin_bus_adapter-<code>.bin` | OTA-Image (nur die App). Das ist die Datei, die das Gerät lädt. |
 | `lin_bus_adapter-full-<code>.bin` | Gesamtimage (Bootloader, Partitionstabelle, otadata, App) für die Erstinstallation per USB, Flash-Adresse `0x0` (README). |
 
-Das Gerät lädt beim OTA-Update immer das Asset **seiner eigenen Sprache** (`LBA_GITHUB_ASSET_PREFIX` + `-` + `LBA_LANGUAGE_CODE` + `.bin`, zusammengesetzt im Code); es bleibt also in seiner Sprache. Ein Sprachwechsel geht nur per USB-Flash. Geräte, die noch mit dem früheren Namen `lin_bus_adapter.bin` gebaut wurden, finden das Asset nicht mehr und brauchen einmal einen USB-Flash.
+Das Gerät lädt beim OTA-Update immer das Asset **seiner eigenen Sprache** (`LBA_GITHUB_ASSET_PREFIX` + `-` + `LBA_LANGUAGE_CODE` + `.bin`, zusammengesetzt im Code); es bleibt also in seiner Sprache. Ein Sprachwechsel geht nur per USB-Flash.
 
 ## 7. Flashen neben OTA
 

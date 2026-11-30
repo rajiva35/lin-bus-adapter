@@ -31,7 +31,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
    freely wired hobby build. Who wants to install that in a vehicle, and how reliable does loose wiring stay in the long run?
    This project combines the firmware with a **solid hardware solution**: an adapter box in a proper enclosure that brings all connections to the outside
    (see [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md)).
-2. **Slave and master in one device.** Most projects are limited to the client side, i.e. the emulation of a Truma iNet box. The LIN bus (CI bus) can do much more,
+2. **Slave and master in one device.** Most projects are limited to the slave side, i.e. the emulation of a bus participant. The LIN bus (CI bus) can do much more,
    especially in master mode. The adapter handles **both roles**, selected simply by configuration over the USB interface.
 3. **A tool for protocol analysis.** The adapter is more than a box that controls external devices. The **USB debugger** for master and slave makes it a working tool for developers:
    it can **record the bus** (sniffer) and, as a freely controllable master, put **your own frames** on the bus.
@@ -47,7 +47,10 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 1. **Hardware** → [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md) (ESP32-WROOM + TJA1021) and wiring
 2. **Flash the firmware** → [First installation (USB flash)](#first-installation-usb-flash)
 3. **Set up Wi-Fi and MQTT** → in the USB console `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md))
-4. **Choose the role** → slave (Truma iNet-Box, default) or master (`role set master`)
+4. **Choose the role** → `role set master` (the adapter drives devices on the bus) or `role set slave` (the adapter emulates a device while another participant is the master), then `reboot`
+5. **Switch on a device** → No device is active from the factory; the adapter does nothing on the bus. `master list` and `slave list` show which devices the firmware knows.
+   Switch on the one you want: `cfg set dev.<id> on`, `cfg save`, `reboot`. Master devices run only in the master role, slave devices only in the slave role
+   ([MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md), [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md)). The adapter then provides the values via MQTT ([MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md)).
 
 ---
 
@@ -55,18 +58,16 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 
 **LIN bus adapter with MQTT, RS485 and USB debugger on an ESP32-WROOM** (ESP-IDF, no ESPHome).
 
-* **Truma iNet-Box emulation** (slave): control and monitoring of Truma Combi (gas/diesel), Vario Heat, boiler, timer, clock and Aventa air conditioner via
-  the CP Plus. The LIN core and the Truma application layer come from
-  [esphome-truma](https://github.com/havanti/esphome-truma), taken over unchanged
-  ([PORTIERUNG.en.md](docs/PORTIERUNG.en.md)).
+* **Slave devices:** the adapter emulates a device on the LIN bus while another participant is the master → [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md).
+  The LIN core and the associated application layer come from [esphome-truma](https://github.com/havanti/esphome-truma), taken over unchanged ([PORTIERUNG.en.md](docs/PORTIERUNG.en.md)).
 * **MQTT with Home Assistant discovery:** one topic per value, commands on `…/set`, acknowledgement on `command_result` →
   [MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md).
-* **LIN master:** the adapter can alternatively act as master to address devices on the CI bus (first the Dometic refrigerator) →
+* **Master devices:** the adapter can alternatively act as master to address devices on the CI bus → [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md),
   [LIN_MASTER.en.md](docs/LIN_MASTER.en.md). The role is selected via the USB console and signalled to the hardware via a switch pin (IO27).
 * **Sniffer:** the observer only listens, next to a slave device or alone with a freely adjustable baud rate, including on the bus of another master. The frames appear as INFO in the log ([LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md)).
 * **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, **pin debugger** (`pin`: change free GPIO pins, not saved), factory reset →
   [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
-* **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock, reboot, pin debugger, master devices such as the refrigerator) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
+* **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock, reboot, pin debugger, master devices) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
 * **Start protection:** after several crashes in a row the adapter starts in safe mode and ignores the saved configuration (nothing is deleted) → [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
 * **Clock without Wi-Fi/NTP:** set the CP Plus clock via RS485 (works without Wi-Fi), via MQTT (needs Wi-Fi and a broker, but no internet/NTP), or the other way round let the ESP clock follow the CP Plus.
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
@@ -125,10 +126,9 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 --before default_reset --after
 Open the USB console with a terminal program (baud rate according to the board) and check: `status`, `help`. Then set up Wi-Fi/MQTT and store it with `cfg save`
 ([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md)). Later updates are possible via OTA ([OTA.en.md](docs/OTA.en.md)). Back to factory settings: `factory-reset confirm`.
 
-**No device is active after flashing.** The adapter does nothing on the LIN bus until you switch on at least one device: a master device (master role,
+**No device is active after flashing.** The adapter does nothing on the LIN bus until you switch on at least one device (quick start, step 5): a master device (master role,
 [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md)) or a slave device (slave role, [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md)) with `cfg set dev.<id> on`, `cfg save`, `reboot`.
-`master` and `slave` in the USB console show which devices the firmware knows. This also applies to an adapter updated via OTA: a device that used to run
-automatically has to be switched on once.
+`master list` and `slave list` in the USB console show which devices the firmware knows; `cfg list` marks the `dev.<id>` switches as master or slave device.
 
 ---
 

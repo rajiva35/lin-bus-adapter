@@ -17,9 +17,9 @@
 
 „Original“ ist hier das ESPHome-Projekt [havanti/esphome-truma](https://github.com/havanti/esphome-truma) (Roland Zänger), ein Fork von
 [Fabian Schmidts esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox). Die Dateien in `components/truma_inetbox/` stammen von dort und lassen
-sich mit `update-external.sh` aktuell halten (Herkunft und Stand: `components/truma_inetbox/UPSTREAM.md`).
+sich mit `tools/update-external.sh` aktuell halten (Herkunft und Stand: `components/truma_inetbox/UPSTREAM.md`).
 
-Alle 28 Dateien sind **byteidentisch** zum Original (`cmp`-Vergleich). Der frühere Observer-Patch am Kern (drei Dateien) wurde entfernt (Abschnitt 3). Damit sind LIN-Zustandsmaschine, Timeouts, Checksummen, Antwortlogik, UART-Konfiguration
+Alle 28 Dateien sind **byteidentisch** zum Original (`cmp`-Vergleich). Der Observer liegt außerhalb des Kerns (Abschnitt 3). Damit sind LIN-Zustandsmaschine, Timeouts, Checksummen, Antwortlogik, UART-Konfiguration
 (9600 8N2), Task-Prioritäten/-Kerne und Stackgrößen identisch zum Original.
 
 Die ESPHome-Schnittstellen, die der Kern braucht, stellt `components/esphome_compat/` mit gleichem Verhalten
@@ -40,7 +40,7 @@ Der Kern ist unverändert. Der Observer (mitgehörte LIN-Frames als INFO im Log)
 | `components/lin_slave` | Frame-Parser (Parität, Prüfsumme classic/enhanced/enhanced-np, Frame-Anfang `00 55 <PID>`), Ringpuffer und Zeilenformat; ohne Abhängigkeit zu ESP-IDF |
 | `main/lin_observer_port.*` | ohne aktives Slave-Gerät: ein kleiner Lese-Task für den UART |
 
-Aktualisieren und Konflikte: Hinweise am Anfang von `update-external.sh` (`--check` prüft nur; `--make-patch` ist nur nötig, wenn im Kern wieder eigene
+Aktualisieren und Konflikte: Hinweise am Anfang von `tools/update-external.sh` (`--check` prüft nur; `--make-patch` ist nur nötig, wenn im Kern wieder eigene
 Änderungen stehen). Der Kern übersetzt mit den Log-Level-Stufen 0, 3, 5, 6 und 7.
 
 ### 3.2 UART-Komponente
@@ -120,19 +120,6 @@ nicht angefasst (der Kern ist unverändert). Beim Durchlesen fielen zwei Punkte 
 * **OTA-Auslöser:** Der OTA-Updater (siehe [OTA.md](OTA.md), Abschnitt 3.1) lässt sich per RS485 (`#:CO>#`), USB-Konsole (`ota start`) und per MQTT-Button (nur mit `ota.mqtt`) auslösen. Offen: eine `update`-Entity in Home Assistant mit „neue Version verfügbar“ (der Adapter müsste dafür die neueste Version abfragen).
 * TLS-Client-Zertifikate (nur Server-Prüfung über das CA-Bündel).
 
-## 8. Teststatus
+## 8. Tests
 
-| Prüfung | Ergebnis |
-|---|---|
-| LIN-Kern + Shims übersetzen (Log-Level 0, 3, 5, 6, 7) | ok (eine Warnung `unused-but-set`, im Original identisch) |
-| Bridge-Host-Test (echte `TrumaiNetBoxApp`) | ok (`host_test/run_tests.sh`) |
-| LIN-Bytestrom-Test (Break/Sync/PID, Heartbeat, Antwort + CRC, defekter Frame, falsche Parität) | ok (`host_test/run_tests.sh`), inklusive Byte-Abgriff für den Observer |
-| OTA-Logik (`ota_update.cpp`, nur Pull) gegen Fakes der IDF-API | ok (Mutationstests bestanden) |
-| Syntaxcheck `main.cpp`, `wifi.cpp`, `mqtt_esp.cpp`, `ota_update.cpp` gegen **eigene** API-Stubs | ok — prüft Tippfehler/Typen, **nicht** die tatsächliche ESP-IDF-API |
-| Build mit echtem ESP-IDF | lokal vom Autor durchgeführt (zuletzt gemeldet: Image 1.291.537 Byte), hier nicht möglich |
-| Test an ESP32 / CP Plus / Heizung, echtes OTA, echter Rollback | **nicht durchgeführt** |
-| Test gegen echte Home-Assistant-Instanz | **nicht durchgeführt** (Discovery-JSON ist strukturell geprüft: Wohlgeformtheit, eindeutige `unique_id`, größte Nachricht 990 Byte) |
-
-Am ehesten bei einem echten Build anzupassen: Signaturen der `esp-mqtt`-/`esp_netif_sntp`-Aufrufe in `mqtt_esp.cpp`
-und `wifi.cpp` sowie der `esp_https_ota`-/`esp_ota_*`-Aufrufe in `ota_update.cpp`, falls eine IDF-Version abweicht.
-(Der lokale Build des Autors lief zuletzt mit OTA, MQTT-Button und ID-Suffix durch; damit sind auch diese Dateien gegen eine echte IDF übersetzt, getestet ist am Gerät noch nichts davon.)
+Die automatischen Tests (Host-Tests für Kern, Bridge, Master, Slave, RS485, Konfiguration) laufen ohne ESP32: `host_test/run_tests.sh`, siehe [ENTWICKLUNG.md](ENTWICKLUNG.md), Abschnitt „Tests (ohne ESP32)“.

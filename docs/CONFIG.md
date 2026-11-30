@@ -11,8 +11,10 @@ USB-Konsole (`cfg set …`) geändert werden kann, steht in [USB_DEBUGGER.md](US
 rm -f sdkconfig            # nach Änderungen an sdkconfig.defaults/partitions.csv nötig (siehe OTA.md)
 idf.py set-target esp32
 idf.py menuconfig
-idf.py build flash monitor
+idf.py build
 ```
+
+Flashen mit `esptool.py`, nicht mit `idf.py flash`: [ENTWICKLUNG.md](ENTWICKLUNG.md), Abschnitt „Flashen beim Entwickeln“.
 
 Werte lassen sich auch vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.defaults.local` ablegen. Zugangsdaten (WLAN, MQTT) stehen **nicht** in `menuconfig`.
 
@@ -43,7 +45,7 @@ Werte lassen sich auch vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.defau
 | `LBA_TIMEZONE` | `CET-1CEST,M3.5.0,M10.5.0/3` | Standardwert für `tz` (Laufzeit: `cfg set tz …`). Die CP-Plus-Uhr wird mit **lokaler** Zeit gestellt |
 | `LBA_TRUMA_LIN_CHECKSUM_V1/_V2` | V2 (`enhanced-np`) | Standardwert für `slave.checksum` (Observer ohne Slave-Gerät) und Prüfsumme des Truma-Geräts (V1 = `classic`, V2 = `enhanced-np`) |
 | `LBA_TRUMA_LIN_OBSERVER_MODE` | nein | Standardwert für `slave.observer` |
-| `LBA_LANGUAGE` (Auswahl EN/DE), `LBA_LANGUAGE_CODE` (folgt der Auswahl) | keiner (Auswahl nötig) | Sprache der Laufzeittexte (Konsole, Log), zur Compilezeit. Der Sprachcode steht im Namen des OTA-Assets (siehe [OTA.md](OTA.md), „Sprachen und Asset-Namen“) |
+| `LBA_LANGUAGE` (Auswahl EN/DE), `LBA_LANGUAGE_CODE` (folgt der Auswahl) | EN (Vorgabe beim lokalen Build ohne Overlay; Releases je Sprache) | Sprache der Laufzeittexte (Konsole, Log), zur Compilezeit. Der Sprachcode steht im Namen des OTA-Assets (siehe [OTA.md](OTA.md), „Sprachen und Asset-Namen“) |
 | `LBA_OTA_URL`, `LBA_GITHUB_OTA_TOKEN`, `LBA_GITHUB_REPO`, `LBA_GITHUB_ASSET_PREFIX` | leer, leer, `rajiva35/lin-bus-adapter`, `lin_bus_adapter` (Asset: `<Präfix>-<Sprachcode>.bin`) | OTA-Quelle, **fest in der Firmware**. Token nie einchecken, nie in ein veröffentlichtes Image bauen (Details und Sicherheitshinweise: [OTA.md](OTA.md)). Zur Laufzeit hat `cfg set ota.token` Vorrang |
 | `LBA_OTA_VALIDATE_AFTER_S`, `LBA_OTA_REQUIRE_PROJECT_NAME`, `LBA_OTA_HTTP_TIMEOUT_MS` | 30, ja, 10000 | OTA-Bestätigung, Projektnamen-Prüfung, HTTP-Timeout |
 

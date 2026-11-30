@@ -1,5 +1,5 @@
 #!/bin/bash
-# tools/update-external.sh
+# update-external.sh
 # Lädt Dateien aus dem GitHub-Repository "havanti/esphome-truma" herunter, wendet die eigenen Patches aus patches/*.patch an
 # und aktualisiert erst danach die lokalen Kopien in components/truma_inetbox.
 #
@@ -19,7 +19,7 @@
 
 set -e
 
-PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"   # Projektordner = Elternordner von tools/
 COMPONENT_DIR="components/truma_inetbox"
 PATCH_DIR="$PROJECT_DIR/patches"
 PATCH_FILE="$PATCH_DIR/truma_observer_log.patch"
@@ -64,7 +64,7 @@ case "${1:-}" in
     ""|--update) MODE=update ;;
     --check) MODE=check ;;
     --make-patch) MODE=make-patch ;;
-    *) echo "Aufruf: $0 [--check | --make-patch]"; exit 1 ;;
+    *) echo "Aufruf: tools/update-external.sh [--check | --make-patch]"; exit 1 ;;
 esac
 
 command -v git  > /dev/null 2>&1 || { echo "Fehler: git wird für das Anwenden der Patches gebraucht."; exit 1; }
@@ -207,14 +207,15 @@ SHA="$(curl -fsSL "https://api.github.com/repos/$GITHUB_REPO/commits/$BRANCH" 2>
     echo ""
     echo "## Eigene Änderungen (Patches)"
     echo ""
-    if [ -d "$PATCH_DIR" ]; then
+    if ls "$PATCH_DIR"/*.patch > /dev/null 2>&1; then
         for p in "$PATCH_DIR"/*.patch; do
-            [ -f "$p" ] || continue
             echo "* \`patches/$(basename "$p")\`: $(sed -n 's#^+++ b/##p' "$p" | sed 's/[[:space:]].*//' | tr '\n' ' ')"
         done
+        echo ""
+        echo "Die geänderten Stellen sind im Code mit \`// LBA:\` markiert. Alle anderen Upstream-Dateien sind unverändert."
+    else
+        echo "Keine. Alle Upstream-Dateien in diesem Ordner sind unverändert (es gibt keinen Ordner \`patches/\`)."
     fi
-    echo ""
-    echo "Die geänderten Stellen sind im Code mit \`// LBA:\` markiert. Alle anderen Dateien sind unverändert von Upstream."
     echo "Bei Konflikten beim Aktualisieren: Hinweise am Anfang von \`tools/update-external.sh\`."
 } > "$PROJECT_DIR/$COMPONENT_DIR/UPSTREAM.md"
 
