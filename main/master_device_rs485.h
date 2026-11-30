@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #pragma once
 // RS485-Schnittstelle eines Master-Geräts (allgemein, nicht gerätespezifisch), Gegenstück zu MqttDevice (master_device_mqtt.h).
 // Das Gerät meldet sich in seinem Descriptor (MasterDeviceDesc::rs485_id + rs485_of). Der RS485-Befehl CM (rs485_commands.*) adressiert es

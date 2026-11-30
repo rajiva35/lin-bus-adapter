@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 // Scheduler des LIN-Masters: Geräte melden mit next(), was sie als Nächstes auf dem Bus wollen; hier wird ausgewählt, ausgeführt und
 // gezählt. Der Bus-Mutex (execute/execute_sequence) und das Timing der einzelnen Frames bleiben unverändert in lin_master.cpp.
 #include <algorithm>

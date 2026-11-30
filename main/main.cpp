@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 // lin_bus_adapter: LIN-Bus-Adapter auf ESP32 (ESP-IDF, kein ESPHome) mit wählbarer Rolle.
 //
 //   Rolle SLAVE   Truma iNet-Box-Emulation (LIN-Slave) mit MQTT-Bridge zum CP Plus

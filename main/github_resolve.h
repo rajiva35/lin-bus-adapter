@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #pragma once
 // Löst bei einem privaten GitHub-Repository die Download-URL des Firmware-Assets auf (Ablauf: github_asset.h).
 // Blockiert (zwei kurze HTTPS-Anfragen, jeweils höchstens LBA_OTA_HTTP_TIMEOUT_MS); nur aus dem OTA-Task aufrufen, nicht aus Event-/Loop-Tasks.

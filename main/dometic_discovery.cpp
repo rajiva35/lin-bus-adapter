@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 // Home-Assistant-Discovery des Dometic-Kühlschranks: ein eigenes Gerät (via_device = der Adapter) mit den Entitäten unten.
 // Alle Werte kommen aus einem retained JSON (<base>/master/dom_rc10/state), Befehle gehen auf <base>/master/dom_rc10/<name>/set.
 // lock, c_mode, sync und page stehen nur im JSON, sie haben keine Entität. Der Fehlercode ist eine Diagnose-Entität, der Fehlertext nicht.

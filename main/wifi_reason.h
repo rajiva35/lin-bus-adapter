@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #pragma once
 #include "lba_text.h"
 // Klartext zum Trennungsgrund des WLAN (wifi_event_sta_disconnected_t.reason, Werte wie in esp_wifi_types.h).

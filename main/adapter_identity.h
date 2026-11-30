@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #pragma once
 // Kennung des Adapters im Netz (MQTT-Topics, Home-Assistant-Node-ID, MQTT-Client-ID, Hostname). Mit Konfigurationsschlüssel
 // id.suffix lassen sich mehrere Adapter an einem Broker betreiben, ohne die Firmware neu zu bauen (und ohne dass ein OTA es überschreibt):

@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #pragma once
 // Version des LIN-Bus-Adapters (Hardware-/Adapter-Version). Steht in Home Assistant als hw_version und in der Ausgabe von "status".
 // Die Image-Version (PROJECT_VER aus CMakeLists.txt) steht dagegen auf MQTT unter <base>/info/version und als sw_version.
