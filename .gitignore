@@ -1,5 +1,6 @@
 # Build artifacts
 build/
+dist/
 *.o
 *.elf
 *.bin
@@ -17,6 +18,7 @@ partition_table/
 sdkconfig
 sdkconfig.old
 sdkconfig.local
+sdkconfig.user.bak
 
 # IDE / editor
 .upstream-new/
