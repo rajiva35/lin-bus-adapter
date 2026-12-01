@@ -32,7 +32,7 @@ Die Seite beschreibt außerdem die Schnittstellen und die beiden Rollen am LIN-B
 
 | Nr. | Komponente | Modell / Hinweis |
 |---|---|---|
-| 1 | Platine (inkl. U3, IC1) | [Eco PCB](https://shop.biber-mania.eu/?sRef=GitHub) oder [Pro PCB inkl. U3 und IC1](https://shop.biber-mania.eu/?sRef=GitHub) |
+| 1 | Platine (inkl. U3, IC1) | [Eco PCB](https://shop.biber-mania.eu/de/25/lin-bus-adapter-modul-eco-platine?sRef=GitHub) oder [Pro PCB inkl. U3 und IC1](https://shop.biber-mania.eu/de/26/lin-bus-adapter-modul-pro-platine?sRef=GitHub) |
 | 2 | ESP32 Mini | WROOM-32 (4MB), <https://link.amazon/B0egIELUL> \* |
 | 3 | Kleinteile laut Bestückungsplan | z. B. [Reichelt-Warenkorb](https://www.reichelt.de/my/2403999) (bei Pro PCB ohne IC1) |
 | 4 | Kabel | Litze ≥ 0,5 mm², verschiedene Farben empfohlen |

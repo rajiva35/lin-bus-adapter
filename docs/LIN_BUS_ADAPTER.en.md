@@ -32,7 +32,7 @@ The page also describes the interfaces and the two roles on the LIN bus. Individ
 
 | No. | Component | Model / note |
 |---|---|---|
-| 1 | PCB (incl. U3, IC1) | [Eco PCB](https://shop.biber-mania.eu/?sRef=GitHub) or [Pro PCB incl. U3 und IC1](https://shop.biber-mania.eu/?sRef=GitHub) |
+| 1 | PCB (incl. U3, IC1) | [Eco PCB](https://shop.biber-mania.eu/en/25/lin-bus-adapter-module-eco-pcb?sRef=GitHub) or [Pro PCB incl. U3 und IC1](https://shop.biber-mania.eu/en/26/lin-bus-adapter-modul-pro-pcb?sRef=GitHub) |
 | 2 | ESP32 Mini | WROOM-32 (4MB), <https://link.amazon/B0egIELUL> \* |
 | 3 | Small parts according to the assembly plan | e.g. [Reichelt shopping cart](https://www.reichelt.de/my/2403999) (with Pro PCB without IC1)|
 | 4 | Cable | stranded wire ≥ 0.5 mm², different colours recommended |
