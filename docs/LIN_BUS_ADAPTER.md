@@ -146,6 +146,18 @@ Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. 
      │  └──────── Pin 4: LIN bus signal ← LBA => LIN (oder alde.tap_pin mit zweitem TJA1021 - nur RX)
      └─────────── Pin 5: 12V Versorgung (LBA => +12V)
 ```
+
+
+### LIN Bus adapter → Tap-Pin Anschluss ohne zweiten TJA1021
+
+<img src="./images/Tap-Pin.png" alt="Tap Pin Alternative">
+
+| Bauteil | Wert |
+|---|---|
+| R1 | 10 kΩ |
+| R2 | 22 kΩ |
+| D1 | Z-Diode 3,3V |
+
 ---
 
 ## Sicherheitshinweise

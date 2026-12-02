@@ -146,6 +146,18 @@ The LIN bus adapter is connected in **parallel** to the LIN bus, just like an ac
      │  └──────── Pin 4: LIN bus signal ← LBA => LIN (or alde.tap_pin with 2nd TJA1021 - RX-Only)
      └─────────── Pin 5: 12V supply (LBA => +12V)
 ```
+
+
+### LIN Bus adapter → Tap-Pin Connection without 2nd TJA1021
+
+<img src="./images/Tap-Pin.png" alt="Tap Pin Alternative">
+
+| Part | Value |
+|---|---|
+| R1 | 10 kΩ |
+| R2 | 22 kΩ |
+| D1 | Z-Diode 3,3V |
+
 ---
 
 ## Safety notes
