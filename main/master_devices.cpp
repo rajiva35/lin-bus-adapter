@@ -5,6 +5,7 @@
 
 #include "master_devices.h"
 
+#include "alde_ci.h"
 #include "dometic_fridge.h"
 
 namespace lin_bus_adapter {
@@ -12,6 +13,8 @@ namespace lin_bus_adapter {
 const MasterTable &master_device_table() {
   static const MasterTable t = {
       &dometic_rc10_desc(),
+      &alde_3020_desc(),
+      &alde_3030p_desc(),
   };
   return t;
 }

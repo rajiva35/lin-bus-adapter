@@ -454,3 +454,66 @@ mosquitto_pub -t lin_bus_adapter/master/dom_rc10/power/set   -m OFF
 mosquitto_pub -t lin_bus_adapter/master/dom_rc10/mode/set    -m silent
 mosquitto_pub -t lin_bus_adapter/master/dom_rc10/setting/set -m 4
 ```
+
+### Alde Compact 3020 / 3030 Plus (`master/alde_3020/…`, `master/alde_3030p/…`)
+
+Beide Geräte haben dieselben Topics; sie schließen sich gegenseitig aus (eine Heizung). Der Adapter liest den Status (Frame `0x1B`) jede Sekunde und veröffentlicht Änderungen. Antwortet die Heizung dreimal in Folge nicht, ist sie `offline`;
+mit dem ersten gültigen Status wieder `online`. Solange sie offline ist, geht jedem Lesen der Anmeldeframe voraus. Frames, Annahmen und Unterschiede der Modelle: [CIBUS_ALDE.md](CIBUS_ALDE.md). **Beide Geräte sind am Bus ungetestet.**
+
+Beispiel für `state` (3030 Plus):
+
+```json
+{"status":{"panel_on":true,"zone1_temp":21.5,"zone1_setpoint":20.0,"outdoor_temp":5.0,"gas_on":false,"gas_valve_open":false,"electric_power":"off","water_mode":"normal","pump_running":true,"ac_available":true,"error":false},
+ "diagnostics":{"alive":"online","panel_busy":false}}
+```
+
+| Feld | Werte |
+|---|---|
+| `status.panel_on` | `true` = Panel an |
+| `status.zone1_temp`, `status.outdoor_temp` | Grad Celsius, `null` ohne gültigen Wert (kein Fühler, außerhalb des Bereichs) |
+| `status.zone1_setpoint` | Sollwert 5,0 bis 30,0 in 0,5-Schritten, `null` ohne gültigen Wert |
+| `status.gas_on` | Gas angefordert |
+| `status.gas_valve_open` | Rückmeldung der Heizung (nicht schreibbar) |
+| `status.electric_power` | `off`, `1kW`, `2kW`, `3kW` |
+| `status.water_mode` | `off`, `normal`, `boost`, nur 3020 zusätzlich `auto` (bei der 3030 Plus zählt ein gelesenes Auto als `normal`) |
+| `status.pump_running`, `status.ac_available`, `status.error` | Pumpe läuft, Netzspannung (AC) vorhanden, Fehler (ohne Code) |
+| `status.zone2_temp`, `status.zone2_setpoint`, `status.ac_auto` | **nur 3020** |
+| `diagnostics.alive` | `online` / `offline` (wie `availability`; bei `offline` stehen in `status` die zuletzt gelesenen Werte) |
+| `diagnostics.panel_busy` | Panel beschäftigt (nur lesen) |
+
+Befehle:
+
+| Topic | Payload | Wirkung |
+|---|---|---|
+| `panel/set` | `ON`, `OFF` | Panel ein- oder ausschalten |
+| `setpoint/set` | `5` bis `30`, nur Vielfache von 0,5 (`20`, `20.5`) | Sollwert Zone 1 |
+| `gas/set` | `ON`, `OFF` | Gas anfordern |
+| `electric/set` | `off`, `1kW`, `2kW`, `3kW` (auch `0` bis `3`) | Elektro-Leistung |
+| `water/set` | `off`, `normal`, `boost`, nur 3020 auch `auto` | Warmwasser |
+| `setpoint2/set` | wie `setpoint/set` | Sollwert Zone 2 (**nur 3020**) |
+| `ac_auto/set` | `ON`, `OFF` | AC-Automatik (**nur 3020**) |
+
+Ablauf eines Befehls: Der Adapter liest zuerst den Status frisch, ändert nur das Gewünschte, sendet den kompletten Steuerframe und liest nach 300 ms zur Kontrolle zurück (höchstens drei Versuche). Mehrere Befehle kurz hintereinander werden zu einem
+Frame zusammengefasst. Ist der Zielwert schon erreicht, wird nichts geschrieben und mit `OK` quittiert. Der Adapter sendet nie von selbst (kein Heartbeat).
+
+Gründe bei `ERROR`:
+
+| Grund | Bedeutung |
+|---|---|
+| `offline` | Die Heizung antwortet nicht; es wird nichts auf Vorrat gehalten |
+| `invalid value` | Payload ungültig (z. B. `setpoint/set` mit `20.3` oder `31`) |
+| `not supported` | Wert gibt es bei diesem Modell nicht (`water/set` mit `auto` bei der 3030 Plus) |
+| `no status` | Der frische Status vor dem Schreiben konnte nicht gelesen werden; es wurde nichts geschrieben |
+| `bus error` | Der Steuerframe ging nach drei Versuchen nicht auf den Bus |
+| `not applied` | Nach drei Versuchen meldet die Heizung den Wert nicht |
+
+**Home-Assistant-Entitäten** (Gerät „Alde Compact 3020“ bzw. „Alde Compact 3030 Plus“; 3020: 17, 3030 Plus: 14):
+
+| Typ | Name | Quelle |
+|---|---|---|
+| Switch | Panel, Gas, (3020: AC auto) | `status.panel_on`, `status.gas_on`, `status.ac_auto`; Befehle `panel/set`, `gas/set`, `ac_auto/set` |
+| Number | Setpoint, (3020: Setpoint zone 2) | `status.zone1_setpoint`, `status.zone2_setpoint`; 5 bis 30 °C, Schritt 0,5 |
+| Select | Electric power, Water mode | `status.electric_power`, `status.water_mode`; Befehle `electric/set`, `water/set` |
+| Sensor | Temperature, Outdoor temperature, (3020: Temperature zone 2) | `status.zone1_temp`, `status.outdoor_temp`, `status.zone2_temp` |
+| Binary Sensor | Gas valve open (`mdi:valve`), Pump running (`mdi:pump`), AC power available, Error, Panel busy (Diagnose), Online | `status.gas_valve_open`, `status.pump_running`, `status.ac_available`, `status.error`, `diagnostics.panel_busy`, `diagnostics.alive` |
+| Binary Sensor | LIN bus fault (Diagnose) | `lin/bus_fault` dieses Geräts |

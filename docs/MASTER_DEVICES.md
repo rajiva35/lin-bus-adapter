@@ -24,9 +24,15 @@ master list <id>       ein Gerät mit Einstellung und Scheduler-Zählern
 Beispiel:
 
 ```
-1 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
+3 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
 dom_rc10  Dometic RC 10  v0.1.0
   Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
+  Zustand: aus
+alde_3020  Alde Compact 3020  v0.1.0
+  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x1A 0x1B
+  Zustand: aus
+alde_3030p  Alde Compact 3030 Plus  v0.1.0
+  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x1A 0x1B
   Zustand: aus
 ```
 
@@ -75,14 +81,14 @@ Bus-Prüfung abgelehnt), zeigt `master list` `an, nicht gestartet (Adapter läuf
 
 Der Adapter meldet **nur aktive** Master-Devices. Für **inaktive** Geräte veröffentlicht er bei jedem Verbinden **leere retained Nachrichten** auf den Discovery-Topics
 der Entitäten (wie bei `ota.mqtt` aus). So verschwinden früher angelegte Entitäten aus Home Assistant. Jedes aktive Gerät erscheint als eigenes HA-Gerät.
-Das Gerät `dom_rc10` bringt 13 Entitäten mit (Liste in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
+Das Gerät `dom_rc10` bringt 13 Entitäten mit, `alde_3020` 17 und `alde_3030p` 14 (Listen in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
 
 **MQTT-Topics:** Ein Gerät, das Werte veröffentlicht und Befehle annimmt, erbt zusätzlich von `MqttDevice` (`main/master_device_mqtt.h`) und meldet sich im Descriptor (`mqtt_of`). `MasterMqtt` legt
 seine Topics unter `<base>/master/<id>/…` an, abonniert die Befehle, reicht sie in die Main-Loop weiter und veröffentlicht die Werte (mit Wiederholung, wenn der Broker nicht annimmt). Das Gerät kennt nur Endstücke wie `state` oder `power/set`.
 Schnittstelle und Topics des Kühlschranks: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10.
 
 **RS485 (`CM`):** Ein Gerät, das sich auch über RS485 bedienen lässt, erbt zusätzlich von `Rs485Device` (`main/master_device_rs485.h`) und meldet sich im Descriptor mit einer **festen Adresse** `rs485_id` (1..14, eindeutig,
-ändert sich nie) und dem Hook `rs485_of`. Der Befehl `CM` ([RS485.md](RS485.md)) adressiert das Gerät über diese Nummer, das Gerät legt seine Funktionen selbst fest. Adressen: `dom_rc10` = 1. Master 0 ist der Adapter: `#:CM#` listet die aktiven Master als Bitmaske.
+ändert sich nie) und dem Hook `rs485_of`. Der Befehl `CM` ([RS485.md](RS485.md)) adressiert das Gerät über diese Nummer, das Gerät legt seine Funktionen selbst fest. Adressen: `dom_rc10` = 1, `alde_3020` = 2, `alde_3030p` = 3. Master 0 ist der Adapter: `#:CM#` listet die aktiven Master als Bitmaske.
 
 **Hinweis:** Läuft im Slave-Betrieb eine Slave-Emulation (`dev.inetbox` an), wird diese Aufräum-Nachricht nicht gesendet. Entitäten, die ein früherer Master-Lauf angelegt hat
 (z. B. die des Kühlschranks), bleiben dann stehen, bis der Adapter ohne eingeschaltetes Slave-Device (passiv) oder als Master mit ausgeschaltetem Gerät (`dev.<id>` aus) neu gestartet ist.
@@ -111,6 +117,9 @@ Der Debugger ruft `execute()` weiter direkt auf (Bus-Mutex) und ist kein Gerät 
 | `main/dometic_proto.*` | Dometic-Kühlschrank: Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Fehlertexte, JSON, RS485-Statuswort) |
 | `main/dometic_fridge.*` | Gerät `dom_rc10`: Profil und IDs als `constexpr`, Status lesen, Schreiben mit SYNC-Impuls, `MqttDevice`, `Rs485Device` |
 | `main/dometic_discovery.cpp` | Home-Assistant-Discovery des Kühlschranks |
+| `main/alde_proto.*` | Alde-Heizung (CI-Bus): Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Anmeldeframe, Eingaben, JSON, RS485-Statuswort), siehe [CIBUS_ALDE.md](CIBUS_ALDE.md) |
+| `main/alde_ci.*` | Geräte `alde_3020` und `alde_3030p`: ein Code, zwei Descriptoren (gleiche Frame-IDs, schließen sich aus); Anmelden, Lesen, Lesen-Ändern-Schreiben mit Rücklesen, `MqttDevice`, `Rs485Device` |
+| `main/alde_discovery.cpp` | Home-Assistant-Discovery der Alde-Heizung (3020: 17, 3030 Plus: 14 Entitäten) |
 | `main/master_commands.*` | Konsolenbefehl `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, Frame-ID-Masken |
 | `components/lin_master/lin_scheduler.cpp` | Scheduler, Zähler |
