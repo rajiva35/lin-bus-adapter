@@ -12,7 +12,9 @@
 // eingeschaltet, schaltet der Nachher-Hook (slave_enable_after_set) das bisher eingeschaltete aus. Beim Start gewinnt, falls im NVS dennoch
 // mehrere an sind, das erste der Tabelle. Ohne aktives Slave-Gerät ist der Adapter in der Slave-Rolle passiv (kein LIN-Stack).
 //
-// Kennungen sind über die Master- UND die Slave-Tabelle eindeutig, weil "dev.<id>" ein gemeinsamer Namensraum ist (device_ids_unique).
+// Kennungen sind je Tabelle eindeutig. Dieselbe Kennung darf in der Master- und in der Slave-Tabelle stehen, wenn es dasselbe Gerät ist (gleicher
+// Anzeigename): "dev.<id>" ist ein gemeinsamer Namensraum, der Schlüssel gilt dann in beiden Rollen (CFG_BOTH, siehe add_device_cfg_key) und die
+// Rolle des Adapters entscheidet, was der Schalter bedeutet (Master: CI-Master-Gerät; Slave: Slave-Gerät).
 // Reine Logik ohne ESP-IDF (host-testbar); die Tabelle der echten Geräte steht in slave_devices.cpp.
 #include <cstddef>
 #include <cstdint>
@@ -38,29 +40,40 @@ struct SlaveProfile {
   SlaveChecksum checksum = SlaveChecksum::ENHANCED;
 };
 
+// Art des Slave-Geräts: TX_STACK = vollständiger Slave-Stack (besitzt UART und Bustreiber, antwortet auf dem Bus, zum Beispiel inetbox);
+// RX_ONLY = reiner Empfänger: UART und Bustreiber werden nur zum Lesen betrieben (nichts wird gesendet, IO27 hochohmig), die Bytes laufen über
+// den Observer (Ring, Frame-Parser) in einen Dekoder. Der Observer läuft dabei immer, unabhängig von slave.observer (das schaltet nur das Log).
+enum class SlaveKind : uint8_t { TX_STACK, RX_ONLY };
+
 struct SlaveDeviceDesc {
-  const char *id;       // z. B. "inetbox": Konfiguration (dev.<id>), später MQTT-Topics (<base>/slave/<id>/...)
+  const char *id;       // z. B. "inetbox": Konfiguration (dev.<id>), MQTT-Topics (<base>/slave/<id>/...)
   const char *name;     // Anzeigename
   const char *version;  // Version des Geräte-Codes
   SlaveProfile profile;
+  SlaveKind kind = SlaveKind::TX_STACK;
 };
 
 using SlaveTable = std::vector<const SlaveDeviceDesc *>;
 
 inline std::string slave_enable_key(const std::string &id) { return "dev." + id; }
 
-// Prüft die Tabelle (Kennungen gültig und eindeutig, Name/Version vorhanden, Profil plausibel) und, wenn masters angegeben ist, dass keine
-// Kennung auch in der Master-Tabelle vorkommt. false + err.
+// Prüft die Tabelle (Kennungen gültig und je Tabelle eindeutig, Name/Version vorhanden, Profil plausibel) und, wenn masters angegeben ist, dass
+// eine Kennung, die auch in der Master-Tabelle steht, denselben Anzeigenamen hat (dasselbe Gerät, sonst Namenskonflikt). false + err.
 bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::string *err);
 
-// Hängt je Gerät den Schalter "dev.<id>" (BOOL, Standard aus, Neustart nötig, nur Slave) an die Schlüsseltabelle an.
+// Hängt je Gerät den Schalter "dev.<id>" (BOOL, Standard aus, Neustart nötig, Slave; bei gleicher Kennung in der Master-Tabelle Master und Slave) an.
 void append_slave_cfg_keys(std::vector<CfgKey> *keys, const SlaveTable &t);
+
+// Steht die Kennung in beiden Tabellen? Dann läuft das Gerät in beiden Rollen (nur anders), und Hinweise "läuft in dieser Rolle nicht" entfallen.
+bool device_id_shared(const std::string &id, const MasterTable &masters, const SlaveTable &slaves);
 
 std::string slave_line_text(const SlaveProfile &p);  // z. B. "9600 8N2, enhanced"
 
 // Nachher-Hook für Config::add_after_set: Wird dev.<slave> eingeschaltet, werden alle anderen Slave-Schalter im RAM ausgeschaltet.
 // Rückgabe = Hinweis für die Konsole (eine Zeile je ausgeschaltetem Gerät), sonst leer. Ausschalten und fremde Schlüssel: nichts.
-std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized);
+// slave_role = die gewählte Rolle ist Slave. Nur dann gilt die Ausschließlichkeit: In der Master-Rolle laufen keine Slave-Geräte, und weil ein
+// Schalter mit gemeinsamer Kennung dort das Master-Gerät ist, dürfte das Einschalten eines Slave-Schalters ihn sonst ungewollt ausschalten.
+std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized, bool slave_role = true);
 
 // Hinweis für die Konsole beim Setzen von slave.baud/slave.stop/slave.checksum: Ist ein Slave-Gerät eingeschaltet, gibt es die Leitung vor und diese
 // Werte (nur für einen Observer ohne Slave-Gerät) wirken nicht, sie bleiben aber gespeichert (wie master.* bei aktivem Master-Gerät). Leer, wenn

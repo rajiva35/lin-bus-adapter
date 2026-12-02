@@ -128,3 +128,5 @@ The **id** has 1..11 characters from `a-z 0-9 _` (starting with a letter) becaus
 device breaks the build for an id that is too long.
 
 The switch lives in its own namespace `dev.`; the ids are fixed in the source code. A device key therefore cannot collide with `wifi.enable`, `mqtt.enable` or any other fixed key. A fixed key with the prefix `dev.` is therefore not allowed.
+
+The switch applies to the master role (`cfg list`: "(master device)"). If the same id also appears in the slave table (the same device), it applies in both roles ("(master and slave device)"), see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md).

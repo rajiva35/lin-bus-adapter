@@ -18,6 +18,8 @@ void LinObserver::configure(lin::FrameChecksum cs, uint32_t baud, uint8_t stop_b
   parser_.set_callback([this](const lin::ObservedFrame &f) {
     if (sink_)
       sink_(lin::format_frame_line(f));
+    if (frame_sink_ && f.status == lin::FrameStatus::VALID)  // ein Dekoder bekommt nur gesicherte Frames
+      frame_sink_(f);
   });
   configured_ = true;
 }

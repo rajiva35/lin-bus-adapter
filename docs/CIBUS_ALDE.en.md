@@ -105,7 +105,7 @@ None of this is verified on a device. The "Check" column says how to tell.
 
 ## 7. Internal bus (9600 baud): findings, not implemented
 
-From community captures (3020 HE) and the 3030 reference project. For the adapter a **receive-only observer** on a free pin is planned (later, see below); there is no code for it so far.
+From community captures (3020 HE) and the 3030 reference project. For the adapter a **receive-only observer** is planned (see below); there is no code for it so far.
 
 - The frames differ per model: the 3020 HE shows `03, 04, 05, 06, 07, 13, 15, 16, 1B, 3C`, the 3030 Plus has only `0x15` decoded. **Same ID, different content** (e.g. `0x15`).
 - Temperatures of the 3020 HE are 16 bit little-endian in **tenths of a kelvin** (`0x0B72` = 20.0 °C, `0x0AAA` = 0 °C, `0x0D34` = 65 °C). The 3030 Plus reports glycol and hot water in 0.1 °C.
@@ -113,8 +113,17 @@ From community captures (3020 HE) and the 3030 reference project. For the adapte
 - Hypotheses: ID `0x15` bytes 4–5 = 2300 → 230.0 V; `0x7FFF` = invalid.
 - Contradictions in the capture: frame `0x16` byte 6 (`31`, `45` or `59`), comment column shifted. Frames without checksum. Device and bus of the captures are unknown.
 
-**Plan (not implemented yet):** an optional observer input on the Alde master device. `slave.observer` stays the slave sniffer; the pin comes from a setting (default off) and is only looked at
-while the Alde master is active. The values appear, as with `inetbox`, only after frames have been recognised.
+**Plan (not implemented yet):** a decoder for the internal bus only receives valid frames (the observer's parser checks parity and checksum) and does not know where the bytes come from. It uses the same
+ids as the CI master devices (`alde_3020`, `alde_3030p`, the same switch `dev.<id>`), the role of the adapter decides:
+
+| Role | Switch | Input | Topics |
+|---|---|---|---|
+| Master | `dev.<id>` with `alde.tap_pin` ≥ 0 | GPIO tap on the internal bus (free pin, input-only pins such as IO34/IO35 are intended; **not** IO27, that is the role pin) | CI master under `<base>/master/<id>/…`, observer under `<base>/slave/<id>/…` |
+| Master | `dev.<id>` without pin (`alde.tap_pin` = −1) | none | only `<base>/master/<id>/…` |
+| Slave | `dev.<id>` | real UART (9600 8N1, enhanced), read only, a second box with a LIN transceiver on the internal bus | `<base>/slave/<id>/…` |
+
+Both observer variants share the same entities and topics (`<base>/slave/<id>/…`); as with `inetbox` they only appear after the first valid frame. Running both on one bus
+is not intended. The models have separate decoders because frames and units differ (see above).
 
 ## 8. Sources
 

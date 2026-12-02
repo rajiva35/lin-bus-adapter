@@ -70,7 +70,12 @@ inline std::string master_enable_key(const std::string &id) { return "dev." + id
 // RS485-Adresse 0 oder 1..14 und eindeutig, Adresse und Hook zusammen). false + err.
 bool master_table_valid(const MasterTable &t, std::string *err);
 
-// Hängt je Gerät den Schalter "dev.<id>" (BOOL, Standard aus, Neustart nötig, nur Master) an die Schlüsseltabelle an.
+// Legt den Geräteschalter key ("dev.<id>", BOOL, Standard aus, Neustart nötig) mit scope (CFG_MASTER oder CFG_SLAVE) an. Gibt es den Schlüssel
+// schon (dieselbe Kennung steht in der Master- und in der Slave-Tabelle), wird er nicht doppelt angelegt, sondern sein Geltungsbereich zu CFG_BOTH
+// erweitert. Die Reihenfolge der beiden append-Aufrufe ist egal; so entsteht der Scope aus den Tabellen und muss nicht je Gerät gesetzt werden.
+void add_device_cfg_key(std::vector<CfgKey> *keys, const std::string &key, uint8_t scope);
+
+// Hängt je Gerät den Schalter "dev.<id>" (BOOL, Standard aus, Neustart nötig, Master; bei gleicher Kennung in der Slave-Tabelle Master und Slave) an.
 void append_master_cfg_keys(std::vector<CfgKey> *keys, const MasterTable &t);
 
 // ---- Verträglichkeit ----

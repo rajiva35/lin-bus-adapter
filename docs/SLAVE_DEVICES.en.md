@@ -21,8 +21,13 @@ reboot
 switches a previously enabled one off in RAM and says so in the output of `cfg set`. If several devices are still `on` in NVS, the one that comes first in the
 table `main/slave_devices.cpp` starts at boot; the others do not start (warning in the log, state in `slave list`). Nothing is deleted in NVS.
 
-Ids are unique across **master and slave devices together**, because `dev.<id>` is a shared namespace. An id has 1..11 characters from `a-z 0-9 _` and starts
-with a letter (the key may have at most 15 characters, `dev.` takes 4).
+Ids are unique **per table** (master, slave). The same id may appear in both tables if it is **the same device** (same display name): `dev.<id>` is a shared
+namespace, the switch then applies in both roles (`cfg list` shows "(master and slave device)") and the role of the adapter decides what it means. An id has 1..11
+characters from `a-z 0-9 _` and starts with a letter (the key may have at most 15 characters, `dev.` takes 4).
+
+Exclusivity (at most one slave device) only applies when the selected role is **slave**. In the master role, switching on a slave switch does not switch any other
+device off, so that a master device with a shared id is not switched off by it. The write guard of the master devices (same line, shared frame IDs, see
+[MASTER_DEVICES.en.md](MASTER_DEVICES.en.md)) applies to a shared key in both roles.
 
 ## 2. Without an active slave device the adapter is passive
 
@@ -71,3 +76,17 @@ The observer (`slave.observer on`, reboot) only reads a LIN bus along and prints
 * **With an active slave device** it runs next to it and uses the line of the device. It does not change the device's operation or MQTT.
 * **Without an active slave device** it owns the UART and uses `slave.baud`, `slave.stop` and `slave.checksum` (`classic`, `enhanced` or `enhanced-np`). The bus
   driver is on, nothing is sent. This is the way to record a foreign bus ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md), "Setting up observer / sniffer").
+
+The observer's parser has two independent consumers. The **log** shows every frame, including invalid and incomplete ones. A **decoder** (frame sink,
+`LinObserver::set_frame_sink`) only receives valid frames whose parity and checksum are correct, with a timestamp. The parser does not care where the bytes come from:
+it gets them with a timestamp through `LinObserver::tap` (tap at the UART of a slave stack, its own reader task, or any other source that delivers the break as byte
+`0x00`). A decoder therefore works the same with each of these sources.
+
+## 6. Kind of a slave device
+
+The descriptor sets the kind (`SlaveKind`):
+
+* **`TX_STACK`** (default): a complete slave stack that owns the UART and the bus driver and answers on the bus.
+* **`RX_ONLY`**: a pure receiver. UART and bus driver are only operated for reading, nothing is sent and IO27 stays high-impedance. The descriptor dictates the line
+  (`slave.baud`, `slave.stop` and `slave.checksum` do not apply). The observer (ring and parser) always runs, the log only with `slave.observer on`; a decoder attaches
+  through the frame sink.

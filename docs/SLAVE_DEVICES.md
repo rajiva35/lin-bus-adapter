@@ -22,8 +22,14 @@ Adapter ein bisher eingeschaltetes im RAM aus und sagt es in der Ausgabe von `cf
 Booten das Gerät, das in der Tabelle `main/slave_devices.cpp` zuerst steht; die anderen starten nicht (Warnung im Log, Zustand in `slave list`). Im NVS wird
 nichts gelöscht.
 
-Die Kennungen sind über **Master- und Slave-Devices zusammen** eindeutig, weil `dev.<id>` ein gemeinsamer Namensraum ist. Eine Kennung hat 1..11 Zeichen aus
-`a-z 0-9 _` und beginnt mit einem Buchstaben (der Schlüssel darf höchstens 15 Zeichen haben, `dev.` sind 4).
+Die Kennungen sind **je Tabelle** (Master, Slave) eindeutig. Dieselbe Kennung darf in beiden Tabellen stehen, wenn es **dasselbe Gerät** ist (gleicher Anzeigename):
+`dev.<id>` ist ein gemeinsamer Namensraum, der Schalter gilt dann in beiden Rollen (`cfg list` zeigt „(Master- und Slave-Gerät)“) und die Rolle des Adapters
+entscheidet, was er bedeutet. Eine Kennung hat 1..11 Zeichen aus `a-z 0-9 _` und beginnt mit einem Buchstaben (der Schlüssel darf höchstens 15 Zeichen haben,
+`dev.` sind 4).
+
+Die Ausschließlichkeit (höchstens ein Slave-Device) gilt nur, wenn die gewählte Rolle **Slave** ist. In der Master-Rolle schaltet das Einschalten eines Slave-Schalters
+kein anderes Gerät aus, damit ein Master-Gerät mit gemeinsamer Kennung dabei nicht ausgeschaltet wird. Der Schreibwächter der Master-Devices (gleiche Leitung, gemeinsame
+Frame-IDs, siehe [MASTER_DEVICES.md](MASTER_DEVICES.md)) gilt für einen gemeinsamen Schlüssel in beiden Rollen.
 
 ## 2. Ohne aktives Slave-Device ist der Adapter passiv
 
@@ -73,3 +79,17 @@ Der Observer (`slave.observer on`, Neustart) liest einen LIN-Bus nur mit und gib
 * **Ohne aktives Slave-Gerät** besitzt er den UART und benutzt `slave.baud`, `slave.stop` und `slave.checksum` (`classic`, `enhanced` oder `enhanced-np`).
   Der Bustreiber ist an, gesendet wird nichts. Das ist der Weg, um einen fremden Bus mitzuschneiden ([USB_DEBUGGER.md](USB_DEBUGGER.md), „Observer / Sniffer
   einrichten“).
+
+Der Parser des Observers hat zwei voneinander unabhängige Abnehmer. Das **Log** zeigt jeden Frame, auch ungültige und unvollständige. Ein **Dekoder** (Frame-Sink,
+`LinObserver::set_frame_sink`) bekommt nur gültige Frames, deren Parität und Prüfsumme stimmen, samt Zeitstempel. Dem Parser ist gleichgültig, woher die Bytes kommen: Er
+bekommt sie mit Zeitstempel über `LinObserver::tap` (Abgriff am UART eines Slave-Stacks, eigener Lese-Task oder jede andere Quelle, die das Break als Byte `0x00`
+liefert). Ein Dekoder funktioniert deshalb mit jeder dieser Quellen gleich.
+
+## 6. Art eines Slave-Devices
+
+Der Descriptor legt die Art fest (`SlaveKind`):
+
+* **`TX_STACK`** (Standard): ein vollständiger Slave-Stack, der UART und Bustreiber besitzt und auf dem Bus antwortet.
+* **`RX_ONLY`**: ein reiner Empfänger. UART und Bustreiber werden nur zum Lesen betrieben, gesendet wird nichts und IO27 bleibt hochohmig. Die Leitung gibt der
+  Descriptor vor (`slave.baud`, `slave.stop` und `slave.checksum` gelten nicht). Der Observer (Ring und Parser) läuft immer, das Log nur mit `slave.observer on`; ein Dekoder
+  hängt sich über den Frame-Sink an.

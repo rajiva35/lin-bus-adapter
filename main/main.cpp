@@ -256,13 +256,9 @@ static void observer_sink_setup() {
   s_obs.set_line_sink([](const std::string &line) { ESP_LOGI(OBS_TAG, "%s", line.c_str()); });
 }
 
-// Observer ohne Slave-Gerät: eigener UART mit slave.baud/slave.stop/slave.checksum, der Bustreiber bleibt wach, gesendet wird nichts.
-static void start_observer_alone() {
-  lin::FrameChecksum cs = lin::FrameChecksum::ENHANCED_NP;
-  if (!lin::parse_frame_checksum(s_cfg->get("slave.checksum"), &cs))
-    cs = lin::FrameChecksum::ENHANCED_NP;
-  const uint32_t baud = (uint32_t) s_cfg->get_int("slave.baud");
-  const uint8_t stop = (uint8_t) s_cfg->get_int("slave.stop");
+// Gemeinsamer Start für alles, was den Bus nur liest und dafür den UART selbst besitzt (Observer allein, Slave-Gerät der Art RX_ONLY):
+// eigener UART mit der übergebenen Leitung, der Bustreiber bleibt wach, gesendet wird nichts. Die Bytes laufen über den Observer-Ring in den Parser.
+static void start_rx_uart(lin::FrameChecksum cs, uint32_t baud, uint8_t stop) {
   s_uart = new uart::IDFUARTComponent();
   s_uart->set_uart_num((uart_port_t) CONFIG_LBA_LIN_UART_NUM);
   s_uart->set_tx_pin(&s_tx_pin);
@@ -276,23 +272,51 @@ static void start_observer_alone() {
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_cs_pin.digital_write(true);  // ein schlafender Bustreiber würde auch das Mitlesen stoppen
 #endif
-  ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_ALONE, CONFIG_LBA_LIN_UART_NUM, (unsigned) baud, (unsigned) stop, lin::frame_checksum_name(cs));
-  ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
-  observer_sink_setup();
   s_obs.configure(cs, baud, stop);
   s_obs_on = !s_uart->is_failed() && lin_observer_rx_start(CONFIG_LBA_LIN_UART_NUM, LinObserver::tap, &s_obs);
   if (!s_obs_on)
     ESP_LOGE(TAG, LBA_T_MAIN_OBSERVER_RX_FAIL);
 }
 
-static void start_slave_passive() {
+// Observer ohne Slave-Gerät: Leitung aus slave.baud/slave.stop/slave.checksum.
+static void start_observer_alone() {
+  lin::FrameChecksum cs = lin::FrameChecksum::ENHANCED_NP;
+  if (!lin::parse_frame_checksum(s_cfg->get("slave.checksum"), &cs))
+    cs = lin::FrameChecksum::ENHANCED_NP;
+  const uint32_t baud = (uint32_t) s_cfg->get_int("slave.baud");
+  const uint8_t stop = (uint8_t) s_cfg->get_int("slave.stop");
+  ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_ALONE, CONFIG_LBA_LIN_UART_NUM, (unsigned) baud, (unsigned) stop, lin::frame_checksum_name(cs));
+  ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
+  observer_sink_setup();
+  start_rx_uart(cs, baud, stop);
+}
+
+// Slave-Rolle ohne Slave-Stack: Bustreiber schlafen legen (IO27 ist schon hochohmig), Fehler-LED einrichten.
+static void slave_idle_hw() {
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_cs_pin.setup();
   s_cs_pin.digital_write(false);
 #endif
   init_fault_led();
+}
+
+static void start_slave_passive() {
+  slave_idle_hw();
   if (s_cfg->get_bool("slave.observer"))
     start_observer_alone();
+}
+
+// Slave-Gerät der Art RX_ONLY: die Leitung gibt der Descriptor vor (slave.baud/stop/checksum gelten nicht). Der Observer (Ring, Parser) läuft
+// immer, das Log nur mit slave.observer. Ein Dekoder hängt sich über LinObserver::set_frame_sink an und bekommt nur gültige Frames.
+static void start_slave_rx_only(const SlaveDeviceDesc &sd) {
+  const SlaveProfile &pf = sd.profile;
+  slave_idle_hw();
+  if (s_cfg->get_bool("slave.observer")) {
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_WITH_SLAVE, sd.id, (unsigned) pf.baud, (unsigned) pf.stop_bits, slave_checksum_name(pf.checksum));
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
+    observer_sink_setup();
+  }
+  start_rx_uart(frame_checksum_of(pf.checksum), pf.baud, pf.stop_bits);
 }
 
 // Kennungen der Master-Geräte, die seit dem Start laufen (leer ohne laufenden Master). Sie geben die Leitung vor (Debugger gesperrt).
@@ -773,7 +797,8 @@ extern "C" void app_main(void) {
   s_cfg = new Config(s_cfg_keys, &s_cfg_store);
   // Höchstens ein Slave-Gerät: wird eines eingeschaltet, schaltet der Hook das bisherige aus.
   s_cfg->add_after_set([](const std::string &name, const std::string &value) {
-    std::string n = slave_enable_after_set(slave_device_table(), *s_cfg, name, value);
+    // Ausschließlichkeit nur in der Slave-Rolle: in der Master-Rolle ist ein Schalter mit gemeinsamer Kennung das Master-Gerät
+    std::string n = slave_enable_after_set(slave_device_table(), *s_cfg, name, value, s_debug.requested == LinRole::SLAVE);
     const std::string l = slave_line_note(slave_device_table(), slave_enabled, name);  // Leitungswerte des Observers bei aktivem Slave-Gerät
     if (!l.empty())
       n += (n.empty() ? "" : "\n") + l;
@@ -804,7 +829,7 @@ extern "C" void app_main(void) {
   if (s_active == LinRole::MASTER) {
     std::string on;  // eingeschaltete Slave-Geräte, die im Master-Betrieb nicht laufen
     for (const SlaveDeviceDesc *d : slave_device_table())
-      if (slave_enabled(d->id))
+      if (slave_enabled(d->id) && !device_id_shared(d->id, master_device_table(), slave_device_table()))  // gemeinsame Kennung: läuft als Master-Gerät
         on += (on.empty() ? "" : ", ") + std::string(d->id);
     if (!on.empty())
       ESP_LOGW(TAG, LBA_T_MAIN_SLAVE_DEV_NO_SLAVE, on.c_str());
@@ -812,7 +837,7 @@ extern "C" void app_main(void) {
   if (s_active == LinRole::SLAVE) {
     std::string on;  // eingeschaltete Master-Geräte, die ohne Master nicht laufen können
     for (const MasterDeviceDesc *d : master_device_table())
-      if (master_enabled(d->id))
+      if (master_enabled(d->id) && !device_id_shared(d->id, master_device_table(), slave_device_table()))  // gemeinsame Kennung: läuft als Slave-Gerät
         on += (on.empty() ? "" : ", ") + std::string(d->id);
     if (!on.empty())
       ESP_LOGW(TAG, LBA_T_MAIN_MASTER_DEV_NO_MASTER, on.c_str());
@@ -822,7 +847,10 @@ extern "C" void app_main(void) {
     if (sd != nullptr) {
       if (!sup.empty())
         ESP_LOGW(TAG, LBA_T_MAIN_SLAVE_DEV_SUPERSEDED, sd->id, sup.c_str());
-      start_slave(*sd);  // bisher nur truma (Kern unverändert)
+      if (sd->kind == SlaveKind::RX_ONLY)
+        start_slave_rx_only(*sd);
+      else
+        start_slave(*sd);  // TX_STACK: bisher nur inetbox (Kern unverändert)
       ESP_LOGI(TAG, LBA_T_MAIN_SLAVE_DEV_STARTED, sd->id, sd->version);
     } else {
       start_slave_passive();

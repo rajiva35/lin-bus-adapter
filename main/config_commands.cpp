@@ -61,6 +61,8 @@ std::string list_line(const Config &c, const CfgKey &k) {
       s += LBA_T_CC_DEV_MASTER;
     else if (k.scope == CFG_SLAVE)
       s += LBA_T_CC_DEV_SLAVE;
+    else if (k.scope == CFG_BOTH)
+      s += LBA_T_CC_DEV_BOTH;
   }
   return s;
 }

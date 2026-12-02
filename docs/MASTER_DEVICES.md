@@ -128,3 +128,5 @@ Die **Kennung** (`id`) hat 1..11 Zeichen aus `a-z 0-9 _` (Anfang Buchstabe), wei
 Gerät bricht den Build bei einer zu langen Kennung ab.
 
 Der Schalter liegt im eigenen Namensraum `dev.`; die Kennungen stehen fest im Quelltext. Dadurch kann ein Geräteschlüssel nicht mit `wifi.enable`, `mqtt.enable` oder einem anderen festen Schlüssel kollidieren. Ein fester Schlüssel mit dem Präfix `dev.` ist deshalb nicht erlaubt.
+
+Der Schalter gilt für die Master-Rolle (`cfg list`: „(Master-Gerät)“). Steht dieselbe Kennung auch in der Slave-Tabelle (dasselbe Gerät), gilt er in beiden Rollen („(Master- und Slave-Gerät)“), siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md).

@@ -56,12 +56,24 @@ bool master_table_valid(const MasterTable &t, std::string *err) {
   return true;
 }
 
-void append_master_cfg_keys(std::vector<CfgKey> *keys, const MasterTable &t) {
+void add_device_cfg_key(std::vector<CfgKey> *keys, const std::string &key, uint8_t scope) {
   static std::deque<std::string> names;  // deque: die Adressen bleiben beim Anhängen gültig (CfgKey::name zeigt hinein)
-  for (const MasterDeviceDesc *d : t) {
-    names.push_back(master_enable_key(d->id));
-    keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, CFG_MASTER, "0", 0, 1, nullptr, true, LBA_T_CFG_H_MASTER_DEV_ENABLE, nullptr});
+  for (CfgKey &k : *keys) {
+    if (key == k.name) {  // gleiche Kennung in beiden Tabellen: ein Schlüssel für beide Rollen
+      k.scope = (uint8_t) (k.scope | scope);
+      if (k.scope == CFG_BOTH)
+        k.help = LBA_T_CFG_H_BOTH_DEV_ENABLE;
+      return;
+    }
   }
+  names.push_back(key);
+  const char *help = scope == CFG_SLAVE ? LBA_T_CFG_H_SLAVE_DEV_ENABLE : scope == CFG_MASTER ? LBA_T_CFG_H_MASTER_DEV_ENABLE : LBA_T_CFG_H_BOTH_DEV_ENABLE;
+  keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, scope, "0", 0, 1, nullptr, true, help, nullptr});
+}
+
+void append_master_cfg_keys(std::vector<CfgKey> *keys, const MasterTable &t) {
+  for (const MasterDeviceDesc *d : t)
+    add_device_cfg_key(keys, master_enable_key(d->id), CFG_MASTER);
 }
 
 PairConflict master_pair_conflict(const MasterDeviceDesc &a, const MasterDeviceDesc &b) {

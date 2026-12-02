@@ -6,7 +6,7 @@
 #include "slave_registry.h"
 
 #include <cstdio>
-#include <deque>
+#include <cstring>
 #include <set>
 
 #include "lba_text.h"
@@ -24,10 +24,6 @@ const char *slave_checksum_name(SlaveChecksum c) {
 
 bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::string *err) {
   std::set<std::string> seen;
-  if (masters != nullptr)
-    for (const MasterDeviceDesc *m : *masters)
-      if (m != nullptr && m->id != nullptr)
-        seen.insert(m->id);
   for (const SlaveDeviceDesc *d : t) {
     auto fail = [&](const std::string &m) {
       if (err)
@@ -37,9 +33,13 @@ bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::str
     if (d == nullptr || !slave_id_valid(d->id))
       return fail("invalid id (1..11 characters a-z 0-9 _, starts with a letter)");
     if (!seen.insert(d->id).second)
-      return fail("duplicate id (also used by another master or slave device)");
+      return fail("duplicate id");
     if (d->name == nullptr || *d->name == '\0' || d->version == nullptr || *d->version == '\0')
       return fail("name/version missing");
+    if (masters != nullptr)
+      for (const MasterDeviceDesc *m : *masters)
+        if (m != nullptr && m->id != nullptr && std::strcmp(m->id, d->id) == 0 && (m->name == nullptr || std::strcmp(m->name, d->name) != 0))
+          return fail("id also used by a master device with a different name");
     const SlaveProfile &p = d->profile;
     if (p.baud < 1200 || p.baud > 20000 || p.stop_bits < 1 || p.stop_bits > 2 || p.data_bits < 5 || p.data_bits > 8)
       return fail("LIN profile out of range");
@@ -48,11 +48,19 @@ bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::str
 }
 
 void append_slave_cfg_keys(std::vector<CfgKey> *keys, const SlaveTable &t) {
-  static std::deque<std::string> names;  // deque: die Adressen bleiben beim Anhängen gültig (CfgKey::name zeigt hinein)
-  for (const SlaveDeviceDesc *d : t) {
-    names.push_back(slave_enable_key(d->id));
-    keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, CFG_SLAVE, "0", 0, 1, nullptr, true, LBA_T_CFG_H_SLAVE_DEV_ENABLE, nullptr});
-  }
+  for (const SlaveDeviceDesc *d : t)
+    add_device_cfg_key(keys, slave_enable_key(d->id), CFG_SLAVE);
+}
+
+bool device_id_shared(const std::string &id, const MasterTable &masters, const SlaveTable &slaves) {
+  bool in_m = false, in_s = false;
+  for (const MasterDeviceDesc *m : masters)
+    if (m != nullptr && id == m->id)
+      in_m = true;
+  for (const SlaveDeviceDesc *s : slaves)
+    if (s != nullptr && id == s->id)
+      in_s = true;
+  return in_m && in_s;
 }
 
 std::string slave_line_text(const SlaveProfile &p) {
@@ -61,9 +69,9 @@ std::string slave_line_text(const SlaveProfile &p) {
   return b;
 }
 
-std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized) {
-  if (normalized != "1")
-    return std::string();  // Ausschalten ändert nichts an den anderen
+std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized, bool slave_role) {
+  if (normalized != "1" || !slave_role)
+    return std::string();  // Ausschalten ändert nichts an den anderen; ohne Slave-Rolle gibt es keine Ausschließlichkeit
   const SlaveDeviceDesc *self = nullptr;
   for (const SlaveDeviceDesc *d : t)
     if (slave_enable_key(d->id) == name)

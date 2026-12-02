@@ -105,7 +105,7 @@ Nichts davon ist am Gerät geprüft. Die Spalte „Prüfung“ sagt, woran man e
 
 ## 7. Interner Bus (9600 Baud): Erkenntnisse, nicht umgesetzt
 
-Aus Mitschnitten der Community (3020 HE) und dem 3030-Referenzprojekt. Für den Adapter ist ein **reiner Beobachter** an einem freien Pin geplant (später, siehe unten); bisher
+Aus Mitschnitten der Community (3020 HE) und dem 3030-Referenzprojekt. Für den Adapter ist ein **reiner Beobachter** geplant (siehe unten); bisher
 gibt es dazu keinen Code.
 
 - Die Frames sind je Modell verschieden: Die 3020 HE zeigt `03, 04, 05, 06, 07, 13, 15, 16, 1B, 3C`, die 3030 Plus nur `0x15` dekodiert. **Gleiche ID, anderer Inhalt** (z. B. `0x15`).
@@ -114,8 +114,17 @@ gibt es dazu keinen Code.
 - Hypothesen: ID `0x15` Byte 4–5 = 2300 → 230,0 V; `0x7FFF` = ungültig.
 - Widersprüche im Mitschnitt: Frame `0x16` Byte 6 (`31`, `45` oder `59`), Kommentarspalte verrutscht. Frames ohne Prüfsumme. Gerät und Bus der Mitschnitte sind unbekannt.
 
-**Plan (noch nicht umgesetzt):** Ein optionaler Beobachter-Eingang am Alde-Master-Device. `slave.observer` bleibt der Slave-Sniffer; der Pin kommt aus einer Einstellung (Standard aus) und wird nur bei
-aktivem Alde-Master betrachtet. Die Werte erscheinen wie bei `inetbox` erst nach erkannten Frames.
+**Plan (noch nicht umgesetzt):** Ein Dekoder für den internen Bus bekommt nur gültige Frames (der Parser des Observers prüft Parität und Prüfsumme) und weiß nicht, woher die
+Bytes kommen. Er hat dieselben Kennungen wie die CI-Master-Geräte (`alde_3020`, `alde_3030p`, derselbe Schalter `dev.<id>`), die Rolle des Adapters entscheidet:
+
+| Rolle | Schalter | Eingang | Topics |
+|---|---|---|---|
+| Master | `dev.<id>` mit `alde.tap_pin` ≥ 0 | GPIO-Abgriff am internen Bus (freier Pin, vorgesehen sind reine Eingänge wie IO34/IO35; **nicht** IO27, das ist der Rollenpin) | CI-Master unter `<base>/master/<id>/…`, Beobachter unter `<base>/slave/<id>/…` |
+| Master | `dev.<id>` ohne Pin (`alde.tap_pin` = −1) | keiner | nur `<base>/master/<id>/…` |
+| Slave | `dev.<id>` | echter UART (9600 8N1, enhanced), nur Lesen, eine zweite Box mit LIN-Baustein am internen Bus | `<base>/slave/<id>/…` |
+
+Beide Beobachter-Varianten teilen sich dieselben Entitäten und Topics (`<base>/slave/<id>/…`), sie erscheinen wie bei `inetbox` erst nach dem ersten gültigen Frame. Beide an
+einem Bus zu betreiben ist nicht vorgesehen. Die Modelle haben getrennte Dekoder, weil Frames und Einheiten verschieden sind (siehe oben).
 
 ## 8. Quellen
 
