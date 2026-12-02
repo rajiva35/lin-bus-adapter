@@ -105,6 +105,15 @@ Auf der Platine gibt es außerdem (siehe Bestückungsplan):
 ```
 Der LIN-Bus-Adapter hängt als **einziger** Master am LIN-Bus, kein weiterer Master im Bus erlaubt.
 
+### Prinzip Hardware & Verdrahtung (Slave Modus)
+
+```
+ Truma Heizung ── LIN ── CP Plus (Master)
+                   │
+                   └── LIN-Bus-Adapter
+```
+Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. Er ersetzt nichts und schaltet nichts um. Es gibt keinen Umschalter und keine Unterbrechung der Verbindung CP Plus ↔ Heizung.
+
 
 ### LIN-Bus-Adapter → RJ12 (Truma-Port)
 
@@ -115,15 +124,28 @@ Der LIN-Bus-Adapter hängt als **einziger** Master am LIN-Bus, kein weiterer Mas
 | Orange | LBA => LIN | RJ12 **Pin 3** |
 | Blau | LBA => GND | RJ12 **Pin 5** |
 
-### Prinzip Hardware & Verdrahtung (Slave Modus)
 
+### LIN Bus adapter → RJ12 (Alde Gelber Anschluss - in die Buchse schauend )
 ```
- Truma Heizung ── LIN ── CP Plus (Master)
-                   │
-                   └── LIN-Bus-Adapter
+┌─────────────────┐
+│ 6  5  4  3  2  1│
+└─────────────────┘
+        │
+        └───── Pin 4: LIN bus signal (10.5V idle) ← LBA => LIN
+                             Stromversorgung GND  ← LBA => GND
 ```
-Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. Er ersetzt nichts und schaltet nichts um. Es gibt keinen Umschalter und keine Unterbrechung der Verbindung CP Plus ↔ Heizung.
 
+
+### LIN Bus adapter → RJ12 (Alde Roter Anschluss - in die Buchse schauend)
+```
+┌─────────────────┐
+│ 6  5  4  3  2  1│
+└─────────────────┘
+     │  │     │
+     │  │     └── Pin 2: LBA => GND
+     │  └──────── Pin 4: LIN bus signal ← LBA => LIN (oder alde.tap_pin mit zweitem TJA1021 - nur RX)
+     └─────────── Pin 5: 12V Versorgung (LBA => +12V)
+```
 ---
 
 ## Sicherheitshinweise

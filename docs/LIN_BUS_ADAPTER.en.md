@@ -105,16 +105,6 @@ The PCB also has (see the assembly plan):
 ```
 The LIN bus adapter acts as the **sole** master on the LIN bus; no other master is permitted on the bus.
 
-
-### LIN bus adapter → RJ12 (Truma port)
-
-<img src="./images/PIN.png" width="300" alt="RJ12 pin assignment">
-
-| Cable | From | To |
-|---|---|---|
-| Orange | LBA => LIN | RJ12 **pin 3** |
-| Blue | LBA => GND | RJ12 **pin 5** |
-
 ### Hardware & Wiring Principles (Slave Mode)
 
 ```
@@ -124,6 +114,38 @@ The LIN bus adapter acts as the **sole** master on the LIN bus; no other master 
 ```
 The LIN bus adapter is connected in **parallel** to the LIN bus, just like an actual iNet Box. It does not replace anything, nor does it switch anything. There is no switching mechanism, and the connection between the CP Plus ↔ heater is never interrupted.
 
+
+### LIN Bus adapter → RJ12 (Truma port)
+
+<img src="./images/PIN.png" width="300" alt="RJ12 pin assignment">
+
+| Cable | From | To |
+|---|---|---|
+| Orange | LBA => LIN | RJ12 **pin 3** |
+| Blue | LBA => GND | RJ12 **pin 5** |
+
+
+### LIN Bus adapter → RJ12 (Alde Yellow Connector - looking into socket)
+```
+┌─────────────────┐
+│ 6  5  4  3  2  1│
+└─────────────────┘
+        │
+        └───── Pin 4: LIN bus signal (10.5V idle) ← LBA => LIN
+                                Power Supply GND  ← LBA => GND
+```
+
+
+### LIN Bus adapter → RJ12 (Alde Red Connector - looking into socket)
+```
+┌─────────────────┐
+│ 6  5  4  3  2  1│
+└─────────────────┘
+     │  │     │
+     │  │     └── Pin 2: LBA => GND
+     │  └──────── Pin 4: LIN bus signal ← LBA => LIN (or alde.tap_pin with 2nd TJA1021 - RX-Only)
+     └─────────── Pin 5: 12V supply (LBA => +12V)
+```
 ---
 
 ## Safety notes
