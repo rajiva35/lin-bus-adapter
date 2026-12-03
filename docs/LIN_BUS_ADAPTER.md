@@ -66,7 +66,7 @@ Für dich bleibt der Preis gleich, und du kannst das Projekt so unterstützen.
 | R3, R5, R6, R8 | METALL 10,0K |
 | R4 | METALL 4,70K |
 | R7 | METALL 1,00K |
-| R9 | METALL 120 |
+| R9 (optional) | METALL 120 |
 | LIN, Power, RS485 | CTB0509-6 |
 | Stiftleiste ESP | 2 × MPE 087-2-020 |
 | Stiftleiste RS485 | MPE 087-1-005 |
@@ -154,9 +154,9 @@ Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. 
 
 | Bauteil | Wert |
 |---|---|
-| R1 | 10 kΩ |
-| R2 | 22 kΩ |
-| D1 | Z-Diode 3,3V |
+| R11 | 10 kΩ |
+| R10 | 22 kΩ |
+| D5 | Z-Diode 3,3V |
 
 ---
 
