@@ -1,5 +1,7 @@
 # Alde heater on the CI bus (Compact 3020 and 3030 Plus)
 
+[🇩🇪 Deutsch](CIBUS_ALDE.md) | [🇬🇧 English](CIBUS_ALDE.en.md)
+
 This document describes what the adapter speaks to an Alde heater on the CI bus, where the knowledge comes from and **what of it has not been verified on a real device**. The devices
 `alde_3020` and `alde_3030p` are master devices ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md)); values and commands over MQTT: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10,
 over RS485: [RS485.en.md](RS485.en.md) (command `CM`).
@@ -100,33 +102,68 @@ None of this is verified on a device. The "Check" column says how to tell.
 | 4 | **Byte 3 bit 7 (gas valve)** is echoed from the status read, on the 3020 too. The ESPHome 3020 component instead sets it together with "gas on". | Switch gas and watch the bit in the status. |
 | 5 | **Byte 0–2 of the control frame are `00 00 00`.** `CI-Alde.md` says `X1 00 01`; probably a placeholder. | Is the frame accepted? |
 | 6 | **Meaning of byte 3 bit 7 / "Gas pro"** in `CI-Alde.md` is read as the gas valve. | as 4. |
-| 7 | **The 3020 has a CI bus connector at all** with 19200 baud. The README of the ESPHome 3020 component says 9600 baud, its code 19200 baud; the component is a clone of the 3030 logic. | Connector and baud rate on the device. |
-| 8 | **Reading back after 300 ms** is enough for the heater to report the new state. | If it reports later, `not applied` stays: increase the wait. |
+| 7 | **Reading back after 300 ms** is enough for the heater to report the new state. | If it reports later, `not applied` stays: increase the wait. |
 
-## 7. Internal bus (9600 baud): findings, not implemented
+## 7. Internal bus (9600 baud): findings and decoder
 
-From community captures (3020 HE) and the 3030 reference project. For the adapter a **receive-only observer** is planned (see below); there is no code for it so far.
+From the project `alde-3020he-lin` (3020 HE, values verified against the service menu and the control panel) and the 3030 reference project. The **decoders** exist as pure functions (`main/alde_bus.*`, tested on the
+host against real frames from the sources). They are not connected to a bus yet and publish nothing (see plan below).
 
-- The frames differ per model: the 3020 HE shows `03, 04, 05, 06, 07, 13, 15, 16, 1B, 3C`, the 3030 Plus has only `0x15` decoded. **Same ID, different content** (e.g. `0x15`).
-- Temperatures of the 3020 HE are 16 bit little-endian in **tenths of a kelvin** (`0x0B72` = 20.0 °C, `0x0AAA` = 0 °C, `0x0D34` = 65 °C). The 3030 Plus reports glycol and hot water in 0.1 °C.
-- Powers are 16 bit in watts (`0x07D0` = 2000 W).
-- Hypotheses: ID `0x15` bytes 4–5 = 2300 → 230.0 V; `0x7FFF` = invalid.
-- Contradictions in the capture: frame `0x16` byte 6 (`31`, `45` or `59`), comment column shifted. Frames without checksum. Device and bus of the captures are unknown.
+**Line:** 9600 baud, enhanced checksum (diagnostic frames `0x3C`/`0x3D` classic). The 3020 HE sends 8N2, the 3030 Plus 8N1. The control panel is the LIN master, the heater and the air conditioning unit only answer. The
+schedule is fixed: eleven slots in always the same order, one cycle takes 388 ms (measured over 1752 frames without deviation). Every slot has a publisher, there is no free one.
 
-**Plan (not implemented yet):** a decoder for the internal bus only receives valid frames (the observer's parser checks parity and checksum) and does not know where the bytes come from. It uses the same
-ids as the CI master devices (`alde_3020`, `alde_3030p`, the same switch `dev.<id>`), the role of the adapter decides:
+The decoder only receives valid frames with eight data bytes (parity and checksum are checked beforehand) and does not know where the bytes come from. The **model has to be given**, it cannot be recognised from the bus:
+**same ID, different content** (`0x15` is the applied electric power on the 3020 HE and the temperature frame on the 3030 Plus; with the wrong decoder a glycol value of 0 °C would result). Every value has a plausibility
+limit, a value outside it is discarded and the frame then stays a line in the observer log only. Several values of one frame are checked individually. An unknown state never becomes "off".
+
+**Encoding:** temperatures are 16 bit little-endian in decikelvin, °C = (value − 2730) / 10 (3020 HE; `0xFFFF` and `0x7FFF` mean "not available"). Current and voltage are 16 bit little-endian with bit 15 set as a type
+marker, value = (value & 0x7FFF) / 100; without bit 15 the value is discarded. The 3030 Plus delivers temperatures in 0.1 °C.
+
+| Model | ID | Bytes | Value | Range (discarded outside) | Confidence |
+|---|---|---|---|---|---|
+| 3030 Plus | `0x15` | 0–1 | Glycol | 0.0 to 120.0 °C | verified |
+| 3030 Plus | `0x15` | 2–3 | Hot water | 0.0 to 90.0 °C | verified |
+| 3020 HE | `0x03` | 0–1 | Heat command (setpoint only without active air conditioning, see below) | above 4.0 to below 40.0 °C | measured |
+| 3020 HE | `0x04` | 0–1 | Hot water target (0 °C = off, 50 °C, 65 °C) | 0.0 to below 100.0 °C | verified |
+| 3020 HE | `0x05` | 0 | Gas: `04` on, `02` off (`00` and `01` occur, meaning unknown: nothing) | only these two values | verified |
+| 3020 HE | `0x06` | 0–1 | permitted electric power in watts (1000 / 2000 / 3000, drops on its own during load shedding) | 0 to 5000 W | verified |
+| 3020 HE | `0x07` | 0–1 | Room temperature | above −20.0 to below 60.0 °C | verified |
+| 3020 HE | `0x07` | 5 | Hot water boost (`04` on, `00` off) | only these two values | measured |
+| 3020 HE | `0x13` | 0–1 | PCB temperature | above −30.0 to below 150.0 °C | verified |
+| 3020 HE | `0x15` | 0–1 | applied electric power in watts (so far 0, 1000, 2000) | 0 to 5000 W | verified |
+| 3020 HE | `0x16` | 4–5 | Water temperature | above −30.0 to below 130.0 °C | verified |
+| 3020 HE | `0x16` | 6–7 | Battery voltage | above 0.00 to below 40.00 V | verified |
+| 3020 HE | `0x1B` | 0–1 | Glycol | above −30.0 to below 130.0 °C | verified |
+| 3020 HE | `0x1B` | 2–3 | Mains current of the whole caravan | 0.00 to below 100.00 A | verified |
+| 3020 HE | `0x1B` | 6 | Burner fan, byte × 32 rpm (0 = burner off, a valid value) | 0 to 8160 rpm | verified |
+
+**verified:** compared against the service menu of the control panel or a documented operation on the panel (one device). **measured:** determined from bus data only, without a cross-check outside the bus.
+
+**Heat command (`0x03`):** The field is not a setpoint but the heat command computed by the control panel. With the air conditioning inactive it carries the setpoint. With it active and the target above the room
+temperature it carries the target, with the target below it carries the room temperature minus 3.0 °C. The source backed this with 205 measurement pairs without deviation; the switching threshold and a possible
+hysteresis are unresolved. The state of the air conditioning can be read from the response behaviour of `0x08` (not from the compressor flag).
+
+Not decoded, only a line in the observer log:
+
+- 3030 Plus: all IDs except `0x15`; bytes 4–7 of `0x15` are unknown.
+- 3020 HE: `0x08` (mirror of `0x17` bytes 2–3, air conditioning), `0x17` (air conditioning: target only while the unit is awake, light level, compressor flag), `0x3C`/`0x3D` (transport protocol, diagnostics with a
+  97-byte block, only partly decoded). `0x15` bytes 4–5 (`FC 08` in the capture) and `0x16` bytes 0–3 are undocumented.
+- Control is not solved: not one command has ever changed anything, the application layer is Alde's own and unknown. The adapter only reads here.
+
+**Plan (connection not implemented yet):** the decoder is connected to the observer in each mode. The devices use the same ids as the CI master devices (`alde_3020`, `alde_3030p`, the same switch `dev.<id>`), the role of the adapter decides:
 
 | Role | Switch | Input | Topics |
 |---|---|---|---|
 | Master | `dev.<id>` with `alde.tap_pin` ≥ 0 | GPIO tap on the internal bus (free pin, input-only pins such as IO34/IO35 are intended; **not** IO27, that is the role pin) | CI master under `<base>/master/<id>/…`, observer under `<base>/slave/<id>/…` |
 | Master | `dev.<id>` without pin (`alde.tap_pin` = −1) | none | only `<base>/master/<id>/…` |
-| Slave | `dev.<id>` | real UART (9600 8N1, enhanced), read only, a second box with a LIN transceiver on the internal bus | `<base>/slave/<id>/…` |
+| Slave | `dev.<id>` | real UART (9600 baud, enhanced, 8N2 on the 3020 HE and 8N1 on the 3030 Plus), read only, a second box with a LIN transceiver on the internal bus | `<base>/slave/<id>/…` |
 
 Both observer variants share the same entities and topics (`<base>/slave/<id>/…`); as with `inetbox` they only appear after the first valid frame. Running both on one bus
-is not intended. The models have separate decoders because frames and units differ (see above).
+is not intended. All decoded values are intended as entities; the confidence level "measured" is named in the table above.
 
 ## 8. Sources
 
 - `alde_3030_plus` (PROTOCOL.md, alde_mqtt.py): CI bus and red bus of the 3030 Plus, working.
 - `esphome-alde-3020`: ESPHome components; the 3020 component is unverified.
 - `CI-Alde.md`, `Alde-decoding.md`, `Alde-Logging.md`: captures and notes from the community.
+- `alde-3020he-lin` (Mellowgroup; code MIT, documentation CC BY 4.0): passive decoding of the internal bus of the 3020 HE, with service-menu comparison, plausibility limits and captures. Basis of the 3020 decoding in section 7.

@@ -172,6 +172,8 @@ This project also builds, like the [fork](https://github.com/havanti/esphome-tru
 
 For the Dometic CI bus we thank the project **Morett85/esphome-dometic-cibus** (see [CIBUS_DOMETIC.en.md](docs/CIBUS_DOMETIC.en.md)).
 
+For the Alde CI bus we thank the projects **daviddootson/alde_3030_plus** and **holdestmade/esphome-alde-3020** (see [CIBUS_ALDE.en.md](docs/CIBUS_ALDE.en.md)). For the internal bus of the Alde 3020 HE we thank the project **alde-3020he-lin** (Mellowgroup, see [CIBUS_ALDE.en.md](docs/CIBUS_ALDE.en.md), section 7).
+
 ---
 
 ## Trademarks
