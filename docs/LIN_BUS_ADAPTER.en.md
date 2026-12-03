@@ -240,7 +240,7 @@ The adapter runs **either** as **slave** (Truma iNet-Box emulation) **or** as **
 | IO27 (`LBA_ROLE_PIN`) | ESP output. High = master, high impedance = slave (external pull-down). High impedance right at startup; high only after a successful bus check |
 | Bus check | Before starting as master the adapter listens for `LBA_MASTER_PROBE_MS` (default 2 s) with IO27 high impedance. If it hears traffic, a master (e.g. the CP Plus) is already running or there is interference: the master is **rejected** and the adapter runs as slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` forces the master anyway |
 | Role independent | Wi-Fi, MQTT, OTA, USB console, RS485, CS pin, HA discovery of the adapter device |
-| Slave only | the observer/sniffer (with or without a slave device); with `dev.inetbox` switched on additionally the Truma bridge and its topics (`heater/…`, `timer/…`, `clock/…`), the HA discovery of the Truma and the clock functions (`Ct`) |
+| Slave only | the observer/sniffer (with or without a slave device); with `dev.inetbox` switched on additionally the Truma bridge and its topics (`heater/…`, `timer/…`, `clock/…`), the HA discovery of the Truma and the clock functions (`Ct`); with `dev.alde_3020` or `dev.alde_3030p` switched on instead the Alde observer and its topics (`<base>/slave/<id>/…`) |
 | Master only | `lin …` commands; MQTT: `status`, `info/…`, the HA discovery of the adapter device and the topics of the switched-on master devices (`<base>/master/<id>/…`) |
 
 ### Slave

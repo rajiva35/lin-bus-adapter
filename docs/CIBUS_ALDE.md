@@ -103,11 +103,12 @@ Nichts davon ist am Gerät geprüft. Die Spalte „Prüfung“ sagt, woran man e
 | 5 | **Byte 0–2 des Steuerframes sind `00 00 00`.** `CI-Alde.md` nennt `X1 00 01`; vermutlich ein Platzhalter. | Wird der Frame übernommen? |
 | 6 | **Bedeutung von Byte 3 Bit 7 / „Gas pro“** in `CI-Alde.md` ist als Gasventil gedeutet. | wie 4. |
 | 7 | **Rücklesen nach 300 ms** reicht, damit die Heizung den neuen Zustand meldet. | Meldet sie später, bleibt `not applied`: Wartezeit erhöhen. |
+| 8 | **Das Break erreicht den UART als Byte `0x00`** (Beobachter in der Slave-Rolle, 8N2 bei der 3020 HE). | Es werden keine Frames erkannt: `slave.observer on` zeigt, was ankommt (Zeilen mit `INVALID` oder `partial`). |
 
 ## 7. Interner Bus (9600 Baud): Erkenntnisse und Dekoder
 
 Aus dem Projekt `alde-3020he-lin` (3020 HE, Werte am Servicemenü und am Bedienteil geprüft) und dem 3030-Referenzprojekt. Die **Dekoder** liegen als reine Funktionen vor (`main/alde_bus.*`, am Host gegen
-echte Frames aus den Quellen getestet). Sie sind noch an keinen Bus angeschlossen und veröffentlichen nichts (siehe Plan unten).
+echte Frames aus den Quellen getestet). In der Slave-Rolle sind sie an den Observer angeschlossen und veröffentlichen ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11); in der Master-Rolle noch nicht (siehe unten).
 
 **Leitung:** 9600 Baud, enhanced Prüfsumme (Diagnose-Frames `0x3C`/`0x3D` classic). Die 3020 HE sendet 8N2, die 3030 Plus 8N1. Das Bedienteil ist LIN-Master, die Heizung und die Klimaanlage antworten nur. Der Plan ist
 fest: elf Slots in immer gleicher Reihenfolge, ein Zyklus dauert 388 ms (gemessen über 1752 Frames ohne Abweichung). Jeder Slot hat einen Sender, es gibt keinen freien.
@@ -150,7 +151,7 @@ Nicht dekodiert, nur Rohzeile im Observer-Log:
   entschlüsselt). `0x15` Byte 4–5 (im Mitschnitt `FC 08`) und `0x16` Byte 0–3 sind unbelegt.
 - Steuern ist nicht gelöst: kein einziger Befehl hat je etwas bewirkt, die Anwendungsschicht ist von Alde und unbekannt. Der Adapter liest hier nur.
 
-**Plan (Anbindung noch nicht umgesetzt):** Der Dekoder wird je Betriebsart an den Observer angeschlossen. Die Geräte haben dieselben Kennungen wie die CI-Master-Geräte (`alde_3020`, `alde_3030p`, derselbe Schalter `dev.<id>`), die Rolle des Adapters entscheidet:
+**Betriebsarten:** Der Dekoder wird je Betriebsart an den Observer angeschlossen. Umgesetzt ist die Slave-Rolle (dritte Zeile); die Master-Rolle mit `alde.tap_pin` (GPIO-Abgriff, erste Zeile) ist noch nicht umgesetzt. Die Geräte haben dieselben Kennungen wie die CI-Master-Geräte (`alde_3020`, `alde_3030p`, derselbe Schalter `dev.<id>`), die Rolle des Adapters entscheidet:
 
 | Rolle | Schalter | Eingang | Topics |
 |---|---|---|---|

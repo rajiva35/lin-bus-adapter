@@ -20,6 +20,8 @@ constexpr uint8_t kFrameLen = 8;
 
 enum class Variant : uint8_t { A3020, A3030P };
 
+constexpr const char *kBusVersion = "0.1.0";  // Version des Beobachter-Codes für den internen Bus (alde_bus.*, alde_bus_mqtt.*), Anzeige in slave list und Home Assistant
+
 // Unterschiede der Modelle. Nicht unterstützte Felder werden gelesen, aber nie aus einem Wunsch geschrieben.
 struct Caps {
   bool zone2;            // zweite Zone (Sollwert Byte 4, Istwert Byte 1)

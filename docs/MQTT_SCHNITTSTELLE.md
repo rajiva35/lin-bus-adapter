@@ -517,3 +517,48 @@ Gründe bei `ERROR`:
 | Sensor | Temperature, Outdoor temperature, (3020: Temperature zone 2) | `status.zone1_temp`, `status.outdoor_temp`, `status.zone2_temp` |
 | Binary Sensor | Gas valve open (`mdi:valve`), Pump running (`mdi:pump`), AC power available, Error, Panel busy (Diagnose), Online | `status.gas_valve_open`, `status.pump_running`, `status.ac_available`, `status.error`, `diagnostics.panel_busy`, `diagnostics.alive` |
 | Binary Sensor | LIN bus fault (Diagnose) | `lin/bus_fault` dieses Geräts |
+
+## 11. Alde-Beobachter (`slave/alde_3020/…`, `slave/alde_3030p/…`)
+
+Läuft der Adapter als **Slave** und ist `dev.alde_3020` oder `dev.alde_3030p` eingeschaltet (siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)), liest er den internen 9600-Baud-Bus der Alde-Heizung nur mit und veröffentlicht die dekodierten
+Werte unter `<base>/slave/<id>/…`. Der Adapter sendet dabei nichts. Das ist die Gegenseite zu Abschnitt 10: dieselbe Kennung, andere Rolle. In Home Assistant erscheint ein Gerät `<node_id>_<id>`, verbunden mit dem Adapter.
+Frames, Einheiten und Grenzen der Werte: [CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7. **Der Beobachter ist am Bus ungetestet.**
+
+| Topic | Richtung | Inhalt |
+|---|---|---|
+| `state` | Zustand | Alle bisher empfangenen Werte als ein JSON-Objekt, retained (QoS 0), höchstens einmal je Sekunde und nur bei Änderung, nach jedem Reconnect und nach dem Neustart von Home Assistant vollständig |
+| `availability` | Zustand | `online`, solange gültige Frames eintreffen; `offline`, wenn 30 s lang kein gültiger Frame kam (Bus still, zum Beispiel Bedienteil getrennt); retained |
+
+Es gibt keine Befehls-Topics und kein `lin/bus_fault`.
+
+Schlüssel in `state` (ein Schlüssel steht erst im JSON, wenn sein Wert zum ersten Mal empfangen wurde):
+
+| Schlüssel | Wert | 3020 HE | 3030 Plus |
+|---|---|---|---|
+| `glycol_temp` | Glykol, °C | ja | ja |
+| `hot_water_temp` | Warmwasser, °C | nein | ja |
+| `heat_command` | Wärmebefehl, °C (Sollwert nur ohne aktive Klimaanlage) | ja | nein |
+| `hot_water_target` | Warmwasser-Ziel, °C (0 = aus) | ja | nein |
+| `room_temp` | Raumtemperatur, °C | ja | nein |
+| `hot_water_boost` | `true` / `false` | ja | nein |
+| `gas_on` | `true` / `false` | ja | nein |
+| `electric_allowed` | erlaubte Elektro-Leistung, W | ja | nein |
+| `electric_applied` | angewendete Elektro-Leistung, W | ja | nein |
+| `pcb_temp` | Platinentemperatur, °C | ja | nein |
+| `water_temp` | Wassertemperatur, °C | ja | nein |
+| `battery_voltage` | Batteriespannung, V | ja | nein |
+| `mains_current` | Netzstrom, A | ja | nein |
+| `burner_fan` | Brennerlüfter, U/min | ja | nein |
+
+Beispiel (3030 Plus): `{"glycol_temp":45.2,"hot_water_temp":57.2}`
+
+**Home-Assistant-Entities:** Eine Entity erscheint erst, wenn ihr Wert zum ersten Mal empfangen wurde. Ein Modell, das einen Wert nicht liefert, bekommt die Entity nie. Alle haben die Verfügbarkeit des Adapters und des Beobachters.
+Die Namen sind `Glycol temperature`, `Hot water temperature`, `Heat command`, `Hot water target`, `Room temperature`, `Hot water boost` (Binary Sensor), `Gas` (Binary Sensor), `Electric power allowed`, `Electric power applied`,
+`PCB temperature` (Diagnose), `Water temperature`, `Battery voltage` (Diagnose), `Mains current` und `Burner fan`. Kennung `<node_id>_<id>_bus_<Schlüssel>`, Discovery-Topic
+`<discovery_prefix>/sensor/<node_id>_<id>/bus_<Schlüssel>/config` (`binary_sensor` für die beiden Binary Sensoren).
+
+| Symptom | Ursache / Abhilfe |
+|---|---|
+| Keine Entities, `availability` = `online` | Falsches Modell eingeschaltet (dieselbe Frame-ID hat bei der 3020 HE und der 3030 Plus einen anderen Inhalt) oder die Werte liegen außerhalb der Grenzen. `slave.observer on` zeigt die Frames im Log. |
+| Keine Entities, `availability` fehlt | Es kommen keine gültigen Frames an: Verkabelung, LIN-Baustein und Leitung prüfen (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` zeigt, was ankommt. |
+| `availability` = `offline` | Seit 30 s kein gültiger Frame: Bedienteil getrennt oder Bus still. Die Werte bleiben in `state` stehen, die Entities sind in Home Assistant nicht verfügbar. |

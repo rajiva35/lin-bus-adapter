@@ -5,6 +5,7 @@
 
 #include "slave_devices.h"
 
+#include "alde_ci.h"
 #include "sdkconfig.h"
 #include "version.h"  // TRUMA_INETBOX_VERSION (components/truma_inetbox)
 
@@ -28,11 +29,20 @@ const SlaveDeviceDesc kTruma = {
     }};
 static_assert(slave_id_valid("inetbox"), "Kennung inetbox ungueltig");
 
+// Alde-Heizung, interner Bus als reiner Empfänger (Art RX_ONLY, Beobachter einer zweiten Box in der Slave-Rolle). Dieselben Kennungen und Namen wie die CI-Master-Geräte:
+// dev.<id> gilt dann in beiden Rollen (Master: CI-Master, Slave: Beobachter). Die Leitung ist je Modell verschieden: die 3020 HE sendet 9600 8N2, die 3030 Plus 9600 8N1
+// (beide enhanced). Siehe docs/CIBUS_ALDE.md, Abschnitt 7.
+const SlaveDeviceDesc kAlde3020 = {AldeCi::kId3020, AldeCi::kName3020, alde::kBusVersion, {9600, 2, 8, SlaveChecksum::ENHANCED}, SlaveKind::RX_ONLY};
+const SlaveDeviceDesc kAlde3030P = {AldeCi::kId3030P, AldeCi::kName3030P, alde::kBusVersion, {9600, 1, 8, SlaveChecksum::ENHANCED}, SlaveKind::RX_ONLY};
+static_assert(slave_id_valid(AldeCi::kId3020) && slave_id_valid(AldeCi::kId3030P), "Kennung der Alde-Geraete ungueltig");
+
 }  // namespace
 
 const SlaveTable &slave_device_table() {
   static const SlaveTable t = {
       &kTruma,
+      &kAlde3020,
+      &kAlde3030P,
   };
   return t;
 }

@@ -2,8 +2,9 @@
 
 [🇩🇪 Deutsch](SLAVE_DEVICES.md) | [🇬🇧 English](SLAVE_DEVICES.en.md)
 
-Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet**, während ein anderer Teilnehmer der Master ist. Das einzige ist die
-**iNet-Box-Emulation** (Kennung `inetbox`): Der Adapter meldet sich am CP Plus von Truma als iNet Box. Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
+Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet** oder **mitliest**, während ein anderer Teilnehmer der Master ist. Es gibt zwei Arten: die
+**iNet-Box-Emulation** (Kennung `inetbox`): Der Adapter meldet sich am CP Plus von Truma als iNet Box. Und die **Alde-Beobachter** (Kennungen `alde_3020` und `alde_3030p`): Der Adapter liest den internen 9600-Baud-Bus
+einer Alde-Heizung nur mit und sendet nichts ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7). Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
 [MASTER_DEVICES.md](MASTER_DEVICES.md).
 
 ## 1. Ein Schalter je Gerät, höchstens ein Gerät aktiv
@@ -71,6 +72,8 @@ Die Entities der iNet-Box-Emulation und ihre Topics unter `<base>/slave/truma/�
 aus, entfernt der Adapter ihre Entities **nicht** automatisch aus Home Assistant (die Heizungs- und Klimaanlagen-Entities entstehen erst zur Laufzeit, aus dem,
 was der CP Plus meldet). Sie lassen sich in Home Assistant von Hand löschen.
 
+Die Alde-Beobachter veröffentlichen unter `<base>/slave/<id>/…` (`alde_3020`, `alde_3030p`, siehe [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11). Auch deren Entities entfernt der Adapter nach dem Ausschalten nicht selbst.
+
 ## 5. Observer
 
 Der Observer (`slave.observer on`, Neustart) liest einen LIN-Bus nur mit und gibt jeden Frame als INFO im Log aus (Format: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)).
@@ -92,4 +95,4 @@ Der Descriptor legt die Art fest (`SlaveKind`):
 * **`TX_STACK`** (Standard): ein vollständiger Slave-Stack, der UART und Bustreiber besitzt und auf dem Bus antwortet.
 * **`RX_ONLY`**: ein reiner Empfänger. UART und Bustreiber werden nur zum Lesen betrieben, gesendet wird nichts und IO27 bleibt hochohmig. Die Leitung gibt der
   Descriptor vor (`slave.baud`, `slave.stop` und `slave.checksum` gelten nicht). Der Observer (Ring und Parser) läuft immer, das Log nur mit `slave.observer on`; ein Dekoder
-  hängt sich über den Frame-Sink an.
+  hängt sich über den Frame-Sink an. Die Alde-Beobachter sind von dieser Art; ihre Leitung ist je Modell fest (9600 Baud, enhanced, 3020 HE mit 8N2, 3030 Plus mit 8N1).

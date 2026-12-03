@@ -74,8 +74,10 @@ void MasterMqtt::loop() {
     dev_out_.clear();
     dev_full_ = true;
   }
-  if (ha_online_event_.exchange(false) && synced_)
+  if (ha_online_event_.exchange(false) && synced_) {
     queue_discovery();
+    dev_full_ = true;  // auch die Discovery-Nachrichten der Geräte (MqttOut::absolute) und ihre Werte erneut
+  }
   if (!transport_->connected())
     return;
   if (!synced_) {
@@ -124,7 +126,7 @@ void MasterMqtt::loop() {
         d.last_fault = f;
       }
       for (MqttOut &m : o) {
-        const std::string topic = d.root + "/" + m.suffix;
+        const std::string topic = m.absolute ? m.suffix : d.root + "/" + m.suffix;
         if (m.retained)  // ein neuer Wert ersetzt einen noch wartenden desselben Topics
           for (auto it = dev_out_.begin(); it != dev_out_.end();) {
             if (it->retained && it->topic == topic)
@@ -134,13 +136,13 @@ void MasterMqtt::loop() {
           }
         if (dev_out_.size() >= kMaxDevOut)
           dev_out_.pop_front();
-        dev_out_.push_back({topic, std::move(m.payload), m.retained});
+        dev_out_.push_back({topic, std::move(m.payload), m.retained, m.qos});
       }
     }
     dev_full_ = false;
     while (!dev_out_.empty()) {
       const Out &m = dev_out_.front();
-      if (!transport_->publish(m.topic, m.payload, 0, m.retained))
+      if (!transport_->publish(m.topic, m.payload, m.qos, m.retained))
         break;  // später erneut (Reihenfolge bleibt erhalten)
       dev_out_.pop_front();
     }

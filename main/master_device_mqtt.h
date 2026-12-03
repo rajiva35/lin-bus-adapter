@@ -6,7 +6,7 @@
 #pragma once
 // MQTT-Schnittstelle eines Master-Geräts (allgemein, nicht gerätespezifisch). Ein Gerät, das Werte veröffentlicht und Befehle annimmt, erbt
 // zusätzlich von MqttDevice und meldet sich in seinem Descriptor (MasterDeviceDesc::mqtt_of). MasterMqtt übernimmt den Rest:
-// Topic-Wurzel <base>/master/<id>/, Abonnement der Befehle, Weiterleitung in die Main-Loop, Veröffentlichen mit Wiederholung.
+// Topic-Wurzel <base>/master/<id>/ (reine Empfänger-Geräte der Slave-Rolle: <base>/slave/<id>/), Abonnement der Befehle, Weiterleitung in die Main-Loop, Veröffentlichen mit Wiederholung.
 // Das Gerät kennt nur Topic-Endstücke ("state", "power/set"), nie die Wurzel.
 #include <string>
 #include <vector>
@@ -14,9 +14,11 @@
 namespace lin_bus_adapter {
 
 struct MqttOut {
-  std::string suffix;   // Endstück unterhalb von <base>/master/<id>/
+  std::string suffix;   // Endstück unterhalb der Geräte-Wurzel (<base>/master/<id>/ oder <base>/slave/<id>/); mit absolute das ganze Topic
   std::string payload;
   bool retained = false;
+  bool absolute = false;  // suffix ist ein vollständiges Topic (z. B. eine Discovery-Nachricht eines Geräts, die nicht unter seiner Wurzel liegt)
+  int qos = 0;
 };
 
 class MqttDevice {

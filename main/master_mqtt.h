@@ -41,8 +41,9 @@ class MasterMqtt : public MqttListener {
   void add_discovery(const std::vector<DiscoveryMessage> &m) { discovery_.insert(discovery_.end(), m.begin(), m.end()); }
   // Ein aktives Master-Gerät mit MQTT (Wurzel <base>/master/<id>). Wie add_discovery: vor dem Start des Netzwerks aufrufen.
   // bus_fault (optional): Busfehler dieses Geräts; wird als <base>/master/<id>/lin/bus_fault (ON/OFF, retained, nur bei Änderung) veröffentlicht.
-  void add_device(const std::string &id, MqttDevice *d, std::function<bool()> bus_fault = nullptr) {
-    devs_.push_back({id, d, cfg_.base_topic + "/master/" + id, std::move(bus_fault), -1});
+  // kind: "master" (Standard, Wurzel <base>/master/<id>) oder "slave" (reiner Empfänger der Slave-Rolle, Wurzel <base>/slave/<id>).
+  void add_device(const std::string &id, MqttDevice *d, std::function<bool()> bus_fault = nullptr, const char *kind = "master") {
+    devs_.push_back({id, d, cfg_.base_topic + "/" + kind + "/" + id, std::move(bus_fault), -1});
   }
 
  private:
@@ -69,6 +70,7 @@ class MasterMqtt : public MqttListener {
   struct Out {
     std::string topic, payload;
     bool retained;
+    int qos;
   };
   std::vector<Dev> devs_;
   std::mutex rx_mu_;  // schützt dev_rx_ (MQTT-Task schreibt, Main-Loop liest)

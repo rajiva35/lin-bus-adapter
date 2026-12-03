@@ -2,8 +2,9 @@
 
 [🇩🇪 Deutsch](SLAVE_DEVICES.md) | [🇬🇧 English](SLAVE_DEVICES.en.md)
 
-Slave devices are devices the adapter **emulates** on the LIN bus while another participant is the master. The only one is the
-**iNet Box emulation** (id `inetbox`): the adapter registers as an iNet Box at the Truma CP Plus. The counterpart for devices the adapter drives itself as master is described in
+Slave devices are devices the adapter **emulates** or **listens to** on the LIN bus while another participant is the master. There are two kinds: the
+**iNet Box emulation** (id `inetbox`): the adapter registers as an iNet Box at the Truma CP Plus. And the **Alde observers** (ids `alde_3020` and `alde_3030p`): the adapter only listens to the internal 9600 baud bus
+of an Alde heater and sends nothing ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7). The counterpart for devices the adapter drives itself as master is described in
 [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md).
 
 ## 1. One switch per device, at most one device active
@@ -69,6 +70,8 @@ The entities of the iNet Box emulation and its topics under `<base>/slave/truma/
 off, the adapter does **not** remove its entities from Home Assistant automatically (the heater and air-conditioner entities are only created at runtime, from
 what the CP Plus reports). You can delete them in Home Assistant by hand.
 
+The Alde observers publish under `<base>/slave/<id>/…` (`alde_3020`, `alde_3030p`, see [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11). The adapter does not remove their entities itself after switching off either.
+
 ## 5. Observer
 
 The observer (`slave.observer on`, reboot) only reads a LIN bus along and prints every frame as INFO in the log (format: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)).
@@ -89,4 +92,4 @@ The descriptor sets the kind (`SlaveKind`):
 * **`TX_STACK`** (default): a complete slave stack that owns the UART and the bus driver and answers on the bus.
 * **`RX_ONLY`**: a pure receiver. UART and bus driver are only operated for reading, nothing is sent and IO27 stays high-impedance. The descriptor dictates the line
   (`slave.baud`, `slave.stop` and `slave.checksum` do not apply). The observer (ring and parser) always runs, the log only with `slave.observer on`; a decoder attaches
-  through the frame sink.
+  through the frame sink. The Alde observers are of this kind; their line is fixed per model (9600 baud, enhanced, 3020 HE with 8N2, 3030 Plus with 8N1).

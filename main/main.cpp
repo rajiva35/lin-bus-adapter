@@ -66,6 +66,8 @@
 #include "lin_frame_parser.h"
 #include "lin_observer.h"
 #include "lin_observer_port.h"
+#include "alde_bus_mqtt.h"
+#include "alde_ci.h"
 #include "master_mqtt.h"
 #include "slave_commands.h"
 #include "slave_devices.h"
@@ -108,6 +110,7 @@ static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ct
 // --- Master
 static lin::LinMaster *s_master = nullptr;
 static MasterMqtt *s_master_mqtt = nullptr;
+static AldeBusDevice *s_alde_bus = nullptr;  // Slave-Device der Art RX_ONLY (Alde, interner Bus), nur in der Slave-Rolle
 struct MqttDev {
   std::string id;
   MqttDevice *mqtt;
@@ -905,6 +908,13 @@ extern "C" void app_main(void) {
     for (const auto &m : s_mqtt_devices) {
       lin::MasterDevice *md = m.dev;
       s_master_mqtt->add_device(m.id, m.mqtt, [md]() { return md->bus_fault(); });
+    }
+    if (const SlaveDeviceDesc *rx = s_slave_boot_sel.active_device(); rx != nullptr && rx->kind == SlaveKind::RX_ONLY) {
+      // Alde-Beobachter: gültige Frames des Observers -> Dekoder -> <base>/slave/<id>/... (der Observer läuft in start_slave_rx_only)
+      const alde::Variant v = std::string(rx->id) == AldeCi::kId3030P ? alde::Variant::A3030P : alde::Variant::A3020;
+      s_alde_bus = new AldeBusDevice(ac, rx->id, rx->name, rx->version, v, []() { return (uint32_t) (esp_timer_get_time() / 1000); });
+      s_obs.set_frame_sink([](const lin::ObservedFrame &f) { s_alde_bus->on_frame(f); });
+      s_master_mqtt->add_device(rx->id, s_alde_bus, nullptr, "slave");
     }
     if (ota_mqtt)
       s_master_mqtt->set_adapter_commands(&s_adapter_cmds);

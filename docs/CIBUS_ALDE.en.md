@@ -103,11 +103,12 @@ None of this is verified on a device. The "Check" column says how to tell.
 | 5 | **Byte 0–2 of the control frame are `00 00 00`.** `CI-Alde.md` says `X1 00 01`; probably a placeholder. | Is the frame accepted? |
 | 6 | **Meaning of byte 3 bit 7 / "Gas pro"** in `CI-Alde.md` is read as the gas valve. | as 4. |
 | 7 | **Reading back after 300 ms** is enough for the heater to report the new state. | If it reports later, `not applied` stays: increase the wait. |
+| 8 | **The break reaches the UART as byte `0x00`** (observer in the slave role, 8N2 on the 3020 HE). | No frames are recognised: `slave.observer on` shows what arrives (lines with `INVALID` or `partial`). |
 
 ## 7. Internal bus (9600 baud): findings and decoder
 
 From the project `alde-3020he-lin` (3020 HE, values verified against the service menu and the control panel) and the 3030 reference project. The **decoders** exist as pure functions (`main/alde_bus.*`, tested on the
-host against real frames from the sources). They are not connected to a bus yet and publish nothing (see plan below).
+host against real frames from the sources). In the slave role they are connected to the observer and publish ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11); in the master role not yet (see below).
 
 **Line:** 9600 baud, enhanced checksum (diagnostic frames `0x3C`/`0x3D` classic). The 3020 HE sends 8N2, the 3030 Plus 8N1. The control panel is the LIN master, the heater and the air conditioning unit only answer. The
 schedule is fixed: eleven slots in always the same order, one cycle takes 388 ms (measured over 1752 frames without deviation). Every slot has a publisher, there is no free one.
@@ -150,7 +151,7 @@ Not decoded, only a line in the observer log:
   97-byte block, only partly decoded). `0x15` bytes 4–5 (`FC 08` in the capture) and `0x16` bytes 0–3 are undocumented.
 - Control is not solved: not one command has ever changed anything, the application layer is Alde's own and unknown. The adapter only reads here.
 
-**Plan (connection not implemented yet):** the decoder is connected to the observer in each mode. The devices use the same ids as the CI master devices (`alde_3020`, `alde_3030p`, the same switch `dev.<id>`), the role of the adapter decides:
+**Modes:** the decoder is connected to the observer in each mode. The slave role is implemented (third row); the master role with `alde.tap_pin` (GPIO tap, first row) is not implemented yet. The devices use the same ids as the CI master devices (`alde_3020`, `alde_3030p`, the same switch `dev.<id>`), the role of the adapter decides:
 
 | Role | Switch | Input | Topics |
 |---|---|---|---|

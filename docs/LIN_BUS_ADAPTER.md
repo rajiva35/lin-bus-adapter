@@ -243,7 +243,7 @@ einen Neustart.
 | IO27 (`LBA_ROLE_PIN`) | Ausgang des ESP. High = Master, hochohmig = Slave (externer Pulldown). Beim Start sofort hochohmig; High erst nach bestandener Bus-Prüfung |
 | Bus-Prüfung | Vor dem Master-Start lauscht der Adapter `LBA_MASTER_PROBE_MS` (Standard 2 s) bei hochohmigem IO27. Hört er Verkehr, läuft bereits ein Master (z. B. der CP Plus) oder es gibt Störungen: Master wird **abgelehnt**, der Adapter läuft als Slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` erzwingt den Master trotzdem |
 | Rollenunabhängig | WLAN, MQTT, OTA, USB-Konsole, RS485, CS-Pin, HA-Discovery des Adapter-Geräts |
-| Nur Slave | der Observer (mit oder ohne Slave-Gerät); mit eingeschaltetem `dev.inetbox` zusätzlich die Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), die HA-Discovery der Truma und die Uhr-Funktionen (`Ct`) |
+| Nur Slave | der Observer (mit oder ohne Slave-Gerät); mit eingeschaltetem `dev.inetbox` zusätzlich die Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), die HA-Discovery der Truma und die Uhr-Funktionen (`Ct`); mit eingeschaltetem `dev.alde_3020` oder `dev.alde_3030p` stattdessen der Alde-Beobachter und seine Topics (`<base>/slave/<id>/…`) |
 | Nur Master | `lin …`-Befehle; MQTT: `status`, `info/…`, die HA-Discovery des Adapter-Geräts und die Topics der eingeschalteten Master-Devices (`<base>/master/<id>/…`) |
 
 ### Slave

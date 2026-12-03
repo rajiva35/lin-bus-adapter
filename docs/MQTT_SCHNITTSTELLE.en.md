@@ -504,3 +504,48 @@ Reasons for `ERROR`:
 | Sensor | Temperature, Outdoor temperature, (3020: Temperature zone 2) | `status.zone1_temp`, `status.outdoor_temp`, `status.zone2_temp` |
 | Binary sensor | Gas valve open (`mdi:valve`), Pump running (`mdi:pump`), AC power available, Error, Panel busy (diagnostic), Online | `status.gas_valve_open`, `status.pump_running`, `status.ac_available`, `status.error`, `diagnostics.panel_busy`, `diagnostics.alive` |
 | Binary sensor | LIN bus fault (diagnostic) | `lin/bus_fault` of this device |
+
+## 11. Alde observer (`slave/alde_3020/…`, `slave/alde_3030p/…`)
+
+When the adapter runs as a **slave** and `dev.alde_3020` or `dev.alde_3030p` is on (see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)), it only listens to the internal 9600 baud bus of the Alde heater and publishes the decoded
+values under `<base>/slave/<id>/…`. The adapter sends nothing. This is the counterpart of section 10: same id, other role. In Home Assistant a device `<node_id>_<id>` appears, linked to the adapter.
+Frames, units and limits of the values: [CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7. **The observer is untested on the bus.**
+
+| Topic | Direction | Content |
+|---|---|---|
+| `state` | state | All values received so far as one JSON object, retained (QoS 0), at most once per second and only on change, complete after every reconnect and after Home Assistant restarts |
+| `availability` | state | `online` while valid frames arrive; `offline` when no valid frame came for 30 s (bus silent, for example control panel disconnected); retained |
+
+There are no command topics and no `lin/bus_fault`.
+
+Keys in `state` (a key only appears in the JSON once its value has been received for the first time):
+
+| Key | Value | 3020 HE | 3030 Plus |
+|---|---|---|---|
+| `glycol_temp` | glycol, °C | yes | yes |
+| `hot_water_temp` | hot water, °C | no | yes |
+| `heat_command` | heat command, °C (setpoint only without active air conditioning) | yes | no |
+| `hot_water_target` | hot water target, °C (0 = off) | yes | no |
+| `room_temp` | room temperature, °C | yes | no |
+| `hot_water_boost` | `true` / `false` | yes | no |
+| `gas_on` | `true` / `false` | yes | no |
+| `electric_allowed` | permitted electric power, W | yes | no |
+| `electric_applied` | applied electric power, W | yes | no |
+| `pcb_temp` | PCB temperature, °C | yes | no |
+| `water_temp` | water temperature, °C | yes | no |
+| `battery_voltage` | battery voltage, V | yes | no |
+| `mains_current` | mains current, A | yes | no |
+| `burner_fan` | burner fan, rpm | yes | no |
+
+Example (3030 Plus): `{"glycol_temp":45.2,"hot_water_temp":57.2}`
+
+**Home Assistant entities:** An entity only appears once its value has been received for the first time. A model that does not deliver a value never gets that entity. All of them use the availability of the adapter and of
+the observer. The names are `Glycol temperature`, `Hot water temperature`, `Heat command`, `Hot water target`, `Room temperature`, `Hot water boost` (binary sensor), `Gas` (binary sensor),
+`Electric power allowed`, `Electric power applied`, `PCB temperature` (diagnostic), `Water temperature`, `Battery voltage` (diagnostic), `Mains current` and `Burner fan`. Unique id `<node_id>_<id>_bus_<key>`, discovery topic
+`<discovery_prefix>/sensor/<node_id>_<id>/bus_<key>/config` (`binary_sensor` for the two binary sensors).
+
+| Symptom | Cause / remedy |
+|---|---|
+| No entities, `availability` = `online` | Wrong model switched on (the same frame ID has different content on the 3020 HE and the 3030 Plus) or the values are outside the limits. `slave.observer on` shows the frames in the log. |
+| No entities, `availability` missing | No valid frames arrive: check wiring, LIN transceiver and line (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` shows what arrives. |
+| `availability` = `offline` | No valid frame for 30 s: control panel disconnected or bus silent. The values stay in `state`, the entities are unavailable in Home Assistant. |
