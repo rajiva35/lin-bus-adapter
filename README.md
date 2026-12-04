@@ -2,9 +2,10 @@
 
 # LIN-Bus-Adapter für MQTT und RS485 (ESP32-WROOM, ESP-IDF)
 
-![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=release&color=blue)
-![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=stars&color=yellow)
+![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=Release&color=blue)
+![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=Stars&color=yellow)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
+![Hardware](https://img.shields.io/badge/Hardware-v1.0.0-orange)
 ![License](https://img.shields.io/badge/License-GPLv3-brightgreen)
 
 [Funktionen](#funktionen) • [Hardware](#hardware) • [Erstinstallation](#erstinstallation-usb-flash) • [Bauen](#aus-den-sourcen-bauen) • [Konfiguration](docs/CONFIG.md) • [USB-Debugger](docs/USB_DEBUGGER.md) • [RS485](docs/RS485.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.md) • [OTA](docs/OTA.md) • [Sprachen](docs/LANGUAGE.md) • [Contributing](CONTRIBUTING.md)
@@ -189,10 +190,9 @@ Open-Source-Projekten oder wurden nur ermittelt, damit die Geräte zusammenarbei
 
 ## Lizenz
 
-GPL-3.0, wie das Originalprojekt (siehe [Lizenz](LICENSE)).
+GPL-3.0 (siehe [Lizenz](LICENSE)).
 
 **Zusätzliche Bedingung (GPL-3.0, Abschnitt 7):** Der Adapter meldet in Home Assistant feste Geräteangaben: als Hersteller `Rajiva Stevenson`
 und als Konfigurations-URL `https://github.com/rajiva35/lin-bus-adapter`. Diese beiden Angaben sind
 Urheber- und Herkunftsangaben. Das Gleiche gilt für die Zeile `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`, die der Konsolenbefehl `status` unter der Versionszeile ausgibt:
-auch sie ist eine Urheber- und Herkunftsangabe und darf nicht entfernt werden. Diese Angaben müssen im Quellcode und in der Ausgabe unverändert erhalten bleiben, auch in veränderten Fassungen. Veränderte Fassungen müssen als
-solche gekennzeichnet sein und dürfen nicht den Eindruck erwecken, das Original zu sein.
+auch sie ist eine Urheber- und Herkunftsangabe und darf nicht entfernt werden. Diese Angaben müssen im Quellcode und in der Ausgabe unverändert erhalten bleiben, auch in veränderten Fassungen. Veränderte Fassungen müssen als solche gekennzeichnet sein und dürfen nicht den Eindruck erwecken, das Original zu sein.

@@ -2,9 +2,10 @@
 
 # LIN Bus Adapter for MQTT and RS485 (ESP32-WROOM, ESP-IDF)
 
-![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=release&color=blue)
-![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=stars&color=yellow)
+![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=Release&color=blue)
+![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=Stars&color=yellow)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
+![Hardware](https://img.shields.io/badge/Hardware-v1.0.0-orange)
 ![License](https://img.shields.io/badge/License-GPLv3-brightgreen)
 
 [Features](#features) • [Hardware](#hardware) • [First installation](#first-installation-usb-flash) • [Build](#build-from-source) • [Configuration](docs/CONFIG.en.md) • [USB debugger](docs/USB_DEBUGGER.en.md) • [RS485](docs/RS485.en.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.en.md) • [OTA](docs/OTA.en.md) • [Languages](docs/LANGUAGE.en.md) • [Contributing](CONTRIBUTING.en.md)
@@ -187,10 +188,9 @@ open-source projects or were only determined so that the devices can work togeth
 
 ## License
 
-GPL-3.0, like the original project (see [License](LICENSE)).
+GPL-3.0 (see [License](LICENSE)).
 
 **Additional term (GPL-3.0, section 7):** The adapter reports fixed device information to Home Assistant: manufacturer `Rajiva Stevenson` and
 configuration URL `https://github.com/rajiva35/lin-bus-adapter`. These two values are
 author and origin attributions. The same applies to the line `Author: Rajiva Stevenson, Support: https://github.com/rajiva35/lin-bus-adapter`, which the console command `status` prints below the version line:
-it is also an author and origin attribution and must not be removed. These details must be kept unchanged in the source code and in the output, also in modified versions. Modified versions must be marked as
-such and must not give the impression of being the original.
+it is also an author and origin attribution and must not be removed. These details must be kept unchanged in the source code and in the output, also in modified versions. Modified versions must be marked as such and must not give the impression of being the original.
