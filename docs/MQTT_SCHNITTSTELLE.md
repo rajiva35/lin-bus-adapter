@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](MQTT_SCHNITTSTELLE.md) | [🇬🇧 English](MQTT_SCHNITTSTELLE.en.md)
 
-Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters: im Slave-Betrieb die Truma-iNet-Box-Emulation (Abschnitte 1 bis 9), im Master-Betrieb die Master-Geräte (Abschnitt 10).
+Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters: im Slave-Betrieb die Truma-iNet-Box-Emulation (Abschnitte 1 bis 9) und die Alde-Beobachter (Abschnitt 11), im Master-Betrieb die Master-Geräte (Abschnitt 10).
 
 **Topic-Aufbau.** Der Adapter hat ein **Basis-Topic** (Standard `lin_bus_adapter`, fest im Code, `menuconfig` → *LIN-Bus-Adapter (lba)* → *MQTT*;
 Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Darunter liegen drei Bereiche, nach Rolle getrennt:
@@ -10,11 +10,12 @@ Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Da
 | Bereich | Topic | Inhalt |
 |---|---|---|
 | Adapter | `<base>/status`, `<base>/info/…`, `<base>/ota/…` | Verfügbarkeit, Image-Version, Rolle, WLAN, Laufzeit, OTA (nur mit `ota.mqtt`). Rollenunabhängig, gibt es auch im Master-Betrieb. |
-| Slave | `<base>/slave/truma/…` | Alle Werte und Befehle der Truma-Anwendung (Heizung, Klima, Timer, Uhr). Nur im Slave-Betrieb. |
+| Slave | `<base>/slave/<id>/…` | Alle Werte und Befehle eines Slave-Geräts (Truma iNet-Box unter `<id>` = `truma`, Alde-Beobachter unter `<id>` = `alde_3020` bzw. `alde_3030p`). Nur im Slave-Betrieb. |
 | Master | `<base>/master/<id>/…` | Werte und Befehle eines Master-Geräts, z. B. `<base>/master/dom_rc10/…` (Abschnitt 10). Nur im Master-Betrieb und nur für aktive Geräte. |
 
-Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** angegeben, `heater/room/mode` bedeutet also
-`lin_bus_adapter/slave/truma/heater/room/mode`. Die Adapter-Topics sind in Abschnitt 2 ausdrücklich als solche gekennzeichnet.
+Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** (`<id>` = `truma`) angegeben, `heater/room/mode` bedeutet also
+`lin_bus_adapter/slave/truma/heater/room/mode`. Die Adapter-Topics sind in Abschnitt 2 ausdrücklich als solche gekennzeichnet. Die Alde-Beobachter
+haben eine eigene Kennung (`alde_3020`/`alde_3030p` unter `<base>/slave/<id>/…`) und ein anderes Topic-Schema (Abschnitt 11).
 
 ## 1. Grundregeln
 
@@ -49,7 +50,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 |---|---|---|
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
-| `lin/bus_fault` | `ON`/`OFF` | Busfehler der Truma (Slave-Rolle, unter `<base>/slave/truma/`), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
+| `lin/bus_fault` | `ON`/`OFF` | Busfehler eines Slave-Geräts (unter `<base>/slave/<id>/…`; für die Truma also unter `<base>/slave/truma/`), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Der Alde-Beobachter hat kein `lin/bus_fault` (Abschnitt 11). |
 | `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
@@ -333,29 +334,31 @@ ausgeschaltet ist (Soll `0` bzw. `15`); das entspricht dem Verhalten der ESPHome
 # Alles mitlesen
 mosquitto_sub -v -t 'lin_bus_adapter/#'
 
-# Raumheizung auf 21 °C, Gebläse Boost
+# Raumheizung auf 21 °C, Gebläse Boost (Beispiel für den Truma-Bereich: <base>/slave/truma/…)
 mosquitto_pub -t lin_bus_adapter/slave/truma/heater/room/target_temperature/set -m 21
 mosquitto_pub -t lin_bus_adapter/slave/truma/heater/fan_mode/set -m boost
 
-# Raumheizung aus
+# Raumheizung aus (ebenfalls Beispiel für den Truma-Bereich)
 mosquitto_pub -t lin_bus_adapter/slave/truma/heater/room/mode/set -m off
 
-# Warmwasser Boost (80 °C)
+# Warmwasser Boost (80 °C) (Truma-Bereich)
 mosquitto_pub -t lin_bus_adapter/slave/truma/heater/water/target_temperature/set -m 80
 
-# Gas + 900 W Zusatz
+# Gas + 900 W Zusatz (Truma-Bereich)
 mosquitto_pub -t lin_bus_adapter/slave/truma/heater/energy_mix/set -m mix_1
 
-# CP-Plus-Uhr stellen (ESP-Uhr übertragen) bzw. auf eine Uhrzeit setzen, auch ohne Internet/NTP
+# CP-Plus-Uhr stellen (ESP-Uhr übertragen) bzw. auf eine Uhrzeit setzen, auch ohne Internet/NTP (Truma-Bereich)
 mosquitto_pub -t lin_bus_adapter/slave/truma/clock/sync/set -m PRESS
 mosquitto_pub -t lin_bus_adapter/slave/truma/clock/set_time/set -m 13:45:00
 
-# CP Plus stellt die ESP-Uhr (SNTP aus)
+# CP Plus stellt die ESP-Uhr (SNTP aus) (Truma-Bereich)
 mosquitto_pub -t lin_bus_adapter/slave/truma/clock/from_cp/set -m ON
 
 # Quittungen beobachten
 mosquitto_sub -v -t lin_bus_adapter/slave/truma/command_result
 ```
+
+Die Topics der Slave-Geräte liegen alle unter `<base>/slave/<id>/…`. Die Truma ist hier der Fall `<id>` = `truma`; die Alde-Beobachter haben ihren eigenen Fall (`<id>` = `alde_3020` bzw. `alde_3030p`, siehe Abschnitt 11).
 
 ## 9. Fehlersuche
 
