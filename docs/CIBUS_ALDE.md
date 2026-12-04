@@ -14,10 +14,10 @@ Dieses Dokument beschreibt, was der Adapter über den CI-Bus mit einer Alde-Heiz
 
 | | CI-Bus (extern) | Interner Bus |
 |---|---|---|
-| Leitung | 19200 Baud 8N1, enhanced Prüfsumme | 9600 Baud 8N1, enhanced Prüfsumme |
+| Leitung | 19200 Baud 8N1, enhanced Prüfsumme | 9600 Baud, enhanced Prüfsumme (3020 HE 8N2, 3030 Plus 8N1) |
 | Frames | `0x1A` Steuern, `0x1B` Status, `0x3C` Anmelden | je Modell verschieden (Abschnitt 7) |
 | Rolle der Heizung | LIN-Slave, der Adapter ist Master | Bedienteil und Heizungsregler sprechen miteinander |
-| Im Adapter | **umgesetzt** (Master-Devices `alde_3020`, `alde_3030p`) | **nicht umgesetzt** (nur Erkenntnisse, Abschnitt 7) |
+| Im Adapter | **umgesetzt** (Master-Devices `alde_3020`, `alde_3030p`) | **nur Lesen umgesetzt** (Beobachter, Abschnitte 7 und 9) |
 
 Die beiden Geräte belegen dieselben Frame-IDs (`0x1A`, `0x1B`) und schließen sich deshalb gegenseitig aus (eine Heizung). Mit dem Dometic-Kühlschrank (`0x0B`, `0x0C`) sind sie
 verträglich, wenn dieselbe Leitung (19200 8N1, enhanced, Break 13,5 Bit) physisch gemeinsam genutzt wird.
@@ -108,7 +108,7 @@ Nichts davon ist am Gerät geprüft. Die Spalte „Prüfung“ sagt, woran man e
 ## 7. Interner Bus (9600 Baud): Erkenntnisse und Dekoder
 
 Aus dem Projekt `alde-3020he-lin` (3020 HE, Werte am Servicemenü und am Bedienteil geprüft) und dem 3030-Referenzprojekt. Die **Dekoder** liegen als reine Funktionen vor (`main/alde_bus.*`, am Host gegen
-echte Frames aus den Quellen getestet). In der Slave-Rolle sind sie an den Observer angeschlossen und veröffentlichen ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11); in der Master-Rolle noch nicht (siehe unten).
+echte Frames aus den Quellen getestet). In der Slave-Rolle sind sie an den Observer angeschlossen und veröffentlichen ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11); in der Master-Rolle über einen Pin (Abschnitt 9).
 
 **Leitung:** 9600 Baud, enhanced Prüfsumme (Diagnose-Frames `0x3C`/`0x3D` classic). Die 3020 HE sendet 8N2, die 3030 Plus 8N1. Das Bedienteil ist LIN-Master, die Heizung und die Klimaanlage antworten nur. Der Plan ist
 fest: elf Slots in immer gleicher Reihenfolge, ein Zyklus dauert 388 ms (gemessen über 1752 Frames ohne Abweichung). Jeder Slot hat einen Sender, es gibt keinen freien.
@@ -151,7 +151,7 @@ Nicht dekodiert, nur Rohzeile im Observer-Log:
   entschlüsselt). `0x15` Byte 4–5 (im Mitschnitt `FC 08`) und `0x16` Byte 0–3 sind unbelegt.
 - Steuern ist nicht gelöst: kein einziger Befehl hat je etwas bewirkt, die Anwendungsschicht ist von Alde und unbekannt. Der Adapter liest hier nur.
 
-**Betriebsarten:** Der Dekoder wird je Betriebsart an den Observer angeschlossen. Umgesetzt ist die Slave-Rolle (dritte Zeile); die Master-Rolle mit `alde.tap_pin` (GPIO-Abgriff, erste Zeile) ist noch nicht umgesetzt. Die Geräte haben dieselben Kennungen wie die CI-Master-Geräte (`alde_3020`, `alde_3030p`, derselbe Schalter `dev.<id>`), die Rolle des Adapters entscheidet:
+**Betriebsarten:** Der Dekoder wird je Betriebsart an den Observer angeschlossen. Beide Betriebsarten sind umgesetzt; der Pin-Eingang der Master-Rolle ist in Abschnitt 9 beschrieben. Die Geräte haben dieselben Kennungen wie die CI-Master-Geräte (`alde_3020`, `alde_3030p`, derselbe Schalter `dev.<id>`), die Rolle des Adapters entscheidet:
 
 | Rolle | Schalter | Eingang | Topics |
 |---|---|---|---|
@@ -168,3 +168,24 @@ einem Bus zu betreiben ist nicht vorgesehen. Alle dekodierten Werte sind als Ent
 - `esphome-alde-3020`: ESPHome-Komponenten; die 3020-Komponente ist ungeprüft.
 - `CI-Alde.md`, `Alde-decoding.md`, `Alde-Logging.md`: Mitschnitte und Notizen aus der Community.
 - `alde-3020he-lin` (Mellowgroup; Code MIT, Dokumentation CC BY 4.0): passives Dekodieren des internen Busses der 3020 HE, mit Servicemenü-Abgleich, Plausibilitätsgrenzen und Mitschnitten. Grundlage der 3020-Dekodierung in Abschnitt 7.
+
+## 9. Beobachter-Eingang am Pin (Master-Rolle)
+
+Läuft der Adapter als Master am CI-Bus und ist `dev.alde_3020` oder `dev.alde_3030p` eingeschaltet, kann er zusätzlich den **internen Bus** der Heizung über einen GPIO-Pin mitlesen. Ohne Pin (`alde.tap_pin` = −1, Standard) läuft nur das CI-Master-Gerät.
+Mit Pin erscheinen die Werte des Beobachters unter `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11), im selben Home-Assistant-Gerät wie die Entities des CI-Masters. `slave list` zeigt das Gerät dann als „aktiv als Beobachter an GPIO…“.
+Beides an demselben Bus zu betreiben ist nicht vorgesehen (der Pin liest den **internen**, der CI-Master schreibt am **CI-Bus**). **Der Pin-Eingang ist am Gerät ungetestet.**
+
+**Einstellung:** `cfg set alde.tap_pin 34`, dann Neustart. Geeignet sind **GPIO 23, 33, 34 und 35**; GPIO 34 und 35 sind reine Eingänge ohne internen Pull. **Nicht** der Rollenpin (GPIO 27, in der Master-Rolle ein Ausgang), nicht die LIN-, UART- und RS485-Pins, nicht CS und nicht die Fehler-LED.
+Beim Start prüft der Adapter den Pin und meldet im Log, warum der Eingang aus bleibt (Pin existiert nicht, von der Firmware belegt, kein Alde-Master-Gerät aktiv).
+
+**Pegel:** Der interne Bus liegt auf Bordnetz-Pegel (um 12 V), ein GPIO verträgt 3,3 V. Der Pin braucht einen **Spannungsteiler und eine Klemmung**, nie die Busleitung direkt:
+
+- Teiler 22 kΩ (zum Bus) und 10 kΩ (nach Masse), der Pin hängt am Mittelpunkt. Daraus folgt: High am Bus ab etwa 7,9 V, Low am Bus bis etwa 2,6 V (Schwellen des GPIO bei etwa 0,25 × und 0,75 × 3,3 V, gerechnet, nicht gemessen).
+- Klemmung am Pin gegen Überspannung (Z-Diode 3,3 V nach Masse oder Schottky-Diode nach 3V3).
+- **Gemeinsame Masse** mit dem Bus.
+- Vor dem ersten Anschluss mit dem Oszilloskop am Pin prüfen, dass der Pegel zwischen etwa 0 V und 3,3 V liegt und die Flanken sauber sind.
+
+Der Adapter sendet auf diesem Pin nichts. Auch ein falsch verdrahteter Pin verändert den Bus nur durch die Last des Teilers.
+
+**Technik:** Ein Interrupt auf beide Flanken legt Zeit und Pegel in einen Ring (1024 Flanken), ein Task macht daraus Bytes (Break = Low über mindestens 10 Bitzeiten, als Byte `0x00`), die der Observer wie die Bytes eines UART auswertet.
+Die Bytes werden aus den Flankenzeiten rekonstruiert; Störimpulse und Rahmenfehler werden verworfen und gezählt. Die Leitung ist je Modell fest: 9600 Baud, 3020 HE mit 8N2, 3030 Plus mit 8N1, enhanced.

@@ -125,6 +125,7 @@ angezeigt, die Konsole ist nur per USB erreichbar; `ota.token` wird nie angezeig
 | `clock.from_cp` | sofort | `off` | Slave: der CP Plus stellt die ESP-Uhr (statt SNTP; SNTP wird dann nicht benutzt). Nur solange das Slave-Gerät `inetbox` aktiv ist. Auch per RS485 `#:Ct<1#`/`#:Ct<0#` und MQTT `clock/from_cp/set` (dort sofort gespeichert) |
 | `slave.checksum` | Neustart | `enhanced-np` | Prüfsumme des Observers **ohne aktives Slave-Gerät**: `classic`, `enhanced` oder `enhanced-np` (Truma-Variante). Ein aktives Slave-Gerät bringt seine Prüfsumme selbst mit |
 | `slave.observer` | Neustart | aus | Observer: nur mithören, nichts senden. Läuft neben einem aktiven Slave-Gerät oder allein (Rolle Slave) |
+| `alde.tap_pin` | Neustart | -1 (aus) | Master-Rolle mit eingeschaltetem `dev.alde_3020` oder `dev.alde_3030p`: GPIO-Eingang, an dem der Adapter zusätzlich den internen Alde-Bus mitliest (nur Lesen, ohne Pull, `-1` = aus). Verdrahtung und Pegel: [CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 9 |
 | `slave.baud` | Neustart | 9600 | Baudrate des Observers (1200..20000), **nur ohne aktives Slave-Device**; mit aktivem Slave-Device bleibt der Wert gespeichert, wirkt aber nicht (Hinweis beim Setzen) |
 | `slave.stop` | Neustart | 2 | Stoppbits des Observers (1..2), **nur ohne aktives Slave-Device**; mit aktivem Slave-Device bleibt der Wert gespeichert, wirkt aber nicht (Hinweis beim Setzen) |
 | `master.baud` | sofort | 19200 | Baudrate des Masters (1200..20000) |

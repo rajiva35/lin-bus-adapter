@@ -27,6 +27,7 @@ constexpr TaskSpec kTaskNetWorker{"lba_netw", 8192};
 constexpr TaskSpec kTaskMain{"lba_main", 8192};
 constexpr TaskSpec kTaskOta{"ota_pull", 10240};  // läuft nur während eines Updates
 constexpr TaskSpec kTaskLinObsRx{"lin_obs_rx", 3072};  // Lese-Task des Observers ohne Slave-Gerät (lin_observer_port.cpp)
+constexpr TaskSpec kTaskLinEdgeRx{"lin_edge_rx", 3072};  // Flanken-Task des Alde-Beobachter-Eingangs in der Master-Rolle (lin_edge_port.cpp)
 
 // Log-Zeile für "status": ob die Ausgabe an ist, aktueller Laufzeit-Level, der höchste einkompilierte Level (CONFIG_LOG_MAXIMUM_LEVEL,
 // darüber ist keine Ausgabe möglich) und der Level beim Start (er gilt nach jedem Neustart wieder; "log level" wirkt nur bis dahin).

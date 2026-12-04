@@ -59,6 +59,7 @@ For each device the command shows id, name, version, the fixed LIN line (baud ra
 | `active, off after reboot` | still running, but switched off (`cfg set dev.<id> off`) |
 | `on, active after reboot` | switched on, starts at the next reboot |
 | `on, not started (adapter does not run as slave)` | master role selected or the adapter runs as master |
+| `active as observer at GPIO34 (master role)` | Alde device in the master role with `alde.tap_pin` set: the observer input is running ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 9) |
 | `on, not started (slave device <id> is active)` | several are on in NVS, another one comes first in the table |
 
 The command works in both roles, since it shows firmware data. The line shown is the one the device actually uses. For `inetbox` the checksum is `enhanced-np`

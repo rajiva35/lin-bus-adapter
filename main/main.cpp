@@ -64,9 +64,11 @@
 #include "master_commands.h"
 #include "master_devices.h"
 #include "lin_frame_parser.h"
+#include "lin_edge_port.h"
 #include "lin_observer.h"
 #include "lin_observer_port.h"
 #include "alde_bus_mqtt.h"
+#include "alde_tap.h"
 #include "alde_ci.h"
 #include "master_mqtt.h"
 #include "slave_commands.h"
@@ -110,6 +112,9 @@ static ClockControl *s_clock = nullptr;  // nur im Slave-Betrieb (siehe clock_ct
 // --- Master
 static lin::LinMaster *s_master = nullptr;
 static MasterMqtt *s_master_mqtt = nullptr;
+static bool s_edge_on = false;               // Flanken-Eingang des Alde-Beobachters läuft (Master-Rolle, alde.tap_pin)
+static int s_tap_pin = -1;                   // GPIO dieses Eingangs
+static std::string s_tap_id;                 // Kennung des Alde-Geräts, für das er läuft
 static AldeBusDevice *s_alde_bus = nullptr;  // Slave-Device der Art RX_ONLY (Alde, interner Bus), nur in der Slave-Rolle
 struct MqttDev {
   std::string id;
@@ -257,6 +262,17 @@ static lin::FrameChecksum frame_checksum_of(SlaveChecksum c) {
 
 static void observer_sink_setup() {
   s_obs.set_line_sink([](const std::string &line) { ESP_LOGI(OBS_TAG, "%s", line.c_str()); });
+}
+
+// Pins, die der Debugger nicht ändern darf (UART0, LIN, Rollenpin, RS485); dieselbe Liste dient der Prüfung von alde.tap_pin.
+static std::vector<ProtectedPin> protected_pin_list() {
+  std::vector<ProtectedPin> prot = {{1, "UART0 TX (USB)"}, {3, "UART0 RX (USB)"}, {CONFIG_LBA_LIN_TX_PIN, "LIN TX"},
+                                    {CONFIG_LBA_LIN_RX_PIN, "LIN RX"}, {CONFIG_LBA_ROLE_PIN, "role pin"}};
+#if CONFIG_LBA_ENABLE_RS485
+  prot.push_back({CONFIG_LBA_RS485_TX_PIN, "RS485 TX"});
+  prot.push_back({CONFIG_LBA_RS485_RX_PIN, "RS485 RX"});
+#endif
+  return prot;
 }
 
 // Gemeinsamer Start für alles, was den Bus nur liest und dafür den UART selbst besitzt (Observer allein, Slave-Gerät der Art RX_ONLY):
@@ -611,6 +627,14 @@ static std::vector<TaskStackInfo> collect_task_stacks() {
     t.free_min = ota_stack_free_min();
     v.push_back(t);
   }
+  if (s_edge_on) {
+    TaskStackInfo t;  // Flanken-Task des Alde-Beobachters (Master-Rolle)
+    t.name = kTaskLinEdgeRx.name;
+    t.total = kTaskLinEdgeRx.stack;
+    t.free_min = lin_edge_rx_stack_free_min();
+    t.running = t.free_min >= 0;
+    v.push_back(t);
+  }
   if (s_active == LinRole::MASTER) {
     v.push_back(stack_of(lin::LinMaster::kTaskName, lin::LinMaster::kTaskStack));
   } else if (!s_slave_inetbox && s_obs_on) {
@@ -909,6 +933,48 @@ extern "C" void app_main(void) {
       lin::MasterDevice *md = m.dev;
       s_master_mqtt->add_device(m.id, m.mqtt, [md]() { return md->bus_fault(); });
     }
+    if (s_active == LinRole::MASTER) {
+      // Alde, Master-Rolle: dasselbe Gerät liest zusätzlich den internen Bus über einen Pin mit (alde.tap_pin), Topics <base>/slave/<id>/...
+      const int tap_pin = (int) s_cfg->get_int("alde.tap_pin");
+      const MasterDeviceDesc *ad = nullptr;
+      for (const MasterDeviceDesc *m : s_master_boot_sel.active_devices())
+        if (std::string(m->id) == AldeCi::kId3020 || std::string(m->id) == AldeCi::kId3030P)
+          ad = m;
+      if (tap_pin >= 0) {
+        std::vector<ProtectedPin> taken = protected_pin_list();
+#if CONFIG_LBA_LIN_CS_PIN >= 0
+        taken.push_back({CONFIG_LBA_LIN_CS_PIN, "LIN CS"});
+#endif
+#if CONFIG_LBA_LIN_FAULT_PIN >= 0
+        taken.push_back({CONFIG_LBA_LIN_FAULT_PIN, "fault LED"});
+#endif
+        const TapPinCheck chk = alde_tap_pin_check(tap_pin, taken);
+        if (ad == nullptr) {
+          ESP_LOGW(TAG, LBA_T_MAIN_ALDE_TAP_NO_DEVICE, tap_pin);
+        } else if (chk.status == TapPinStatus::NOT_AVAILABLE) {
+          ESP_LOGW(TAG, LBA_T_MAIN_ALDE_TAP_BAD_PIN, tap_pin);
+        } else if (chk.status == TapPinStatus::IN_USE) {
+          ESP_LOGW(TAG, LBA_T_MAIN_ALDE_TAP_IN_USE, tap_pin, chk.used_by.c_str());
+        } else {
+          const bool is3030 = std::string(ad->id) == AldeCi::kId3030P;
+          const uint8_t stop = is3030 ? 1 : 2;  // 3020 HE: 8N2, 3030 Plus: 8N1 (beide enhanced, 9600 Baud)
+          s_obs.configure(lin::FrameChecksum::ENHANCED, 9600, stop);
+          s_alde_bus = new AldeBusDevice(ac, ad->id, ad->name, ad->version, is3030 ? alde::Variant::A3030P : alde::Variant::A3020,
+                                         []() { return (uint32_t) (esp_timer_get_time() / 1000); });
+          s_obs.set_frame_sink([](const lin::ObservedFrame &f) { s_alde_bus->on_frame(f); });
+          s_edge_on = lin_edge_rx_start(tap_pin, 9600, LinObserver::tap, &s_obs);
+          if (s_edge_on) {
+            s_obs_on = true;  // die Main-Loop wertet den Observer aus
+            s_tap_pin = tap_pin;
+            s_tap_id = ad->id;
+            s_master_mqtt->add_device(ad->id, s_alde_bus, nullptr, "slave");
+            ESP_LOGI(TAG, LBA_T_MAIN_ALDE_TAP_START, ad->id, tap_pin, is3030 ? "8N1" : "8N2");
+          } else {
+            ESP_LOGE(TAG, LBA_T_MAIN_ALDE_TAP_FAIL, tap_pin);
+          }
+        }
+      }
+    }
     if (const SlaveDeviceDesc *rx = s_slave_boot_sel.active_device(); rx != nullptr && rx->kind == SlaveKind::RX_ONLY) {
       // Alde-Beobachter: gültige Frames des Observers -> Dekoder -> <base>/slave/<id>/... (der Observer läuft in start_slave_rx_only)
       const alde::Variant v = std::string(rx->id) == AldeCi::kId3030P ? alde::Variant::A3030P : alde::Variant::A3020;
@@ -971,13 +1037,7 @@ extern "C" void app_main(void) {
 
   // ---- Debugger: freie GPIO-Pins ändern (Konsole "pin", RS485 "CP"), nichts wird gespeichert ----
   {
-    std::vector<ProtectedPin> prot = {{1, "UART0 TX (USB)"}, {3, "UART0 RX (USB)"}, {CONFIG_LBA_LIN_TX_PIN, "LIN TX"},
-                                      {CONFIG_LBA_LIN_RX_PIN, "LIN RX"}, {CONFIG_LBA_ROLE_PIN, "role pin"}};
-#if CONFIG_LBA_ENABLE_RS485
-    prot.push_back({CONFIG_LBA_RS485_TX_PIN, "RS485 TX"});
-    prot.push_back({CONFIG_LBA_RS485_RX_PIN, "RS485 RX"});
-#endif
-    s_pins = new PinControl(make_gpio_pin_hw(), prot);
+    s_pins = new PinControl(make_gpio_pin_hw(), protected_pin_list());
     // Pins, die die Firmware selbst setzt (änderbar, stört dann die laufende Funktion bis zum Neustart): CS und Fault (LED) in beiden Rollen als Ausgang
 #if CONFIG_LBA_LIN_CS_PIN >= 0
     s_pins->note(CONFIG_LBA_LIN_CS_PIN, PinMode::OUTPUT, PinPull::NONE);
@@ -1065,6 +1125,7 @@ extern "C" void app_main(void) {
   s_slave_cmd.enabled = slave_enabled;
   s_slave_cmd.requested_slave = (s_requested == LinRole::SLAVE);
   s_slave_cmd.boot_slave = (s_active == LinRole::SLAVE);
+  s_slave_cmd.tap_pin_of = [](const std::string &id) { return (s_edge_on && id == s_tap_id) ? s_tap_pin : -1; };
   s_slave_cmd.boot = s_slave_boot_sel;
   register_slave_commands(*s_console, s_slave_cmd);
   register_config_commands(*s_console, *s_cfg, [](const std::string &key) -> std::string {

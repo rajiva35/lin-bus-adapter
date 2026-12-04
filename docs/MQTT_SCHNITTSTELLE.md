@@ -521,7 +521,7 @@ Gründe bei `ERROR`:
 ## 11. Alde-Beobachter (`slave/alde_3020/…`, `slave/alde_3030p/…`)
 
 Läuft der Adapter als **Slave** und ist `dev.alde_3020` oder `dev.alde_3030p` eingeschaltet (siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)), liest er den internen 9600-Baud-Bus der Alde-Heizung nur mit und veröffentlicht die dekodierten
-Werte unter `<base>/slave/<id>/…`. Der Adapter sendet dabei nichts. Das ist die Gegenseite zu Abschnitt 10: dieselbe Kennung, andere Rolle. In Home Assistant erscheint ein Gerät `<node_id>_<id>`, verbunden mit dem Adapter.
+Werte unter `<base>/slave/<id>/…`. Der Adapter sendet dabei nichts. Das ist die Gegenseite zu Abschnitt 10: dieselbe Kennung, andere Rolle. In der Master-Rolle gibt es dieselben Topics, wenn `alde.tap_pin` gesetzt ist ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 9). In Home Assistant erscheint ein Gerät `<node_id>_<id>`, verbunden mit dem Adapter.
 Frames, Einheiten und Grenzen der Werte: [CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7. **Der Beobachter ist am Bus ungetestet.**
 
 | Topic | Richtung | Inhalt |

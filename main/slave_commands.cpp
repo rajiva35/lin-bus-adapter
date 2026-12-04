@@ -22,7 +22,7 @@ std::string device_text(const SlaveCommandContext &c, const SlaveDeviceDesc &d, 
   snprintf(b, sizeof(b), LBA_T_SLAVE_LIST_LINE, slave_line_text(d.profile).c_str());
   out += std::string("\n") + b;
   const SlaveSelection now = resolve_slave_devices(*c.table, c.enabled, c.requested_slave);
-  const SlaveStateInfo st = slave_state(d, c.enabled(d.id), c.boot_slave, c.requested_slave, c.boot, now);
+  const SlaveStateInfo st = slave_state(d, c.enabled(d.id), c.boot_slave, c.requested_slave, c.boot, now, c.tap_pin_of ? c.tap_pin_of(d.id) : -1);
   snprintf(b, sizeof(b), LBA_T_SLAVE_LIST_STATE, slave_state_text(st).c_str());
   out += std::string("\n") + b;
   if (detail) {

@@ -17,6 +17,7 @@ struct SlaveCommandContext {
   EnabledFn enabled;               // RAM-Stand von dev.<id> (cfg)
   bool requested_slave = false;    // gewählte Rolle ist Slave
   bool boot_slave = false;         // Adapter läuft seit dem Start in der Slave-Rolle
+  std::function<int(const std::string &id)> tap_pin_of;  // optional: GPIO des Beobachter-Eingangs, an dem das Gerät in der Master-Rolle läuft, sonst -1
   SlaveSelection boot;             // Auswahl beim Start
 };
 

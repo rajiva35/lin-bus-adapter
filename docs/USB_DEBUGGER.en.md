@@ -124,6 +124,7 @@ via USB; `ota.token` is never shown.
 | `clock.from_cp` | immediately | `off` | Slave: the CP Plus sets the ESP clock (instead of SNTP; SNTP is then not used). Only while the slave device `inetbox` is active. Also via RS485 `#:Ct<1#`/`#:Ct<0#` and MQTT `clock/from_cp/set` (stored immediately there) |
 | `slave.checksum` | reboot | `enhanced-np` | Checksum of the observer **without an active slave device**: `classic`, `enhanced` or `enhanced-np` (Truma variant). An active slave device brings its own checksum |
 | `slave.observer` | reboot | off | Observer: listen only, send nothing. Runs next to an active slave device or alone (slave role) |
+| `alde.tap_pin` | reboot | -1 (off) | Master role with `dev.alde_3020` or `dev.alde_3030p` switched on: GPIO input on which the adapter additionally listens to the internal Alde bus (read only, no pull, `-1` = off). Wiring and levels: [CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 9 |
 | `slave.baud` | reboot | 9600 | Baud rate of the observer (1200..20000), **only without an active slave device**; with an active slave device the value stays stored but has no effect (note when setting) |
 | `slave.stop` | reboot | 2 | Stop bits of the observer (1..2), **only without an active slave device**; with an active slave device the value stays stored but has no effect (note when setting) |
 | `master.baud` | immediately | 19200 | master baud rate (1200..20000) |

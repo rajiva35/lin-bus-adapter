@@ -61,6 +61,7 @@ Je Gerät zeigt der Befehl Kennung, Name, Version, die feste LIN-Leitung (Baudra
 | `aktiv, nach Neustart aus` | läuft noch, ist aber ausgeschaltet (`cfg set dev.<id> off`) |
 | `an, nach Neustart aktiv` | eingeschaltet, startet beim nächsten Neustart |
 | `an, nicht gestartet (Adapter läuft nicht als Slave)` | Rolle Master gewählt oder der Adapter läuft als Master |
+| `aktiv als Beobachter an GPIO34 (Master-Rolle)` | Alde-Gerät in der Master-Rolle mit gesetztem `alde.tap_pin`: der Beobachter-Eingang läuft ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 9) |
 | `an, nicht gestartet (Slave-Gerät <id> ist aktiv)` | im NVS sind mehrere eingeschaltet, ein anderes ist zuerst in der Tabelle |
 
 Der Befehl funktioniert in beiden Rollen, es sind Firmware-Angaben. Die angezeigte Leitung ist die, die das Gerät tatsächlich benutzt. Für `inetbox` ist die

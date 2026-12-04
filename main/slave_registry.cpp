@@ -159,8 +159,13 @@ std::string slave_superseded_ids(const SlaveSelection &s) {
 }
 
 SlaveStateInfo slave_state(const SlaveDeviceDesc &d, bool enabled, bool boot_slave, bool requested_slave, const SlaveSelection &boot,
-                           const SlaveSelection &now) {
+                           const SlaveSelection &now, int tap_pin) {
   SlaveStateInfo r;
+  if (tap_pin >= 0) {
+    r.state = SlaveState::TAP_ACTIVE;
+    r.tap_pin = tap_pin;
+    return r;
+  }
   const bool started = boot_slave && boot.active(d.id);
   const bool will = now.active(d.id);
   if (started) {
@@ -193,6 +198,11 @@ std::string slave_state_text(const SlaveStateInfo &s) {
     case SlaveState::ACTIVE_OFF_AFTER_REBOOT: return LBA_T_SLAVE_STATE_ACTIVE_OFF;
     case SlaveState::ON_AFTER_REBOOT: return LBA_T_SLAVE_STATE_ON_REBOOT;
     case SlaveState::NOT_STARTED_ROLE: return LBA_T_SLAVE_STATE_NO_SLAVE;
+    case SlaveState::TAP_ACTIVE: {
+      char b[96];
+      snprintf(b, sizeof(b), LBA_T_SLAVE_STATE_TAP, s.tap_pin);
+      return b;
+    }
     case SlaveState::NOT_STARTED_SUPERSEDED: {
       char b[160];
       snprintf(b, sizeof(b), LBA_T_SLAVE_STATE_SUPERSEDED, s.superseded_by.c_str());

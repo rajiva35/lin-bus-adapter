@@ -508,7 +508,7 @@ Reasons for `ERROR`:
 ## 11. Alde observer (`slave/alde_3020/…`, `slave/alde_3030p/…`)
 
 When the adapter runs as a **slave** and `dev.alde_3020` or `dev.alde_3030p` is on (see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)), it only listens to the internal 9600 baud bus of the Alde heater and publishes the decoded
-values under `<base>/slave/<id>/…`. The adapter sends nothing. This is the counterpart of section 10: same id, other role. In Home Assistant a device `<node_id>_<id>` appears, linked to the adapter.
+values under `<base>/slave/<id>/…`. The adapter sends nothing. This is the counterpart of section 10: same id, other role. In the master role the same topics exist when `alde.tap_pin` is set ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 9). In Home Assistant a device `<node_id>_<id>` appears, linked to the adapter.
 Frames, units and limits of the values: [CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7. **The observer is untested on the bus.**
 
 | Topic | Direction | Content |

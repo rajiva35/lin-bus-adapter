@@ -14,10 +14,10 @@ over RS485: [RS485.en.md](RS485.en.md) (command `CM`).
 
 | | CI bus (external) | Internal bus |
 |---|---|---|
-| Line | 19200 baud 8N1, enhanced checksum | 9600 baud 8N1, enhanced checksum |
+| Line | 19200 baud 8N1, enhanced checksum | 9600 baud, enhanced checksum (3020 HE 8N2, 3030 Plus 8N1) |
 | Frames | `0x1A` control, `0x1B` status, `0x3C` log-on | differ per model (section 7) |
 | Role of the heater | LIN slave, the adapter is master | control panel and heater controller talk to each other |
-| In the adapter | **implemented** (master devices `alde_3020`, `alde_3030p`) | **not implemented** (findings only, section 7) |
+| In the adapter | **implemented** (master devices `alde_3020`, `alde_3030p`) | **read only implemented** (observer, sections 7 and 9) |
 
 Both devices use the same frame IDs (`0x1A`, `0x1B`) and therefore exclude each other (one heater). They are compatible with the Dometic fridge (`0x0B`, `0x0C`) if the same line
 (19200 8N1, enhanced, break 13.5 bit) is physically shared.
@@ -108,7 +108,7 @@ None of this is verified on a device. The "Check" column says how to tell.
 ## 7. Internal bus (9600 baud): findings and decoder
 
 From the project `alde-3020he-lin` (3020 HE, values verified against the service menu and the control panel) and the 3030 reference project. The **decoders** exist as pure functions (`main/alde_bus.*`, tested on the
-host against real frames from the sources). In the slave role they are connected to the observer and publish ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11); in the master role not yet (see below).
+host against real frames from the sources). In the slave role they are connected to the observer and publish ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11); in the master role through a pin (section 9).
 
 **Line:** 9600 baud, enhanced checksum (diagnostic frames `0x3C`/`0x3D` classic). The 3020 HE sends 8N2, the 3030 Plus 8N1. The control panel is the LIN master, the heater and the air conditioning unit only answer. The
 schedule is fixed: eleven slots in always the same order, one cycle takes 388 ms (measured over 1752 frames without deviation). Every slot has a publisher, there is no free one.
@@ -151,7 +151,7 @@ Not decoded, only a line in the observer log:
   97-byte block, only partly decoded). `0x15` bytes 4–5 (`FC 08` in the capture) and `0x16` bytes 0–3 are undocumented.
 - Control is not solved: not one command has ever changed anything, the application layer is Alde's own and unknown. The adapter only reads here.
 
-**Modes:** the decoder is connected to the observer in each mode. The slave role is implemented (third row); the master role with `alde.tap_pin` (GPIO tap, first row) is not implemented yet. The devices use the same ids as the CI master devices (`alde_3020`, `alde_3030p`, the same switch `dev.<id>`), the role of the adapter decides:
+**Modes:** the decoder is connected to the observer in each mode. Both modes are implemented; the pin input of the master role is described in section 9. The devices use the same ids as the CI master devices (`alde_3020`, `alde_3030p`, the same switch `dev.<id>`), the role of the adapter decides:
 
 | Role | Switch | Input | Topics |
 |---|---|---|---|
@@ -168,3 +168,24 @@ is not intended. All decoded values are intended as entities; the confidence lev
 - `esphome-alde-3020`: ESPHome components; the 3020 component is unverified.
 - `CI-Alde.md`, `Alde-decoding.md`, `Alde-Logging.md`: captures and notes from the community.
 - `alde-3020he-lin` (Mellowgroup; code MIT, documentation CC BY 4.0): passive decoding of the internal bus of the 3020 HE, with service-menu comparison, plausibility limits and captures. Basis of the 3020 decoding in section 7.
+
+## 9. Observer input on a pin (master role)
+
+When the adapter runs as master on the CI bus and `dev.alde_3020` or `dev.alde_3030p` is switched on, it can additionally listen to the **internal bus** of the heater through a GPIO pin. Without a pin (`alde.tap_pin` = −1, default) only the CI master device runs.
+With a pin the values of the observer appear under `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11), in the same Home Assistant device as the entities of the CI master. `slave list` then shows the device as "active as observer at GPIO…".
+Running both on the same bus is not intended (the pin reads the **internal** bus, the CI master writes on the **CI bus**). **The pin input is untested on the device.**
+
+**Setting:** `cfg set alde.tap_pin 34`, then reboot. **GPIO 23, 33, 34 and 35** are suitable; GPIO 34 and 35 are input-only pins without an internal pull. **Not** the role pin (GPIO 27, an output in the master role), not the LIN, UART and RS485 pins, not CS and not the fault LED.
+At start the adapter checks the pin and reports in the log why the input stays off (pin does not exist, used by the firmware, no Alde master device active).
+
+**Levels:** The internal bus is at vehicle supply level (around 12 V), a GPIO tolerates 3.3 V. The pin needs a **voltage divider and a clamp**, never the bus line directly:
+
+- Divider 22 kΩ (to the bus) and 10 kΩ (to ground), the pin sits at the midpoint. This gives: high on the bus from about 7.9 V, low on the bus up to about 2.6 V (GPIO thresholds at about 0.25 × and 0.75 × 3.3 V, calculated, not measured).
+- A clamp at the pin against overvoltage (3.3 V zener diode to ground or Schottky diode to 3V3).
+- **Common ground** with the bus.
+- Before the first connection check with an oscilloscope at the pin that the level lies between about 0 V and 3.3 V and the edges are clean.
+
+The adapter sends nothing on this pin. Even a wrongly wired pin only affects the bus through the load of the divider.
+
+**Technique:** An interrupt on both edges puts time and level into a ring (1024 edges), a task turns them into bytes (break = low for at least 10 bit times, as byte `0x00`) which the observer evaluates like the bytes of a UART.
+The bytes are reconstructed from the edge times; glitches and framing errors are discarded and counted. The line is fixed per model: 9600 baud, 3020 HE with 8N2, 3030 Plus with 8N1, enhanced.

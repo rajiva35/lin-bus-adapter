@@ -178,6 +178,7 @@ const std::vector<CfgKey> &config_keys() {
       {"clock.from_cp", CfgType::BOOL, CFG_SLAVE, "0", 0, 1, nullptr, false, LBA_T_CFG_H_CLOCK_CP, nullptr},
       {"tz", CfgType::STR, CFG_BOTH, def_tz(), 1, 63, nullptr, true, LBA_T_CFG_H_TZ, nullptr},
       {"slave.checksum", CfgType::ENUM, CFG_SLAVE, def_slave_checksum(), 0, 0, "classic|enhanced|enhanced-np", true, LBA_T_CFG_H_SLAVE_CS, nullptr},
+      {"alde.tap_pin", CfgType::INT, CFG_MASTER, "-1", -1, 39, nullptr, true, LBA_T_CFG_H_ALDE_TAP_PIN, nullptr},
       {"slave.observer", CfgType::BOOL, CFG_SLAVE, def_observer(), 0, 1, nullptr, true,
        LBA_T_CFG_H_SLAVE_OBSERVER, nullptr},
       {"slave.baud", CfgType::INT, CFG_SLAVE, "9600", 1200, 20000, nullptr, true,

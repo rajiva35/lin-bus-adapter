@@ -104,15 +104,17 @@ SlaveSelection resolve_slave_devices(const SlaveTable &t, const EnabledFn &enabl
 std::string slave_superseded_ids(const SlaveSelection &s);
 
 // ---- Zustand für "slave list" ----
-enum class SlaveState : uint8_t { OFF, ACTIVE, ACTIVE_OFF_AFTER_REBOOT, ON_AFTER_REBOOT, NOT_STARTED_ROLE, NOT_STARTED_SUPERSEDED };
+enum class SlaveState : uint8_t { OFF, ACTIVE, ACTIVE_OFF_AFTER_REBOOT, ON_AFTER_REBOOT, NOT_STARTED_ROLE, NOT_STARTED_SUPERSEDED, TAP_ACTIVE };
 struct SlaveStateInfo {
   SlaveState state = SlaveState::OFF;
   std::string superseded_by;
+  int tap_pin = -1;  // TAP_ACTIVE: GPIO des Beobachter-Eingangs
 };
 // enabled = RAM-Stand von dev.<id>; boot_slave = Adapter läuft seit dem Start in der Slave-Rolle; requested_slave = gewählte Rolle ist Slave;
 // boot = Auswahl beim Start; now = Vorhersage für den nächsten Start aus dem RAM-Stand.
+// tap_pin >= 0: das Gerät läuft in der Master-Rolle als Beobachter an diesem GPIO (gemeinsame Kennung, alde.tap_pin); das gilt vor allem anderen.
 SlaveStateInfo slave_state(const SlaveDeviceDesc &d, bool enabled, bool boot_slave, bool requested_slave, const SlaveSelection &boot,
-                           const SlaveSelection &now);
+                           const SlaveSelection &now, int tap_pin = -1);
 std::string slave_state_text(const SlaveStateInfo &s);
 
 }  // namespace lin_bus_adapter
