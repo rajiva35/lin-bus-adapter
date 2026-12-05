@@ -24,7 +24,7 @@ master list <id>       ein Gerät mit Einstellung und Scheduler-Zählern
 Beispiel:
 
 ```
-5 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
+6 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
 dom_rc10  Dometic RC 10  v0.1.0
   Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
   Zustand: aus
@@ -39,6 +39,9 @@ thet_t2000  Thetford T2000  v0.1.0
   Zustand: aus
 thet_n4000  Thetford N4000  v0.1.0
   Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x00 0x0B 0x0C
+  Zustand: aus
+dom_rm10  Dometic RM 10  v0.1.0
+  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
   Zustand: aus
 ```
 
@@ -87,7 +90,7 @@ Bus-Prüfung abgelehnt), zeigt `master list` `an, nicht gestartet (Adapter läuf
 
 Der Adapter meldet **nur aktive** Master-Devices. Für **inaktive** Geräte veröffentlicht er bei jedem Verbinden **leere retained Nachrichten** auf den Discovery-Topics
 der Entitäten (wie bei `ota.mqtt` aus). So verschwinden früher angelegte Entitäten aus Home Assistant. Jedes aktive Gerät erscheint als eigenes HA-Gerät.
-Das Gerät `dom_rc10` bringt 13 Entitäten mit, `alde_3020` 17, `alde_3030p` 14, `thet_t2000` 9 und `thet_n4000` 13 (Listen in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
+Das Gerät `dom_rc10` bringt 13 Entitäten mit, `alde_3020` 17, `alde_3030p` 14, `thet_t2000` 9, `thet_n4000` 13 und `dom_rm10` 9 (Listen in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
 
 **MQTT-Topics:** Ein Gerät, das Werte veröffentlicht und Befehle annimmt, erbt zusätzlich von `MqttDevice` (`main/master_device_mqtt.h`) und meldet sich im Descriptor (`mqtt_of`). `MasterMqtt` legt
 seine Topics unter `<base>/master/<id>/…` an, abonniert die Befehle, reicht sie in die Main-Loop weiter und veröffentlicht die Werte (mit Wiederholung, wenn der Broker nicht annimmt). Das Gerät kennt nur Endstücke wie `state` oder `power/set`.
@@ -129,6 +132,9 @@ Der Debugger ruft `execute()` weiter direkt auf (Bus-Mutex) und ist kein Gerät 
 | `main/thetford_proto.*` | Thetford-Kühlschrank (CI-Bus): Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Fehlertexte, JSON, RS485-Statuswort), siehe [CIBUS_THETFORD.md](CIBUS_THETFORD.md) |
 | `main/thetford_fridge.*` | Geräte `thet_t2000` und `thet_n4000` (Klasse `ThetfordFridge`): ein Code, zwei Descriptoren (gleiche Frame-IDs, schließen sich aus, ebenso mit `dom_rc10`); Wecken, Lesen mit Prüfsummenerkennung, Lesen-Ändern-Schreiben mit Rücklesen, `MqttDevice`, `Rs485Device` |
 | `main/thetford_discovery.cpp` | Home-Assistant-Discovery der Thetford-Kühlschränke (T2000: 9, N4000: 13 Entitäten) |
+| `main/dometic_absorber_proto.*` | Dometic-Absorberkühlschrank RM 10 (CI-Bus): Protokoll als reine Funktionen (Status dekodieren, Fehlertexte, JSON, RS485-Statuswort), siehe [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md), Teil 2 |
+| `main/dometic_absorber.*` | Gerät `dom_rm10` (Klasse `DometicAbsorber`): nur lesen; Lesen mit Prüfsummenerkennung, `MqttDevice` ohne Befehle, `Rs485Device` nur lesbar. Eigenes Gerät neben `DometicFridge` (`dom_rc10`): gleiche Frame-IDs, anderes Byte-Layout, schließen sich aus |
+| `main/dometic_absorber_discovery.cpp` | Home-Assistant-Discovery des Dometic-Absorbers (9 Entitäten, alle nur lesend) |
 | `main/master_commands.*` | Konsolenbefehl `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, Frame-ID-Masken |
 | `components/lin_master/lin_scheduler.cpp` | Scheduler, Zähler |

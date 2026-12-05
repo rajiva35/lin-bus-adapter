@@ -571,6 +571,41 @@ Reasons for `ERROR`:
 
 `diagnostics.frame` has no entity, it is only in the JSON. All entities except "Online", "Error" and "LIN bus fault" also depend on `availability`.
 
+### Dometic RM 10 (`master/dom_rm10/…`)
+
+Absorption refrigerator of the 10 series. **Read only**: there are no command topics and no `command_result`. It excludes the other refrigerator devices (`dom_rc10`, `thet_t2000`, `thet_n4000`) and they exclude it (same frame IDs).
+The adapter reads the status (frame `0x0C`) every second and publishes changes. If the refrigerator does not answer three times in a row it is `offline`; with the first valid status it is `online` again.
+Frames, assumptions and checklist: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md), part 2. **Untested on a bus.**
+
+Example for `state`:
+
+```json
+{"status":{"power_on":true,"mode":"auto","active_source":"ac230","level":4,"door_open":false},
+ "diagnostics":{"alive":"online","error_code":0,"error":"none","frame":"19 04 02 00 06 15 00 00"}}
+```
+
+| Field | Values |
+|---|---|
+| `status.power_on` | `true` = on (mode auto, gas, 12 V or 230 V) |
+| `status.mode` | selected mode: `off`, `auto`, `gas`, `dc12`, `ac230`, `unknown` |
+| `status.active_source` | energy source in use (**assumption**, [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md) part 2, no. 4): `none`, `gas`, `dc12`, `ac230` |
+| `status.level` | level 1 to 5, `0` = implausible value read |
+| `status.door_open` | door open |
+| `diagnostics.alive` | `online` / `offline` (like `availability`; while `offline`, `status` holds the values read last) |
+| `diagnostics.error_code`, `diagnostics.error` | error code (byte 3) and text: `none`, `12 V cables disconnected` (6), `No gas` (50), otherwise `unknown`; while `offline` the text is `No response from fridge` |
+| `diagnostics.frame` | the raw frame read last as hex (empty until one has been read), for captures |
+
+**Home Assistant entities** (device "Dometic RM 10", 9 of them, all read only):
+
+| Type | Name | Source |
+|---|---|---|
+| Binary Sensor | Power, Door, Online | `status.power_on`, `status.door_open`, `diagnostics.alive` |
+| Sensor | Mode, Level, Error | `status.mode`, `status.level`, `diagnostics.error` |
+| Sensor (diagnostic) | Active source, Error code | `status.active_source`, `diagnostics.error_code` |
+| Binary Sensor (diagnostic) | LIN bus fault | `lin/bus_fault` (own topic, depends only on the adapter) |
+
+`diagnostics.frame` has no entity, it is only in the JSON. All entities except "Online", "Error" and "LIN bus fault" also depend on `availability`.
+
 ## 11. Alde observer (`slave/alde_3020/…`, `slave/alde_3030p/…`)
 
 When the adapter runs as a **slave** and `dev.alde_3020` or `dev.alde_3030p` is on (see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)), it only listens to the internal 9600 baud bus of the Alde heater and publishes the decoded

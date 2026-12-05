@@ -6,6 +6,7 @@
 #include "master_devices.h"
 
 #include "alde_ci.h"
+#include "dometic_absorber.h"
 #include "dometic_fridge.h"
 #include "thetford_fridge.h"
 
@@ -18,6 +19,7 @@ const MasterTable &master_device_table() {
       &alde_3030p_desc(),
       &thetford_t2000_desc(),
       &thetford_n4000_desc(),
+      &dometic_rm10_desc(),
   };
   return t;
 }

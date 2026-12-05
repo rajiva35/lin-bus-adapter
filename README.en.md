@@ -1,6 +1,6 @@
 > [!TIP]
 > ### ☕ Support
-> If the ongoing maintenance of this fork helps you (new features, fixes, docs and support all happen in my spare time), feel free to buy me a coffee:
+> If the ongoing maintenance of this repository helps you (new features, fixes, docs and support all happen in my spare time), feel free to buy me a coffee:
 > **[paypal.me/RajivaStevenson](https://paypal.me/RajivaStevenson)** (no obligation, a star ⭐ is just as appreciated).
 
 <div align="center">
@@ -181,6 +181,8 @@ For the Dometic CI bus we thank the project **Morett85/esphome-dometic-cibus** (
 For the Alde CI bus we thank the projects **daviddootson/alde_3030_plus** and **holdestmade/esphome-alde-3020** (see [CIBUS_ALDE.en.md](docs/CIBUS_ALDE.en.md)). For the internal bus of the Alde 3020 HE we thank the project **alde-3020he-lin** (Mellowgroup, see [CIBUS_ALDE.en.md](docs/CIBUS_ALDE.en.md), section 7).
 
 For the Thetford CI bus we thank the projects **horchi/linux-homectld**, **skrebber/thetford** and **bbruehmann/esphome-thetford-ci** (see [CIBUS_THETFORD.en.md](docs/CIBUS_THETFORD.en.md)); only protocol knowledge is taken, no code.
+
+For the Dometic absorption refrigerator (RM 10, CI bus) we thank **YpsilonTM/esphome-caravan-fridge-cibus** (see [CIBUS_DOMETIC.en.md](docs/CIBUS_DOMETIC.en.md), part 2); only protocol knowledge is taken, no code.
 
 ---
 

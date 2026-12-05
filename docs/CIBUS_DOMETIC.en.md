@@ -1,4 +1,6 @@
-# Dometic RC 10.4 on the CI Bus – Background for Reverse Engineering
+# Dometic refrigerators on the CI bus (RC 10.4 and RM 10) – Background for Reverse Engineering
+
+Part 1 describes the compressor refrigerator RC 10.4 (`dom_rc10`), [part 2](#part-2-absorption-refrigerator-rm-10-dom_rm10) the absorption refrigerator RM 10 (`dom_rm10`).
 
 [🇩🇪 Deutsch](CIBUS_DOMETIC.md) | [🇬🇧 English](CIBUS_DOMETIC.en.md)
 
@@ -112,3 +114,104 @@ active `dom_rc10` device. With `dom_rc10` active, `lin rx` keeps working; only `
 
 Only once the status arrives plausibly (checksum accepted, values match the display) try control commands (`lin tx 0x0B …`). A frame 0x0B without correct status values
 can change operating mode and level. For comparison try `lin cs enhanced-np` and other baud rates; if the refrigerator deviates, document the deviation here.
+
+
+---
+
+# Part 2: Absorption refrigerator RM 10 (`dom_rm10`)
+
+The 10-series absorption refrigerator (RM 10 / RML 10) uses the same frame IDs `0x0B` and `0x0C` as the compressor refrigerator in part 1, but has **a different byte layout**. The adapter maps it
+as its own master device `dom_rm10` ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md)); values over MQTT: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10, over RS485: [RS485.en.md](RS485.en.md) (command `CM`).
+
+> **Status.** No Dometic absorption refrigerator is available in development. Everything here follows **secondary sources** (section 2.7), and the sources **partly contradict each other** (section 2.6). The device is **not verified on a bus**.
+> Version 1 can **only read**: the control frame `0x0B` has not worked on the RM anywhere (section 2.5), so the adapter sends nothing but the status poll. Use at your own risk.
+
+## 2.1 Bus and status frame `0x0C`
+
+As in part 1: LIN, 19200 baud 8N1, the adapter is the **only master** (an original control panel on the same line would interfere with it). The refrigerator has to be **switched on** (electronics awake), otherwise
+it does not answer. The status frame has 8 data bytes:
+
+| Byte | Content |
+|---|---|
+| 0 | Bits 0–2 selected mode: `1` auto, `3` gas, `5` 12 V, `7` 230 V (`0` off according to the community, not observed; `2`, `4`, `6` not described). Bits 3–4 energy source in use (assumption, section 2.4, no. 4): `1` gas, `2` 12 V, `3` 230 V |
+| 1 | level 1–5 as a plain number |
+| 2 | always `02` so far, not interpreted |
+| 3 | error code (observed: 0, 6, 50; section 2.3) |
+| 4 | bit field. Bit 4 = door open. Observed: `06` closed, `0E` closed (bit 3 "power/reset" according to the source), `16` open, `1E` open |
+| 5 | `21`–`22` so far, not interpreted (not the interior sensor according to the source; the community says "FAN State") |
+| 6–7 | always `00` so far |
+
+Example: `19 04 02 00 06 15 00 00` = auto, 230 V, level 4, no error, door closed. The five observed values of byte 0 (names according to the source): `09` auto gas, `0B` gas, `15` 12 V, `19` auto 230 V, `1F` 230 V.
+When the source project scanned all IDs (`0x00`–`0x3F`) it found only `0x0C`. The frame contains neither voltages nor a temperature.
+
+## 2.2 Differences to part 1 (RC 10) and to the Thetford N4000
+
+| | Dometic RC 10 (part 1, measured) | Dometic RM 10 (RML 10.4T, observed) | Thetford N4000 (sources) |
+|---|---|---|---|
+| Source/mode | D0 bits 0–1 supply, bits 3–4 performance/silent/turbo | D0 bits 0–2 auto/gas/12 V/230 V, bits 3–4 source in use (assumption) | D0 bits 0–2 the same, bit 3 night |
+| Level | D1 = 1…5 | D1 = 1…5 (one level) | D1 two nibbles (fridge, freezer) |
+| Door | D2 bit 5 | D4 bit 4 | D2 bit 0 is the door heater |
+| Error | D6 | D3 | D3 |
+| Voltages | – | none | D4 mains, D5 on-board voltage |
+| Control | SYNC pulse needed | unknown | no SYNC |
+
+Because the layouts differ, a wrongly chosen device decodes nonsense (`dom_rc10` on an absorption refrigerator or the other way round). The raw frame (`diagnostics.frame` in the MQTT state) shows which layout is present. All four
+refrigerator devices of the adapter (`dom_rc10`, `dom_rm10`, `thet_t2000`, `thet_n4000`) use `0x0B`/`0x0C` and exclude each other. The absorber is compatible with the Alde heater (`0x1A`/`0x1B`).
+
+## 2.3 Sequence in the adapter and error codes
+
+- **Reading:** every 1 s a slot "read `0x0C`" (assumption, no. 8). Three failures in a row = offline, the first valid frame = online again.
+- **Checksum:** The start is `enhanced`. If the refrigerator answers with a wrong checksum and no answer has been valid yet, the adapter switches to classic after 500 ms and (if that does not fit either) back, once per
+  variant. The first valid answer fixes the checksum. The line profile of the device stays `enhanced` (19200 8N1, break 13.5 bit), so it is compatible with the Alde heater on one line.
+- **No wake header, no SYNC, no heartbeat:** The source project only polls the status and gets answers.
+- **Error codes** (byte 3): `0` none, `6` "12 V cables disconnected", `50` "No gas". Other codes are not known and appear as `unknown`, the code itself stays visible as a number.
+  While the refrigerator does not answer, the error text shows `No response from fridge`. The Thetford error table is **not** adopted.
+- **Values (fixed in the source):** profile, frame IDs, poll interval and offline threshold are `constexpr` in `main/dometic_absorber.h`, byte layout and texts in `main/dometic_absorber_proto.cpp`. Only
+  `dev.dom_rm10` changes at run time (`cfg set dev.dom_rm10 on`, `cfg save`, restart; role master).
+
+## 2.4 Assumptions and open points
+
+None of this has been verified on a device. The "Check" column says how to tell. Please report results with **model, connection and raw frame**.
+
+| No. | Assumption | Check |
+|---|---|---|
+| 1 | **A break of 13.5 bit is enough** (as on the RC 10). | If the refrigerator does not answer, lengthen the break and measure. |
+| 2 | **Checksum:** The library of the source project accepts both variants, which one the refrigerator uses is open. The adapter starts with enhanced and switches if needed. | If the refrigerator comes online (entity "Online"), one of the two fits. If it stays offline: report a capture. |
+| 3 | **No wake header needed.** The source project polls without one and gets answers. | – |
+| 4 | **Byte 0, bits 3–4 = energy source in use** (1 gas, 2 12 V, 3 230 V). All five observed values fit. Against the alternative "bit 3 = night like on the Thetford" speaks that the community's Dometic table knows no night variants. | Compare the frame in the modes auto (on gas and on mains), gas, 12 V and 230 V. |
+| 5 | **The level is the plain number 1–5.** The community table lists `8, 4, C, 2, A`: presumably the same values written mirrored (LSB first). Plain numbers are observed, also on the RC 10. | Change the level on the display and compare byte 1. |
+| 6 | **"Off" is mode `0`** (community). Not observed on the RML. | Switch the refrigerator off on the display and read byte 0. |
+| 7 | **Error codes:** only 0, 6 and 50 are known (texts from the source project). | Report further codes with the raw frame. |
+| 8 | **Polling every 1 s** is enough. The source project polls every 200 ms, the RC 10 every 2 s. | If the refrigerator shows an error like "no CI master" at 1 s, shorten the interval. |
+| 9 | **Byte 2, byte 4 (except bit 4), byte 5** are not interpreted and only appear in the raw frame. | Change door, level, mode and watch the raw frame. |
+| 10 | **Only the RML 10.4T has been observed.** Other RM/RML models may differ. | Report model and raw frame. |
+
+## 2.5 Why read only
+
+The source project tried the control frame `0x0B` with mirrored status and with a changed level, **without any effect**. The community write-up names a layout (byte 0 mode, byte 1 level, byte 2
+door heater, bytes 3/4 clock time as BCD, the rest `FF`) that is **unconfirmed** and, for the level encoding (no. 5), conflicts with the observations. On a refrigerator with a gas burner the adapter does
+not write on suspicion. Writing follows once a capture of the original control panel is available (section 2.8).
+
+## 2.6 Contradictions between the sources
+
+| Topic | Finding | Decision in the adapter |
+|---|---|---|
+| Level | community `8, 4, C, 2, A`; source project and RC 10: `1`–`5` | plain number |
+| Byte 0, bit 3 | Thetford table "night", the Dometic table knows no night variants, the source project does not name it | bits 3–4 as the source in use (assumption no. 4), marked in the JSON and as a diagnostic entity |
+| Error codes | observed 6 "12 V cables disconnected"; the Thetford table lists 6 "DC Volt out of range" | only the observed codes with text |
+| Control frame | community: layout with clock time; source project: no effect | no writing |
+
+## 2.7 Sources
+
+- `YpsilonTM/esphome-caravan-fridge-cibus` (ESPHome, ESP32-C6 as LIN master on the **RML 10.4T**, read only, GPL-3.0; the bundled LIN library `swifty99/linbus` is GPLv3 as well): status frame, byte assignment, example frames.
+- `CI-Dometic.md`: write-up from the community with no known author and no licence statement (tables for the refrigerator and further Dometic devices). Only **facts** are taken (byte meanings), no wording.
+
+The adapter contains **no code** from these projects. The frames and values are protocol knowledge, implemented anew.
+
+## 2.8 Testing with a refrigerator
+
+1. **As master (read only):** **Disconnect** the original panel, switch the refrigerator on, `cfg set dev.dom_rm10 on`, `cfg save`, role master, restart. With `lin trace on` the log shows the transactions of the device,
+   `diagnostics.frame` in the MQTT state shows the raw frame read last.
+2. **For each row of the table in section 2.4** report the result with model, connection and raw frame.
+3. **Preparing for writing:** Attach the adapter as a slave observer to the CI bus with the original control panel (`cfg set slave.observer on`, line 19200 8N1, [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)) and capture the
+   control frame `0B` of the panel while changing mode, level and clock time.
