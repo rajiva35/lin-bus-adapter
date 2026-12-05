@@ -3,10 +3,10 @@
 # LIN-Bus-Adapter für MQTT und RS485 (ESP32-WROOM, ESP-IDF)
 
 ![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=Release&color=blue)
-![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=Stars&color=yellow)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
 ![Hardware](https://img.shields.io/badge/Hardware-v1.0.0-orange)
 ![License](https://img.shields.io/badge/License-GPLv3-brightgreen)
+![stars](https://img.shields.io/github/stars/rajiva35/lin-bus-adapter?label=Stars&color=yellow)
 
 [Funktionen](#funktionen) • [Hardware](#hardware) • [Erstinstallation](#erstinstallation-usb-flash) • [Bauen](#aus-den-sourcen-bauen) • [Konfiguration](docs/CONFIG.md) • [USB-Debugger](docs/USB_DEBUGGER.md) • [RS485](docs/RS485.md) • [MQTT](docs/MQTT_SCHNITTSTELLE.md) • [OTA](docs/OTA.md) • [Sprachen](docs/LANGUAGE.md) • [Contributing](CONTRIBUTING.md)
 
