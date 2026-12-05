@@ -1,3 +1,8 @@
+> [!TIP]
+> ### ☕ Unterstützung
+> Wem die Weiterpflege dieses Forks hilft (neue Features, Fixes, Doku und Support laufen in meiner Freizeit), der darf mir gern einen Kaffee ausgeben:
+> **[paypal.me/RajivaStevenson](https://paypal.me/RajivaStevenson)** (kein Muss, ein Stern ⭐ freut genauso).
+
 <div align="center">
 
 # LIN-Bus-Adapter für MQTT und RS485 (ESP32-WROOM, ESP-IDF)
