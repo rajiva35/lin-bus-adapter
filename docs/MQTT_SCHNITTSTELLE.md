@@ -50,7 +50,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 |---|---|---|
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
-| `lin/bus_fault` | `ON`/`OFF` | Busfehler eines Slave-Geräts (unter `<base>/slave/<id>/…`; für die Truma also unter `<base>/slave/truma/`), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Der Alde-Beobachter hat kein `lin/bus_fault` (Abschnitt 11). |
+| `lin/bus_fault` | `ON`/`OFF` | Busfehler eines Slave-Geräts (unter `<base>/slave/<id>/…`; für die Truma also unter `<base>/slave/truma/`), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
 | `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
@@ -520,6 +520,70 @@ Gründe bei `ERROR`:
 | Sensor | Temperature, Outdoor temperature, (3020: Temperature zone 2) | `status.zone1_temp`, `status.outdoor_temp`, `status.zone2_temp` |
 | Binary Sensor | Gas valve open (`mdi:valve`), Pump running (`mdi:pump`), AC power available, Error, Panel busy (Diagnose), Online | `status.gas_valve_open`, `status.pump_running`, `status.ac_available`, `status.error`, `diagnostics.panel_busy`, `diagnostics.alive` |
 | Binary Sensor | LIN bus fault (Diagnose) | `lin/bus_fault` dieses Geräts |
+
+### Thetford T2000 / N4000 (`master/thet_t2000/…`, `master/thet_n4000/…`)
+
+Beide Geräte haben fast dieselben Topics; sie schließen sich gegenseitig aus (ein Kühlschrank), ebenso mit `dom_rc10` (gleiche Frame-IDs). Der Adapter liest den Status (Frame `0x0C`) alle 5 s und veröffentlicht Änderungen.
+Antwortet der Kühlschrank dreimal in Folge nicht, ist er `offline`; mit dem ersten gültigen Status wieder `online`. Solange er offline ist, geht jedem Lesen ein Weckheader voraus. Frames, Annahmen und Unterschiede der Modelle:
+[CIBUS_THETFORD.md](CIBUS_THETFORD.md). **Beide Geräte sind am Bus ungetestet.**
+
+Beispiel für `state` (N4000):
+
+```json
+{"status":{"power_on":true,"mode":"dc12","night":false,"fridge_level":3,"freezer_level":1,"dc_voltage":12.9,"ac_voltage":0,"d_plus":true,"door_heater":false},
+ "diagnostics":{"alive":"online","error_code":0,"error":"none","frame":"05 02 40 00 00 81 00 00"}}
+```
+
+| Feld | Werte |
+|---|---|
+| `status.power_on` | `true` = an (Betriebsart Auto, Gas, 12 V oder 230 V) |
+| `status.mode` | `off`, `auto`, `gas`, `dc12`, `ac230`, `unknown` (beim T2000 nur `off` und `auto`) |
+| `status.night` | Nachtbetrieb (nur bei laufendem Gerät `true`) |
+| `status.fridge_level`, `status.freezer_level` | Stufe 1 bis 5, `0` = nicht plausibel gelesen |
+| `status.dc_voltage` | Bordspannung in Volt (Byte 5 × 0,1) |
+| `status.ac_voltage` | Netzspannung in Volt, **nur N4000** (`0` = keine gemeldet) |
+| `status.d_plus`, `status.door_heater` | D+ Signal, Türheizung, **nur N4000** |
+| `diagnostics.alive` | `online` / `offline` (wie `availability`; bei `offline` stehen in `status` die zuletzt gelesenen Werte) |
+| `diagnostics.error_code`, `diagnostics.error` | Fehlercode (Byte 3) und Text (Tabelle in [CIBUS_THETFORD.md](CIBUS_THETFORD.md), Abschnitt 4); bei `offline` steht im Text `No response from fridge` |
+| `diagnostics.frame` | der zuletzt gelesene Rohframe als Hex (leer, solange nie einer gelesen wurde), für Mitschnitte |
+
+Befehle:
+
+| Topic | Payload | Wirkung |
+|---|---|---|
+| `power/set` | `ON`, `OFF` | Ein- oder Ausschalten (Einschalten: Auto) |
+| `night/set` | `ON`, `OFF` | Nachtbetrieb (bei ausgeschaltetem Gerät nur zusammen mit dem Einschalten) |
+| `fridge_level/set` | `1` bis `5` | Stufe Kühlteil |
+| `freezer_level/set` | `1` bis `5` | Stufe Gefrierfach |
+| `mode/set` | `off`, `auto`, `gas`, `dc12`, `ac230` (**nur N4000**) | Betriebsart; `off` schaltet aus, alles andere ein |
+| `door_heater/set` | `ON`, `OFF` (**nur N4000**) | Türheizung |
+
+Ablauf eines Befehls: Der Adapter liest zuerst den Status frisch, ändert nur das Gewünschte, sendet den kompletten Steuerframe und liest nach 1 s zur Kontrolle zurück (höchstens drei Versuche). Mehrere Befehle kurz hintereinander werden zu einem
+Frame zusammengefasst. Ist der Zielwert schon erreicht, wird nichts geschrieben und mit `OK` quittiert. Der Adapter sendet nie von selbst (kein Heartbeat).
+
+Gründe bei `ERROR`:
+
+| Grund | Bedeutung |
+|---|---|
+| `offline` | Der Kühlschrank antwortet nicht; es wird nichts auf Vorrat gehalten |
+| `invalid value` | Payload ungültig (z. B. `fridge_level/set` mit `6`) |
+| `fridge is off` | Nachtbetrieb einschalten, obwohl der Kühlschrank aus ist und nicht gleichzeitig eingeschaltet wird |
+| `no status` | Der frische Status vor dem Schreiben konnte nicht gelesen werden; es wurde nichts geschrieben |
+| `bus error` | Der Steuerframe ging nach drei Versuchen nicht auf den Bus |
+| `not applied` | Nach drei Versuchen meldet der Kühlschrank den Wert nicht |
+
+**Home-Assistant-Entitäten** (Gerät „Thetford T2000“ bzw. „Thetford N4000“; T2000: 9, N4000: 13):
+
+| Typ | Name | Quelle |
+|---|---|---|
+| Switch | Power, Night mode, (N4000: Door heater) | `status.power_on`, `status.night`, `status.door_heater`; Befehle `power/set`, `night/set`, `door_heater/set` |
+| Select | Fridge level, Freezer level, (N4000: Mode) | `status.fridge_level`, `status.freezer_level`, `status.mode`; Befehle `fridge_level/set`, `freezer_level/set`, `mode/set` |
+| Sensor | DC voltage, (N4000: AC voltage), Error | `status.dc_voltage`, `status.ac_voltage`, `diagnostics.error` |
+| Sensor (Diagnose) | Error code | `diagnostics.error_code` |
+| Binary Sensor | Online, (N4000: D+ signal) | `diagnostics.alive`, `status.d_plus` |
+| Binary Sensor (Diagnose) | LIN bus fault | `lin/bus_fault` (eigenes Topic, nur vom Adapter abhängig) |
+
+`diagnostics.frame` hat keine Entität, es steht nur im JSON. Alle Entitäten außer „Online“, „Error“ und „LIN bus fault“ sind zusätzlich von `availability` abhängig.
 
 ## 11. Alde-Beobachter (`slave/alde_3020/…`, `slave/alde_3030p/…`)
 

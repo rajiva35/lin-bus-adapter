@@ -24,7 +24,7 @@ master list <id>       ein Gerät mit Einstellung und Scheduler-Zählern
 Beispiel:
 
 ```
-3 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
+5 Master-Gerät(e) in dieser Firmware (Rolle des Adapters: master)
 dom_rc10  Dometic RC 10  v0.1.0
   Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
   Zustand: aus
@@ -33,6 +33,12 @@ alde_3020  Alde Compact 3020  v0.1.0
   Zustand: aus
 alde_3030p  Alde Compact 3030 Plus  v0.1.0
   Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x1A 0x1B
+  Zustand: aus
+thet_t2000  Thetford T2000  v0.1.0
+  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x00 0x0B 0x0C
+  Zustand: aus
+thet_n4000  Thetford N4000  v0.1.0
+  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x00 0x0B 0x0C
   Zustand: aus
 ```
 
@@ -81,7 +87,7 @@ Bus-Prüfung abgelehnt), zeigt `master list` `an, nicht gestartet (Adapter läuf
 
 Der Adapter meldet **nur aktive** Master-Devices. Für **inaktive** Geräte veröffentlicht er bei jedem Verbinden **leere retained Nachrichten** auf den Discovery-Topics
 der Entitäten (wie bei `ota.mqtt` aus). So verschwinden früher angelegte Entitäten aus Home Assistant. Jedes aktive Gerät erscheint als eigenes HA-Gerät.
-Das Gerät `dom_rc10` bringt 13 Entitäten mit, `alde_3020` 17 und `alde_3030p` 14 (Listen in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
+Das Gerät `dom_rc10` bringt 13 Entitäten mit, `alde_3020` 17, `alde_3030p` 14, `thet_t2000` 9 und `thet_n4000` 13 (Listen in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
 
 **MQTT-Topics:** Ein Gerät, das Werte veröffentlicht und Befehle annimmt, erbt zusätzlich von `MqttDevice` (`main/master_device_mqtt.h`) und meldet sich im Descriptor (`mqtt_of`). `MasterMqtt` legt
 seine Topics unter `<base>/master/<id>/…` an, abonniert die Befehle, reicht sie in die Main-Loop weiter und veröffentlicht die Werte (mit Wiederholung, wenn der Broker nicht annimmt). Das Gerät kennt nur Endstücke wie `state` oder `power/set`.
@@ -120,6 +126,9 @@ Der Debugger ruft `execute()` weiter direkt auf (Bus-Mutex) und ist kein Gerät 
 | `main/alde_proto.*` | Alde-Heizung (CI-Bus): Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Anmeldeframe, Eingaben, JSON, RS485-Statuswort), siehe [CIBUS_ALDE.md](CIBUS_ALDE.md) |
 | `main/alde_ci.*` | Geräte `alde_3020` und `alde_3030p`: ein Code, zwei Descriptoren (gleiche Frame-IDs, schließen sich aus); Anmelden, Lesen, Lesen-Ändern-Schreiben mit Rücklesen, `MqttDevice`, `Rs485Device` |
 | `main/alde_discovery.cpp` | Home-Assistant-Discovery der Alde-Heizung (3020: 17, 3030 Plus: 14 Entitäten) |
+| `main/thetford_proto.*` | Thetford-Kühlschrank (CI-Bus): Protokoll als reine Funktionen (Status dekodieren, Steuerframe, Fehlertexte, JSON, RS485-Statuswort), siehe [CIBUS_THETFORD.md](CIBUS_THETFORD.md) |
+| `main/thetford_fridge.*` | Geräte `thet_t2000` und `thet_n4000` (Klasse `ThetfordFridge`): ein Code, zwei Descriptoren (gleiche Frame-IDs, schließen sich aus, ebenso mit `dom_rc10`); Wecken, Lesen mit Prüfsummenerkennung, Lesen-Ändern-Schreiben mit Rücklesen, `MqttDevice`, `Rs485Device` |
+| `main/thetford_discovery.cpp` | Home-Assistant-Discovery der Thetford-Kühlschränke (T2000: 9, N4000: 13 Entitäten) |
 | `main/master_commands.*` | Konsolenbefehl `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, Frame-ID-Masken |
 | `components/lin_master/lin_scheduler.cpp` | Scheduler, Zähler |

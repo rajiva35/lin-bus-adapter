@@ -24,7 +24,7 @@ master list <id>       one device with setting and scheduler counters
 Example:
 
 ```
-3 master device(s) in this firmware (adapter role: master)
+5 master device(s) in this firmware (adapter role: master)
 dom_rc10  Dometic RC 10  v0.1.0
   line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x0B 0x0C
   state: off
@@ -33,6 +33,12 @@ alde_3020  Alde Compact 3020  v0.1.0
   state: off
 alde_3030p  Alde Compact 3030 Plus  v0.1.0
   line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x1A 0x1B
+  state: off
+thet_t2000  Thetford T2000  v0.1.0
+  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x00 0x0B 0x0C
+  state: off
+thet_n4000  Thetford N4000  v0.1.0
+  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x00 0x0B 0x0C
   state: off
 ```
 
@@ -81,7 +87,7 @@ Master devices run only when the adapter runs as **master**. If `dev.<id>` is se
 
 The adapter reports **active** master devices only. For **inactive** devices it publishes **empty retained messages** on the entities' discovery topics at every connect
 (as with `ota.mqtt` off). This removes earlier created entities from Home Assistant. Every active device appears as its own HA device.
-The device `dom_rc10` brings 13 entities, `alde_3020` 17 and `alde_3030p` 14 (lists in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10).
+The device `dom_rc10` brings 13 entities, `alde_3020` 17, `alde_3030p` 14, `thet_t2000` 9 and `thet_n4000` 13 (lists in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10).
 
 **MQTT topics:** A device that publishes values and accepts commands additionally inherits from `MqttDevice` (`main/master_device_mqtt.h`) and registers in its descriptor (`mqtt_of`). `MasterMqtt` creates
 its topics under `<base>/master/<id>/…`, subscribes to the commands, passes them on to the main loop and publishes the values (with retry when the broker does not accept). The device only knows suffixes such as `state` or `power/set`.
@@ -119,6 +125,9 @@ The debugger still calls `execute()` directly (bus mutex) and is not a registry 
 | `main/alde_proto.*` | Alde heater (CI bus): protocol as pure functions (decode status, control frame, log-on frame, inputs, JSON, RS485 status word), see [CIBUS_ALDE.en.md](CIBUS_ALDE.en.md) |
 | `main/alde_ci.*` | devices `alde_3020` and `alde_3030p`: one code, two descriptors (same frame IDs, mutually exclusive); log-on, read, read-modify-write with read-back, `MqttDevice`, `Rs485Device` |
 | `main/alde_discovery.cpp` | Home Assistant discovery of the Alde heater (3020: 17, 3030 Plus: 14 entities) |
+| `main/thetford_proto.*` | Thetford refrigerator (CI bus): protocol as pure functions (decode status, control frame, error texts, JSON, RS485 status word), see [CIBUS_THETFORD.en.md](CIBUS_THETFORD.en.md) |
+| `main/thetford_fridge.*` | devices `thet_t2000` and `thet_n4000` (class `ThetfordFridge`): one code, two descriptors (same frame IDs, mutually exclusive, also with `dom_rc10`); waking, reading with checksum detection, read-modify-write with read-back, `MqttDevice`, `Rs485Device` |
+| `main/thetford_discovery.cpp` | Home Assistant discovery of the Thetford refrigerators (T2000: 9, N4000: 13 entities) |
 | `main/dometic_discovery.cpp` | Home Assistant discovery of the refrigerator |
 | `main/master_commands.*` | console command `master` |
 | `components/lin_master/lin_profile.h` | `LinProfile`, frame ID masks |

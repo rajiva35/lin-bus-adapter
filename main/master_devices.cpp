@@ -7,6 +7,7 @@
 
 #include "alde_ci.h"
 #include "dometic_fridge.h"
+#include "thetford_fridge.h"
 
 namespace lin_bus_adapter {
 
@@ -15,6 +16,8 @@ const MasterTable &master_device_table() {
       &dometic_rc10_desc(),
       &alde_3020_desc(),
       &alde_3030p_desc(),
+      &thetford_t2000_desc(),
+      &thetford_n4000_desc(),
   };
   return t;
 }

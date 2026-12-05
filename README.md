@@ -174,11 +174,13 @@ Für den Dometic-CI-Bus danken wir dem Projekt **Morett85/esphome-dometic-cibus*
 
 Für den Alde-CI-Bus danken wir den Projekten **daviddootson/alde_3030_plus** und **holdestmade/esphome-alde-3020** (siehe [CIBUS_ALDE.md](docs/CIBUS_ALDE.md)). Für den internen Bus der Alde 3020 HE danken wir dem Projekt **alde-3020he-lin** (Mellowgroup, siehe [CIBUS_ALDE.md](docs/CIBUS_ALDE.md), Abschnitt 7).
 
+Für den Thetford-CI-Bus danken wir den Projekten **horchi/linux-homectld**, **skrebber/thetford** und **bbruehmann/esphome-thetford-ci** (siehe [CIBUS_THETFORD.md](docs/CIBUS_THETFORD.md)); übernommen ist nur Protokollwissen, kein Code.
+
 ---
 
 ## Marken
 
-Produkt- und Firmennamen in diesem Projekt – zum Beispiel Truma, Combi, CP Plus, CaraWater, Daly,
+Produkt- und Firmennamen in diesem Projekt – zum Beispiel Truma, Combi, CP Plus, Dometic, Alde, Thetford, CaraWater, Daly,
 Ective, Govee, Mopeka, MaxxFan, Heki, Votronic, Xiaomi, M5Stack, Espressif, Guition, SMLIGHT,
 Teltonika und Home Assistant – sind Marken oder eingetragene Marken ihrer Inhaber. Sie stehen hier
 nur, um passende Geräte zu benennen. Das LIN-Bus-Adapter Projekt hat keine Verbindung zu diesen Inhabern und wird von
