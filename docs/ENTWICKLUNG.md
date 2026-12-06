@@ -11,7 +11,7 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   main.cpp                    app_main: LIN zuerst, dann WLAN/MQTT, Main-Loop-Task (Core 1)
   truma_bridge.*              Zustände ↔ Topics, Befehle ↔ Truma-Actions (kein ESP-IDF nötig, host-testbar)
   truma_bridge_discovery.cpp  HA-Discovery des Truma-Geräts (Slave)
-  adapter_discovery.*         HA-Discovery des Adapter-Geräts (inkl. OTA-Entities mit ota.mqtt), gemeinsam für Slave (TrumaBridge) und Master (MasterMqtt)
+  adapter_discovery.*         HA-Discovery des Adapter-Geräts (inkl. OTA-Entities mit ota.mqtt), gemeinsam für den Slave mit `inetbox` (TrumaBridge) und alle übrigen Fälle (MasterMqtt: Master, passiver Slave, Alde-Beobachter)
   adapter_identity.*          Kennung mit id.suffix (Base-Topic, Node-ID, Gerätename, Client-ID, Hostname), Suffix-Prüfung, host-testbar
   adapter_commands.h          Befehle an den Adapter selbst über MQTT (OTA-Button): nur "PRESS", nie retained, Ausführung in der Main-Loop
   ota_control.*               OTA starten/abbrechen für Konsole und MQTT (Vorbedingungen, Texte, Zustandswörter), host-testbar
@@ -32,12 +32,17 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   debug_commands.*, rs485*,   MQTT im Master-Betrieb
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  Registry der Master-Geräte (Descriptor, Schalter `dev.<id>`, Verträglichkeit), Tabelle der Geräte, Konsolenbefehl `master`
-  slave_registry.*, slave_devices.*, slave_commands.*     Registry der Slave-Geräte (Descriptor, Schalter `dev.<id>`, höchstens ein Gerät aktiv), Tabelle der Geräte (Truma), Konsolenbefehl `slave`
-  lin_observer.*, lin_observer_port.cpp                Observer: Byte-Abgriff -> Ringpuffer -> Parser -> Log-Zeilen; Lese-Task ohne Slave-Gerät
+  slave_registry.*, slave_devices.*, slave_commands.*     Registry der Slave-Geräte (Descriptor, Schalter `dev.<id>`, höchstens ein Gerät aktiv), Tabelle der Geräte (`inetbox`, `alde_3020`, `alde_3030p`; Art `TX_STACK`/`RX_ONLY`), Konsolenbefehl `slave`
+  lin_observer.*, lin_observer_port.cpp                Observer: Byte-Abgriff -> Ringpuffer -> Parser -> Log-Zeilen und Frame-Sink; Lese-Task ohne Slave-Gerät
   master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein
   master_device_rs485.h       `Rs485Device`: RS485-Schnittstelle eines Master-Geräts (Funktionen lesen/schreiben, Schreibstatus), allgemein
   dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)
   dometic_fridge.*, dometic_discovery.cpp  Dometic-Kühlschrank: Gerät (Status lesen, Schreiben mit SYNC-Impuls, MQTT) und HA-Discovery
+  dometic_absorber*.*         Dometic-Absorber RM 10 (`dom_rm10`, nur lesen): Protokoll, Gerät, HA-Discovery
+  thetford_proto.*, thetford_fridge.*, thetford_discovery.cpp  Thetford T2000/N4000 (`thet_t2000`, `thet_n4000`): Protokoll, Gerät, HA-Discovery
+  alde_proto.*, alde_ci.*, alde_discovery.cpp  Alde-Heizung am CI-Bus als Master-Device (`alde_3020`, `alde_3030p`)
+  alde_bus.*, alde_bus_mqtt.*  Alde-Beobachter: Dekoder des internen 9600-Baud-Busses (reine Funktionen) und Gerät (Werte, Verfügbarkeit, HA-Entities unter `<base>/slave/<id>/…`)
+  lin_edge.*, lin_edge_port.*, alde_tap.*  Beobachter-Eingang am Pin (`alde.tap_pin`, Master-Rolle): Flanken -> Bytes, ESP-Interrupt und Task, Pin-Prüfung
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 0x1F0000 = 1984 KB)
 components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (tools/update-external.sh), unverändert
 components/lin_slave/         Frame-Parser, Ringpuffer und Zeilenformat des Observers (nur Empfang), eigenständig

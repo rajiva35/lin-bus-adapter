@@ -2,7 +2,7 @@
 
 [🇩🇪 Deutsch](MQTT_SCHNITTSTELLE.md) | [🇬🇧 English](MQTT_SCHNITTSTELLE.en.md)
 
-Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters: im Slave-Betrieb die Truma-iNet-Box-Emulation (Abschnitte 1 bis 9) und die Alde-Beobachter (Abschnitt 11), im Master-Betrieb die Master-Geräte (Abschnitt 10).
+Diese Datei beschreibt die komplette MQTT-Schnittstelle des LIN-Bus-Adapters: für die Slave-Devices die iNet-Box-Emulation `inetbox` (Abschnitte 1 bis 9, Topic-Bereich `slave/truma/`) und die Alde-Beobachter (Abschnitt 11), für die Master-Devices Abschnitt 10.
 
 **Topic-Aufbau.** Der Adapter hat ein **Basis-Topic** (Standard `lin_bus_adapter`, fest im Code, `menuconfig` → *LIN-Bus-Adapter (lba)* → *MQTT*;
 Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Darunter liegen drei Bereiche, nach Rolle getrennt:
@@ -10,12 +10,12 @@ Broker und Zugangsdaten per `cfg`, siehe [USB_DEBUGGER.md](USB_DEBUGGER.md)). Da
 | Bereich | Topic | Inhalt |
 |---|---|---|
 | Adapter | `<base>/status`, `<base>/info/…`, `<base>/ota/…` | Verfügbarkeit, Image-Version, Rolle, WLAN, Laufzeit, OTA (nur mit `ota.mqtt`). Rollenunabhängig, gibt es auch im Master-Betrieb. |
-| Slave | `<base>/slave/<id>/…` | Alle Werte und Befehle eines Slave-Geräts (Truma iNet-Box unter `<id>` = `truma`, Alde-Beobachter unter `<id>` = `alde_3020` bzw. `alde_3030p`). Nur im Slave-Betrieb. |
+| Slave | `<base>/slave/<id>/…` | Werte (und, je nach Device, Befehle) eines Slave-Devices. `<id>` ist die Kennung des Devices, **Ausnahme:** die iNet-Box-Emulation `inetbox` liegt unter `<id>` = `truma`; die Alde-Beobachter liegen unter `alde_3020` bzw. `alde_3030p`. Im Slave-Betrieb, die Alde-Beobachter auch in der Master-Rolle mit `alde.tap_pin`. |
 | Master | `<base>/master/<id>/…` | Werte und Befehle eines Master-Geräts, z. B. `<base>/master/dom_rc10/…` (Abschnitt 10). Nur im Master-Betrieb und nur für aktive Geräte. |
 
-Alle Topics in den Abschnitten 2 bis 6 sind **relativ zum Truma-Bereich** (`<id>` = `truma`) angegeben, `heater/room/mode` bedeutet also
+Die Abschnitte 1 bis 9 beschreiben das Slave-Device **`inetbox`** (Truma iNet Box, kurz „Truma-Bereich“). Alle Topics in den Abschnitten 2 bis 6 sind **relativ zu `<base>/slave/truma/`** angegeben, `heater/room/mode` bedeutet also
 `lin_bus_adapter/slave/truma/heater/room/mode`. Die Adapter-Topics sind in Abschnitt 2 ausdrücklich als solche gekennzeichnet. Die Alde-Beobachter
-haben eine eigene Kennung (`alde_3020`/`alde_3030p` unter `<base>/slave/<id>/…`) und ein anderes Topic-Schema (Abschnitt 11).
+haben eine eigene Kennung (`alde_3020`/`alde_3030p` unter `<base>/slave/<id>/…`), nehmen keine Befehle an und haben ein anderes Topic-Schema (Abschnitt 11); die Master-Devices stehen in Abschnitt 10.
 
 ## 1. Grundregeln
 
@@ -50,7 +50,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 |---|---|---|
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
-| `lin/bus_fault` | `ON`/`OFF` | Busfehler eines Slave-Geräts (unter `<base>/slave/<id>/…`; für die Truma also unter `<base>/slave/truma/`), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
+| `lin/bus_fault` | `ON`/`OFF` | Busfehler der iNet-Box-Emulation (nur dieses Slave-Device hat einen; die Alde-Beobachter nicht), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
 | `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
@@ -70,7 +70,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | lesen | Nur mit `ota.mqtt`: Zustand (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), Fortschritt 0..100 (5-%-Schritte), Fehlergrund/Ablehnung. |
 | `<base>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
 | `<base>/info/uptime` | Zahl, Sekunden | Laufzeit. |
-| `<base>/lin/bus_fault` | `ON`/`OFF` | **Globaler Busfehler (beide Rollen):** mindestens ein Busteilnehmer meldet einen Fehler. Identisch mit dem Fault-Pin (LED) und RS485 `#:CL#`. Auslöser: `<base>/master/<id>/lin/bus_fault` (Master-Gerät) bzw. `<base>/slave/truma/lin/bus_fault` (Slave). HA-Entität „LIN bus fault“ am Adapter-Gerät. |
+| `<base>/lin/bus_fault` | `ON`/`OFF` | **Globaler Busfehler (beide Rollen):** mindestens ein Busteilnehmer meldet einen Fehler. Identisch mit dem Fault-Pin (LED) und RS485 `#:CL#`. Auslöser: `<base>/master/<id>/lin/bus_fault` (Master-Gerät) bzw. `<base>/slave/truma/lin/bus_fault` (Slave-Device `inetbox`). Ohne aktives `inetbox` gibt es im Slave-Betrieb keinen Auslöser, der Wert bleibt `OFF` (und `#:CL#` meldet „nicht verfügbar“). HA-Entität „LIN bus fault“ am Adapter-Gerät. |
 
 Fehlertexte in `command_result`:
 
@@ -268,11 +268,11 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
 
 * **Topic:** `<discovery-prefix>/<komponente>/<node_id>/<object_id>/config`, retained, QoS 1.
   `object_id` ist der Topic-Pfad mit `_` statt `/`, z. B. `homeassistant/climate/lin_bus_adapter_truma/heater_room/config`.
-* **Geräte:** Zwei Geräte in Home Assistant. Der **Adapter** (`identifiers` = Node-ID, Name = *Gerätename*, `sw_version` = Image-Version,
+* **Geräte:** Der **Adapter** (`identifiers` = Node-ID, Name = *Gerätename*, `sw_version` = Image-Version,
   `hw_version` = Adapter-Version, fest: `manufacturer` = `Rajiva Stevenson`, `configuration_url` = `https://github.com/rajiva35/lin-bus-adapter`)
-  trägt `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. Die Image-Version steht in `sw_version`, die Adapter-Version in `hw_version`. Das Topic `<base>/info/version` enthält ebenfalls die Image-Version (die Adapter-Version steht nur als `hw_version` im Gerät). Die **Truma** (`identifiers` = `<node_id>_truma`,
-  `via_device` = Adapter, `sw_version` = Truma-Version) trägt alle übrigen Entities.
-  `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma). Das Topic-Segment `<node_id>` ist beim
+  trägt `info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`. Die Image-Version steht in `sw_version`, die Adapter-Version in `hw_version`. Das Topic `<base>/info/version` enthält ebenfalls die Image-Version (die Adapter-Version steht nur als `hw_version` im Gerät). Jedes aktive Device ist ein **eigenes Gerät** mit `via_device` = Adapter: die **Truma** (iNet-Box-Emulation, `identifiers` = `<node_id>_truma`,
+  `sw_version` = Truma-Version) trägt alle Entities des Bereichs `slave/truma/`, Master-Devices und Alde-Beobachter erscheinen als `<node_id>_<id>` (Abschnitte 10 und 11).
+  `unique_id` = `<node_id>_<object_id>` (Adapter) bzw. `<node_id>_truma_<object_id>` (Truma); bei Master-Devices `<node_id>_<id>_<object_id>`, bei Alde-Beobachtern `<node_id>_<id>_bus_<Schlüssel>`. Das Topic-Segment `<node_id>` ist beim
   Truma-Gerät ebenfalls `<node_id>_truma`.
 * **MQTT abschalten, ohne die Konfiguration zu löschen:** `cfg set mqtt.enable off` (sofort, mit `cfg save` dauerhaft). Der Adapter meldet vorher `offline` auf `<base>/status`; `mqtt.uri`, `user` und `pass` bleiben gespeichert. `status` zeigt `MQTT aus (mqtt.enable)`.
 * **OTA über MQTT (`ota.mqtt`):** Nur wenn eingeschaltet, kommen zum Adapter-Gerät die Buttons *Firmware Update* und *Cancel Firmware Update*
@@ -290,7 +290,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
   wenn noch kein Master-Gerät existiert. Im Master-Betrieb abonniert der Adapter dafür `<discovery-prefix>/status` und sendet nach jedem
   (Re)Connect und bei der „online“-Nachricht von Home Assistant erneut: zuerst `<base>/status`, dann die Discovery, dann die `info/…`-Werte.
   Die **Truma**-Entities gibt es nur im Slave-Betrieb **und nur bei eingeschaltetem `dev.inetbox`** ([SLAVE_DEVICES.md](SLAVE_DEVICES.md)), die Entities der Master-Geräte (z. B. Dometic) kommen mit den Geräten dazu: nur **aktive** Geräte (`dev.<id>`) werden gemeldet, für inaktive sendet der Adapter bei jedem Verbinden leere retained Discovery-Nachrichten, die früher angelegte Entities entfernen ([MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 5).
-* **Verfügbarkeit:** `<base>/status` (`online`/`offline`), für beide Geräte dasselbe Topic.
+* **Verfügbarkeit:** `<base>/status` (`online`/`offline`) gilt für alle Geräte; die Alde-Beobachter haben zusätzlich ihr eigenes `availability` (Abschnitt 11).
 * **Unbekannte Werte:** Zahlen-Sensoren und Klima-Ist-Temperaturen haben ein `value_template`, das den Payload
   `unknown` als „unbekannt“ darstellt.
 * **Erneutes Senden:** Nach jedem (Re)Connect und wenn Home Assistant seine „online“-Nachricht auf
@@ -303,9 +303,11 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
 | Gruppe | Zeitpunkt |
 |---|---|
 | Adapter-Gerät (`info/…`) | sofort nach dem Verbinden, in beiden Rollen |
-| Bus-Status der Truma (`lin/…`, `info/version`, …) | sofort nach dem Verbinden (nur Slave-Betrieb) |
+| Bus-Status der Truma (`lin/…`, `info/version`, …) | sofort nach dem Verbinden (nur Slave-Betrieb, nur `inetbox`) |
 | Heizung, Timer, Uhr | sobald der CP Plus die Geräteliste geliefert hat (Heizungstyp bekannt) |
 | Klimaanlage | sobald der CP Plus eine Klimaanlage meldet |
+| Alde-Beobachter (`slave/alde_…`) | je Wert nach dem ersten empfangenen Wert (Abschnitt 11) |
+| Master-Devices | sofort nach dem Verbinden, nur aktive Devices (Abschnitt 10) |
 
 Der Zeitpunkt ist bewusst nachgelagert, weil Optionen vom Typ abhängen: Combi vs. Vario Heat (Gebläsestufen
 `eco/high/boost` vs. `night/auto/boost`) und Gas vs. Diesel (`gas`/`diesel` im Energiemix). Wird der Typ nach der
@@ -358,7 +360,7 @@ mosquitto_pub -t lin_bus_adapter/slave/truma/clock/from_cp/set -m ON
 mosquitto_sub -v -t lin_bus_adapter/slave/truma/command_result
 ```
 
-Die Topics der Slave-Geräte liegen alle unter `<base>/slave/<id>/…`. Die Truma ist hier der Fall `<id>` = `truma`; die Alde-Beobachter haben ihren eigenen Fall (`<id>` = `alde_3020` bzw. `alde_3030p`, siehe Abschnitt 11).
+Die Topics der Slave-Geräte liegen alle unter `<base>/slave/<id>/…`. Die iNet-Box-Emulation ist hier der Fall `<id>` = `truma`; die Alde-Beobachter haben ihren eigenen Fall (`<id>` = `alde_3020` bzw. `alde_3030p`, siehe Abschnitt 11).
 
 ## 9. Fehlersuche
 

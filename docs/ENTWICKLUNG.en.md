@@ -11,7 +11,7 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   main.cpp                    app_main: LIN first, then Wi-Fi/MQTT, main loop task (core 1)
   truma_bridge.*              states ↔ topics, commands ↔ Truma actions (no ESP-IDF needed, host-testable)
   truma_bridge_discovery.cpp  HA discovery of the Truma device (slave)
-  adapter_discovery.*         HA discovery of the adapter device (incl. OTA entities with ota.mqtt), shared by slave (TrumaBridge) and master (MasterMqtt)
+  adapter_discovery.*         HA discovery of the adapter device (incl. OTA entities with ota.mqtt), shared by the slave with `inetbox` (TrumaBridge) and all other cases (MasterMqtt: master, passive slave, Alde observer)
   adapter_identity.*          identity with id.suffix (base topic, node id, device name, client id, hostname), suffix check, host-testable
   adapter_commands.h          commands to the adapter itself via MQTT (OTA button): only "PRESS", never retained, executed in the main loop
   ota_control.*               start/cancel OTA for console and MQTT (preconditions, texts, state words), host-testable
@@ -32,12 +32,17 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   debug_commands.*, rs485*,   MQTT in master operation
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  registry of the master devices (descriptor, switch `dev.<id>`, compatibility), table of the devices, console command `master`
-  slave_registry.*, slave_devices.*, slave_commands.*     registry of the slave devices (descriptor, switch `dev.<id>`, at most one device active), table of the devices (Truma), console command `slave`
-  lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines; reader task without a slave device
+  slave_registry.*, slave_devices.*, slave_commands.*     registry of the slave devices (descriptor, switch `dev.<id>`, at most one device active), table of the devices (`inetbox`, `alde_3020`, `alde_3030p`; kind `TX_STACK`/`RX_ONLY`), console command `slave`
+  lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines and frame sink; reader task without a slave device
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic
   master_device_rs485.h       `Rs485Device`: RS485 interface of a master device (read/write functions, write state), generic
   dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)
   dometic_fridge.*, dometic_discovery.cpp  Dometic refrigerator: device (read status, write with SYNC pulse, MQTT) and HA discovery
+  dometic_absorber*.*         Dometic absorber RM 10 (`dom_rm10`, read only): protocol, device, HA discovery
+  thetford_proto.*, thetford_fridge.*, thetford_discovery.cpp  Thetford T2000/N4000 (`thet_t2000`, `thet_n4000`): protocol, device, HA discovery
+  alde_proto.*, alde_ci.*, alde_discovery.cpp  Alde heater on the CI bus as a master device (`alde_3020`, `alde_3030p`)
+  alde_bus.*, alde_bus_mqtt.*  Alde observer: decoder of the internal 9600 baud bus (pure functions) and device (values, availability, HA entities under `<base>/slave/<id>/…`)
+  lin_edge.*, lin_edge_port.*, alde_tap.*  observer input on a pin (`alde.tap_pin`, master role): edges -> bytes, ESP interrupt and task, pin check
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (0x1F0000 = 1984 KB each)
 components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (tools/update-external.sh), unchanged
 components/lin_slave/         frame parser, ring buffer and line format of the observer (receive only), standalone

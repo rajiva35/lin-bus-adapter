@@ -97,7 +97,7 @@ seine Topics unter `<base>/master/<id>/…` an, abonniert die Befehle, reicht si
 Schnittstelle und Topics des Kühlschranks: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10.
 
 **RS485 (`CM`):** Ein Gerät, das sich auch über RS485 bedienen lässt, erbt zusätzlich von `Rs485Device` (`main/master_device_rs485.h`) und meldet sich im Descriptor mit einer **festen Adresse** `rs485_id` (1..14, eindeutig,
-ändert sich nie) und dem Hook `rs485_of`. Der Befehl `CM` ([RS485.md](RS485.md)) adressiert das Gerät über diese Nummer, das Gerät legt seine Funktionen selbst fest. Adressen: `dom_rc10` = 1, `alde_3020` = 2, `alde_3030p` = 3. Master 0 ist der Adapter: `#:CM#` listet die aktiven Master als Bitmaske.
+ändert sich nie) und dem Hook `rs485_of`. Der Befehl `CM` ([RS485.md](RS485.md)) adressiert das Gerät über diese Nummer, das Gerät legt seine Funktionen selbst fest. Adressen: `dom_rc10` = 1, `alde_3020` = 2, `alde_3030p` = 3, `thet_t2000` = 4, `thet_n4000` = 5, `dom_rm10` = 6. Master 0 ist der Adapter: `#:CM#` listet die aktiven Master als Bitmaske.
 
 **Hinweis:** Läuft im Slave-Betrieb eine Slave-Emulation (`dev.inetbox` an), wird diese Aufräum-Nachricht nicht gesendet. Entitäten, die ein früherer Master-Lauf angelegt hat
 (z. B. die des Kühlschranks), bleiben dann stehen, bis der Adapter ohne eingeschaltetes Slave-Device (passiv) oder als Master mit ausgeschaltetem Gerät (`dev.<id>` aus) neu gestartet ist.

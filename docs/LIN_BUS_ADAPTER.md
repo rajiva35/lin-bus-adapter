@@ -17,7 +17,7 @@ Die Seite beschreibt außerdem die Schnittstellen und die beiden Rollen am LIN-B
 | RS485-Schnittstelle (Befehlsprotokoll) | [RS485.md](RS485.md) |
 | USB-Debugger und Laufzeit-Konfiguration (`cfg`) | [USB_DEBUGGER.md](USB_DEBUGGER.md) |
 | Einstellungen nur über `menuconfig` | [CONFIG.md](CONFIG.md) |
-| MQTT-Schnittstelle (Truma, Home Assistant) | [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md) |
+| MQTT-Schnittstelle (alle Devices, Home Assistant) | [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md) |
 | OTA-Update | [OTA.md](OTA.md) |
 
 <br/>
@@ -113,6 +113,7 @@ Der LIN-Bus-Adapter hängt als **einziger** Master am LIN-Bus, kein weiterer Mas
                    └── LIN-Bus-Adapter
 ```
 Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. Er ersetzt nichts und schaltet nichts um. Es gibt keinen Umschalter und keine Unterbrechung der Verbindung CP Plus ↔ Heizung.
+Das Beispiel zeigt die iNet-Box-Emulation (`inetbox`). Ein Alde-Beobachter hängt ebenso parallel an einem Bus, liest aber nur mit (Anschlüsse unten, [CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7).
 
 
 ### LIN-Bus-Adapter → RJ12 (Truma-Port)
@@ -198,7 +199,7 @@ Der LIN-Bus-Adapter hängt **parallel** am LIN-Bus, so wie eine echte iNet Box. 
 | Schnittstelle | UART | Standard-GPIO | Kconfig | Parameter |
 |---|---|---|---|---|
 | USB (Konsole, Debugger, Logs) | UART0 | USB-Seriell des Boards | – | `CONFIG_ESP_CONSOLE_UART_BAUDRATE` |
-| LIN (Slave oder Master) | UART2 | TX 17, RX 16 | `LBA_LIN_TX_PIN` / `LBA_LIN_RX_PIN` | Slave: 9600 Baud, 8N2 (Master: siehe [LIN_MASTER.md](LIN_MASTER.md)) |
+| LIN (Slave oder Master) | UART2 | TX 17, RX 16 | `LBA_LIN_TX_PIN` / `LBA_LIN_RX_PIN` | Slave: je Device fest, z. B. 9600 Baud, 8N2 ([SLAVE_DEVICES.md](SLAVE_DEVICES.md)); Master: siehe [LIN_MASTER.md](LIN_MASTER.md) |
 | RS485 | UART1 | TX 25, RX 26 | `LBA_RS485_TX_PIN` / `_RX_PIN` | 9600 Baud, 8N1, Halbduplex, kein DE/RE-Pin |
 | Rollenumschaltung | – | 27 | `LBA_ROLE_PIN` | High = Master, hochohmig = Slave |
 | CS/SLP des LIN-Treibers | – | 4 (`-1` = aus) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | beide Rollen |
@@ -215,12 +216,12 @@ Jeder Busteilnehmer hat sein **eigenes Fehler-Flag**, der Adapter einen **global
 |---|---|---|
 | global (Adapter) | `<base>/lin/bus_fault` | mindestens ein Teilnehmer meldet einen Fehler; identisch mit LED/Fault-Pin, `#:CL#` (RS485) und `lin status` |
 | Master-Gerät | `<base>/master/<id>/lin/bus_fault` | nur dieses Gerät (z. B. `dom_rc10`), Diagnose-Entität in Home Assistant |
-| Slave (Truma) | `<base>/slave/truma/lin/bus_fault` | nur der Slave, Diagnose-Entität in Home Assistant |
+| Slave-Device `inetbox` | `<base>/slave/truma/lin/bus_fault` | nur dieses Device, Diagnose-Entität in Home Assistant; andere Slave-Devices (Alde-Beobachter) haben keinen Busfehler |
 
 * **Master-Geräte:** Ein Fehler wird gesetzt, wenn eine Sequenz des Geräts mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR` endet, und von der **nächsten vollständig erfolgreichen
   Sequenz desselben Geräts** wieder gelöscht. Ein anderes Gerät löscht ihn nicht. Ein ungültiger Auftrag (`INVALID`, der Bus wurde nicht berührt) ändert nichts. Ein nicht
   angeschlossener oder ausgeschalteter Kühlschrank (`TIMEOUT`) hält seinen Fehler und damit die LED dauerhaft an.
-* **Slave-Rolle:** Der Fehler wird gesetzt, wenn (1) sich die Truma **nicht meldet** (nach dem Start bis zur ersten CP-Plus-Anfrage, danach 90 s ohne Anfrage, dieselbe Bedingung wie
+* **Slave-Rolle, Device `inetbox`:** Der Fehler wird gesetzt, wenn (1) sich die Truma **nicht meldet** (nach dem Start bis zur ersten CP-Plus-Anfrage, danach 90 s ohne Anfrage, dieselbe Bedingung wie
   `lin/cp_plus_connected` = `OFF`; das entspricht dem Timeout eines Master-Geräts) oder (2) der **LIN-Stack einen Setup-Fehler** hat (UART-Treiber oder LIN-Tasks). Er geht aus, sobald die Truma
   wieder anfragt. Eine abgestellte oder stromlose Truma hält den Fehler und damit die LED also dauerhaft an. Prüfsummen-, Frame- und Overflow-Fehler im Betrieb erkennt die Firmware im Slave
   **nicht**: Die UART-Ereignisse gehen an den Kern, der sie verwirft (ohne Änderung am Kern nicht abgreifbar), die Parität ist aus und der Frame-Fehler-Interrupt des Treibers nicht aktiv.
@@ -233,7 +234,7 @@ Geschützt sind RX/TX von UART0 bis UART2 und der Rollen-Pin; CS und Fault lasse
 
 ## 4. Rollen
 
-Der Adapter läuft **entweder** als **Slave** (Truma-iNet-Box-Emulation) **oder** als **Master**. Die Rolle gilt ab dem Start, ein Wechsel erfordert
+Der Adapter läuft **entweder** als **Slave** (ein Slave-Device nachbilden oder mitlesen, z. B. die Truma-iNet-Box-Emulation) **oder** als **Master**. Die Rolle gilt ab dem Start, ein Wechsel erfordert
 einen Neustart.
 
 | Thema | Verhalten |
@@ -244,16 +245,18 @@ einen Neustart.
 | Bus-Prüfung | Vor dem Master-Start lauscht der Adapter `LBA_MASTER_PROBE_MS` (Standard 2 s) bei hochohmigem IO27. Hört er Verkehr, läuft bereits ein Master (z. B. der CP Plus) oder es gibt Störungen: Master wird **abgelehnt**, der Adapter läuft als Slave (`info/role` ≠ `info/role_requested`). `LBA_MASTER_FORCE` erzwingt den Master trotzdem |
 | Rollenunabhängig | WLAN, MQTT, OTA, USB-Konsole, RS485, CS-Pin, HA-Discovery des Adapter-Geräts |
 | Nur Slave | der Observer (mit oder ohne Slave-Gerät); mit eingeschaltetem `dev.inetbox` zusätzlich die Truma-Bridge und ihre Topics (`heater/…`, `timer/…`, `clock/…`), die HA-Discovery der Truma und die Uhr-Funktionen (`Ct`); mit eingeschaltetem `dev.alde_3020` oder `dev.alde_3030p` stattdessen der Alde-Beobachter und seine Topics (`<base>/slave/<id>/…`) |
-| Nur Master | `lin …`-Befehle; MQTT: `status`, `info/…`, die HA-Discovery des Adapter-Geräts und die Topics der eingeschalteten Master-Devices (`<base>/master/<id>/…`) |
+| Nur Master | `lin …`-Befehle; bei einem Alde-Master-Device mit `alde.tap_pin` zusätzlich der Beobachter-Eingang und seine Topics (`<base>/slave/<id>/…`); MQTT: `status`, `info/…`, die HA-Discovery des Adapter-Geräts und die Topics der eingeschalteten Master-Devices (`<base>/master/<id>/…`) |
 
 ### Slave
 
-Truma-iNet-Box-Emulation (Slave-Gerät `inetbox`, eingeschaltet mit `dev.inetbox`, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)), 9600 Baud 8N2. Die LIN-Prüfsumme gibt
-das Gerät vor: `enhanced-np` (Standard: Master-Frames mit der PID ohne Paritätsbits, Slave-Frames enhanced) oder `classic` (Kconfig
-`LBA_TRUMA_LIN_CHECKSUM_V1`). LIN-Kern und Truma-Anwendungsschicht stammen aus [havanti/esphome-truma](https://github.com/havanti/esphome-truma) und sind
-**unverändert** (siehe [PORTIERUNG.md](PORTIERUNG.md)).
+In der Slave-Rolle ist höchstens ein **Slave-Device** aktiv (Schalter `dev.<id>`, Liste und Leitung je Device: [SLAVE_DEVICES.md](SLAVE_DEVICES.md)). Die LIN-Leitung (Baudrate, Stoppbits, Prüfsumme) gibt das Device vor:
 
-**Observer / Sniffer** (`slave.observer on`, Neustart): Der Observer hört nur mit und sendet nichts. Er liest den Bus unabhängig vom Truma-Kern:
+* **`inetbox`** (Truma-iNet-Box-Emulation, Slave-Stack mit Antworten): 9600 Baud 8N2. Die Prüfsumme ist `enhanced-np` (Standard: Master-Frames mit der PID ohne Paritätsbits, Slave-Frames enhanced) oder `classic` (Kconfig
+  `LBA_TRUMA_LIN_CHECKSUM_V1`). LIN-Kern und Truma-Anwendungsschicht stammen aus [havanti/esphome-truma](https://github.com/havanti/esphome-truma) und sind
+  **unverändert** (siehe [PORTIERUNG.md](PORTIERUNG.md)).
+* **`alde_3020`, `alde_3030p`** (Alde-Beobachter, reiner Empfänger, sendet nichts): 9600 Baud, enhanced, 3020 mit 8N2, 3030 Plus mit 8N1 ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7).
+
+**Observer / Sniffer** (`slave.observer on`, Neustart): Der Observer hört nur mit und sendet nichts. Er liest den Bus unabhängig vom Slave-Stack eines Devices:
 
 * **Neben einem aktiven Slave-Gerät** (z. B. `dev.inetbox` an) liest er die Bytes mit, die das Gerät empfängt, mit den Einstellungen des Geräts. Das Gerät
   arbeitet unverändert weiter, auch die Uhr-Funktionen (`Ct`, `clock.from_cp`) bleiben verfügbar.
@@ -263,14 +266,14 @@ das Gerät vor: `enhanced-np` (Standard: Master-Frames mit der PID ohne Parität
 
 Die Frames erscheinen **als INFO im Log** mit dem Tag `lin_observer` (ein kleinerer Laufzeit-Log-Level unterdrückt sie bewusst, siehe `log level` in
 [USB_DEBUGGER.md](USB_DEBUGGER.md)). Eine Zeile je Frame: `PID 0C      22.05.00.01.00.00.80.80` (ID und Datenbytes), mit ` - MASTER` oder ` - SLAVE` nur
-beim Truma-Profil (`enhanced-np`), `INVALID` bei falscher Prüfsumme, `order no answer` für einen Kopf ohne Antwort und `partial data received` für einen
+bei der Prüfsumme `enhanced-np` (Truma-Profil), `INVALID` bei falscher Prüfsumme, `order no answer` für einen Kopf ohne Antwort und `partial data received` für einen
 unvollständigen Frame. Weil der Observer nur Bytes sieht, erkennt er den Frame-Anfang an der Folge `00 55 <PID mit gültiger Parität>` und einer Lücke davor;
 steht diese Folge zufällig in den Nutzdaten, können in seltenen Fällen ein bis zwei falsche Zeilen entstehen, danach stimmt die Ausgabe wieder. Ist der interne
 Puffer voll, meldet der Observer, wie viele Bytes er nicht aufzeichnen konnte; das Slave-Gerät verliert dabei nie Bytes.
 
 ### Master
 
-Siehe [LIN_MASTER.md](LIN_MASTER.md). Der Master hat nichts mit dem Truma-Slave-Code zu tun: Er steuert Geräte am CI-Bus (siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Beispiel [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Im Master-Betrieb liefert der Adapter über MQTT `<base>/status` (`online`, Last-Will
+Siehe [LIN_MASTER.md](LIN_MASTER.md). Der Master hat nichts mit den Slave-Devices zu tun: Er steuert Geräte am CI-Bus (siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Beispiel [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Im Master-Betrieb liefert der Adapter über MQTT `<base>/status` (`online`, Last-Will
 `offline`) und `<base>/info/…` (`role`, `role_requested`, `ip`, `wifi_rssi`, `uptime`) sowie die Home-Assistant-Discovery des Adapter-Geräts, damit der Adapter auch ohne Master-Device in HA erscheint. Die Topics und Befehle eines eingeschalteten Master-Devices liegen unter `<base>/master/<id>/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md)); die OTA-Befehle ([OTA.md](OTA.md)) und ihre Status-Topics kommen nur mit `ota.mqtt` dazu.
 
 ## 5. Kconfig (Hardware und Rolle)

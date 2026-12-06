@@ -53,7 +53,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 1. **Hardware** → [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md) (ESP32-WROOM + TJA1021) and wiring
 2. **Flash the firmware** → [First installation (USB flash)](#first-installation-usb-flash)
 3. **Set up Wi-Fi and MQTT** → in the USB console `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md))
-4. **Choose the role** → `role set master` (the adapter drives devices on the bus) or `role set slave` (the adapter emulates a device while another participant is the master), then `reboot`
+4. **Choose the role** → `role set master` (the adapter drives devices on the bus) or `role set slave` (the adapter emulates a device or only listens to a bus while another participant is the master), then `reboot`
 5. **Switch on a device** → No device is active from the factory; the adapter does nothing on the bus. `master list` and `slave list` show which devices the firmware knows.
    Switch on the one you want: `cfg set dev.<id> on`, `cfg save`, `reboot`. Master devices run only in the master role, slave devices only in the slave role
    ([MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md), [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md)). The adapter then provides the values via MQTT ([MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md)).
@@ -64,9 +64,9 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 
 **LIN bus adapter with MQTT, RS485 and USB debugger on an ESP32-WROOM** (ESP-IDF, no ESPHome).
 
-* **Slave devices:** the adapter emulates a device on the LIN bus while another participant is the master → [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md).
-  The LIN core and the associated application layer come from [esphome-truma](https://github.com/havanti/esphome-truma), taken over unchanged ([PORTIERUNG.en.md](docs/PORTIERUNG.en.md)).
-* **MQTT with Home Assistant discovery:** one topic per value, commands on `…/set`, acknowledgement on `command_result` →
+* **Slave devices:** the adapter emulates a device on the LIN bus or only listens to a bus while another participant is the master → [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md).
+  The LIN core and the application layer of the emulating slave devices come from [esphome-truma](https://github.com/havanti/esphome-truma), taken over unchanged ([PORTIERUNG.en.md](docs/PORTIERUNG.en.md)).
+* **MQTT with Home Assistant discovery:** one topic per value, for devices with commands on `…/set` and acknowledgement on `command_result` →
   [MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md).
 * **Master devices:** the adapter can alternatively act as master to address devices on the CI bus → [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md),
   [LIN_MASTER.en.md](docs/LIN_MASTER.en.md). The role is selected via the USB console and signalled to the hardware via a switch pin (IO27).
@@ -75,7 +75,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
   [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
 * **RS485 interface:** dedicated compact command protocol (Wi-Fi on/off, OTA, set clock, reboot, pin debugger, master devices) independent of USB and MQTT → [RS485.en.md](docs/RS485.en.md).
 * **Start protection:** after several crashes in a row the adapter starts in safe mode and ignores the saved configuration (nothing is deleted) → [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
-* **Clock without Wi-Fi/NTP:** set the CP Plus clock via RS485 (works without Wi-Fi), via MQTT (needs Wi-Fi and a broker, but no internet/NTP), or the other way round let the ESP clock follow the CP Plus.
+* **Clock without Wi-Fi/NTP:** for devices with a clock function, set the bus participant's clock via RS485 (works without Wi-Fi), via MQTT (needs Wi-Fi and a broker, but no internet/NTP), or the other way round let the ESP clock follow the bus.
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
 
 All documents: [docs/](docs/) — hardware [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md) · settings [CONFIG.en.md](docs/CONFIG.en.md) ·

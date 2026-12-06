@@ -97,7 +97,7 @@ its topics under `<base>/master/<id>/…`, subscribes to the commands, passes th
 Interface and topics of the refrigerator: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10.
 
 **RS485 (`CM`):** A device that can also be operated over RS485 additionally inherits from `Rs485Device` (`main/master_device_rs485.h`) and registers in its descriptor with a **fixed address** `rs485_id` (1..14, unique,
-never changes) and the hook `rs485_of`. The command `CM` ([RS485.en.md](RS485.en.md)) addresses the device through this number, the device defines its functions itself. Addresses: `dom_rc10` = 1, `alde_3020` = 2, `alde_3030p` = 3. Master 0 is the adapter: `#:CM#` lists the active masters as a bit mask.
+never changes) and the hook `rs485_of`. The command `CM` ([RS485.en.md](RS485.en.md)) addresses the device through this number, the device defines its functions itself. Addresses: `dom_rc10` = 1, `alde_3020` = 2, `alde_3030p` = 3, `thet_t2000` = 4, `thet_n4000` = 5, `dom_rm10` = 6. Master 0 is the adapter: `#:CM#` lists the active masters as a bit mask.
 
 **Note:** While a slave emulation runs in slave operation (`dev.inetbox` on), this clean-up message is not sent. Entities created by an earlier master run
 (e.g. those of the refrigerator) then stay there until the adapter is restarted without a switched-on slave device (passive) or as master with the device switched off (`dev.<id>` off).

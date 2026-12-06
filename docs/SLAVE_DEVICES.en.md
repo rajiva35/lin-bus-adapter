@@ -7,6 +7,16 @@ Slave devices are devices the adapter **emulates** or **listens to** on the LIN 
 of an Alde heater and sends nothing ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7). The counterpart for devices the adapter drives itself as master is described in
 [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md).
 
+The slave devices of the firmware at a glance (`slave list` shows the same table live):
+
+| Id (`dev.<id>`) | Name | Kind ([section 6](#6-kind-of-a-slave-device)) | LIN line | Topic area | Commands, bus fault |
+|---|---|---|---|---|---|
+| `inetbox` | Truma iNet Box (CP Plus) | `TX_STACK` | 9600 8N2, checksum `enhanced-np` (or `classic`) | `<base>/slave/truma/…` | yes ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), sections 1 to 9) |
+| `alde_3020` | Alde Compact 3020 | `RX_ONLY` | 9600 8N2, enhanced | `<base>/slave/alde_3020/…` | no, read only (section 11) |
+| `alde_3030p` | Alde Compact 3030 Plus | `RX_ONLY` | 9600 8N1, enhanced | `<base>/slave/alde_3030p/…` | no, read only (section 11) |
+
+The topic area is the id of the device, **with one exception**: the iNet Box emulation (`inetbox`) lives under `slave/truma/…` (the topic name stays `truma` so that existing Home Assistant entities and automations keep working).
+
 ## 1. One switch per device, at most one device active
 
 Each slave device has **one** changeable value: the switch `dev.<id>` (on/off), that is, the key itself (example: `dev.inetbox`). It is stored in NVS
@@ -67,11 +77,12 @@ The command works in both roles, since it shows firmware data. The line shown is
 
 ## 4. Home Assistant and MQTT
 
-The entities of the iNet Box emulation and its topics under `<base>/slave/truma/…` (the topic name stays `truma`) exist only while `dev.inetbox` is on and the adapter runs as a slave. When you switch the device
-off, the adapter does **not** remove its entities from Home Assistant automatically (the heater and air-conditioner entities are only created at runtime, from
-what the CP Plus reports). You can delete them in Home Assistant by hand.
+Each slave device publishes under `<base>/slave/<topic area>/…` (table above) and appears in Home Assistant as its own device, linked to the adapter. Only the topics and entities of the device that is currently active exist.
+When you switch a device off, the adapter does **not** remove its entities from Home Assistant automatically. You can delete them there by hand.
 
-The Alde observers publish under `<base>/slave/<id>/…` (`alde_3020`, `alde_3030p`, see [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11). The adapter does not remove their entities itself after switching off either.
+* **`inetbox`:** topics under `<base>/slave/truma/…` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), sections 1 to 9). The heater and air-conditioner entities are only created at runtime, from what the CP Plus reports.
+  This device accepts commands and has its own bus fault (`lin/bus_fault`).
+* **`alde_3020`, `alde_3030p`:** topics under `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11). The entities appear only after the first value has been received. There are no commands and no bus fault.
 
 ## 5. Observer
 

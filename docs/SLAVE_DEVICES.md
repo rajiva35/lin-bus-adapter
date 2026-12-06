@@ -7,6 +7,16 @@ Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet** oder **mit
 einer Alde-Heizung nur mit und sendet nichts ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7). Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
 [MASTER_DEVICES.md](MASTER_DEVICES.md).
 
+Die Slave-Devices der Firmware im Überblick (`slave list` zeigt dieselbe Tabelle live):
+
+| Kennung (`dev.<id>`) | Name | Art ([Abschnitt 6](#6-art-eines-slave-devices)) | LIN-Leitung | Topic-Bereich | Befehle, Busfehler |
+|---|---|---|---|---|---|
+| `inetbox` | Truma iNet Box (CP Plus) | `TX_STACK` | 9600 8N2, Prüfsumme `enhanced-np` (oder `classic`) | `<base>/slave/truma/…` | ja ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitte 1 bis 9) |
+| `alde_3020` | Alde Compact 3020 | `RX_ONLY` | 9600 8N2, enhanced | `<base>/slave/alde_3020/…` | nein, nur Lesen (Abschnitt 11) |
+| `alde_3030p` | Alde Compact 3030 Plus | `RX_ONLY` | 9600 8N1, enhanced | `<base>/slave/alde_3030p/…` | nein, nur Lesen (Abschnitt 11) |
+
+Der Topic-Bereich ist die Kennung des Devices, **mit einer Ausnahme**: Die iNet-Box-Emulation (`inetbox`) liegt unter `slave/truma/…` (der Themenname bleibt `truma`, damit bestehende Home-Assistant-Entities und Automationen unverändert weiterlaufen).
+
 ## 1. Ein Schalter je Gerät, höchstens ein Gerät aktiv
 
 Jedes Slave-Device hat **einen** veränderbaren Wert: den Schalter `dev.<id>` (ein/aus), also den Schlüssel selbst (Beispiel: `dev.inetbox`). Er liegt im NVS
@@ -69,11 +79,12 @@ Prüfsumme `enhanced-np` (Kconfig-Standard `LBA_TRUMA_LIN_CHECKSUM_V2`: Master-F
 
 ## 4. Home Assistant und MQTT
 
-Die Entities der iNet-Box-Emulation und ihre Topics unter `<base>/slave/truma/…` (der Themenname bleibt `truma`) gibt es nur, solange `dev.inetbox` an ist und der Adapter als Slave läuft. Schaltet man das Gerät
-aus, entfernt der Adapter ihre Entities **nicht** automatisch aus Home Assistant (die Heizungs- und Klimaanlagen-Entities entstehen erst zur Laufzeit, aus dem,
-was der CP Plus meldet). Sie lassen sich in Home Assistant von Hand löschen.
+Jedes Slave-Device veröffentlicht unter `<base>/slave/<Topic-Bereich>/…` (Tabelle oben) und erscheint in Home Assistant als eigenes Gerät, verbunden mit dem Adapter. Es gibt nur die Topics und Entities des Devices, das gerade aktiv ist.
+Schaltet man ein Device aus, entfernt der Adapter seine Entities **nicht** automatisch aus Home Assistant. Sie lassen sich dort von Hand löschen.
 
-Die Alde-Beobachter veröffentlichen unter `<base>/slave/<id>/…` (`alde_3020`, `alde_3030p`, siehe [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11). Auch deren Entities entfernt der Adapter nach dem Ausschalten nicht selbst.
+* **`inetbox`:** Topics unter `<base>/slave/truma/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitte 1 bis 9). Die Heizungs- und Klimaanlagen-Entities entstehen erst zur Laufzeit, aus dem, was der CP Plus meldet.
+  Dieses Device nimmt Befehle an und hat einen eigenen Busfehler (`lin/bus_fault`).
+* **`alde_3020`, `alde_3030p`:** Topics unter `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11). Die Entities erscheinen erst, wenn der erste Wert empfangen wurde. Es gibt keine Befehle und keinen Busfehler.
 
 ## 5. Observer
 

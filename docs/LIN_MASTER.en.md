@@ -10,7 +10,7 @@ This page describes the master role. Hardware, pins and role switching: [LIN_BUS
 
 Component `components/lin_master/` (self-contained, no dependency on other parts of the project, own Kconfig).
 
-The master has **nothing to do with the Truma slave code**: it does not control CP Plus devices but devices on the CI bus (first the Dometic refrigerator
+The master has **nothing to do with the slave code of the slave devices**: it does not control CP Plus devices but devices on the CI bus (first the Dometic refrigerator
 RC 10.4). The exact protocol has to be determined by reverse engineering.
 
 ### Frame sequence (`LinMaster::execute`)
@@ -62,8 +62,7 @@ parity bits; Kconfig `LIN_MASTER_DEFAULT_CHECKSUM`, at runtime `lin cs …`). It
 
 ### Baud rate and stop bits
 
-Kconfig `LIN_MASTER_BAUD` (default **19200**) and `LIN_MASTER_STOP_BITS` (default **1**, i.e. 8N1) only apply in the master role (at runtime `master.baud`/`master.stop` or `lin baud`). The Truma slave stays at
-9600 8N2 (fixed in the device); `slave.baud`/`slave.stop` only apply to the observer without a slave device, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). The values come from community sources on the Dometic CI bus, not from Dometic.
+Kconfig `LIN_MASTER_BAUD` (default **19200**) and `LIN_MASTER_STOP_BITS` (default **1**, i.e. 8N1) only apply in the master role (at runtime `master.baud`/`master.stop` or `lin baud`). A slave device has its line fixed in the descriptor (`inetbox`: 9600 8N2, the Alde observers 9600 8N2 or 8N1, see [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)); `slave.baud`/`slave.stop` only apply to the observer without a slave device, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). The values come from community sources on the Dometic CI bus, not from Dometic.
 
 ### Diagnostic transport (`lin diag`)
 

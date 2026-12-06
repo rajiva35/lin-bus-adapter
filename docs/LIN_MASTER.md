@@ -10,7 +10,7 @@ Diese Seite beschreibt die Master-Rolle. Hardware, Pins und Rollenumschaltung: [
 
 Komponente `components/lin_master/` (eigenständig, ohne Abhängigkeit zu anderen Teilen des Projekts, eigene Kconfig).
 
-Der Master hat **nichts mit dem Truma-Slave-Code zu tun**: Er steuert keine CP-Plus-Geräte, sondern Geräte am CI-Bus (zuerst der
+Der Master hat **nichts mit dem Slave-Code der Slave-Devices zu tun**: Er steuert keine CP-Plus-Geräte, sondern Geräte am CI-Bus (zuerst der
 Dometic-Kühlschrank RC 10.4). Das exakte Protokoll ist per Reverse Engineering zu ermitteln.
 
 ### Frame-Ablauf (`LinMaster::execute`)
@@ -64,7 +64,7 @@ Experimentiervariante erhalten. Beim Lesen werden bei „enhanced“ beide Varia
 ### Baudrate und Stoppbits
 
 Kconfig `LIN_MASTER_BAUD` (Standard **19200**) und `LIN_MASTER_STOP_BITS` (Standard **1**, also 8N1) gelten nur in der Master-Rolle (zur Laufzeit `master.baud`/`master.stop` bzw. `lin baud`).
-Das Slave-Gerät Truma bleibt bei 9600 8N2 (fest im Gerät); `slave.baud`/`slave.stop` gelten nur für den Observer ohne Slave-Gerät, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). Die Werte stammen aus Community-Quellen zum Dometic-CI-Bus, nicht von Dometic.
+Ein Slave-Device hat seine Leitung fest im Descriptor (`inetbox`: 9600 8N2, die Alde-Beobachter 9600 8N2 bzw. 8N1, siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md)); `slave.baud`/`slave.stop` gelten nur für den Observer ohne Slave-Gerät, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). Die Werte stammen aus Community-Quellen zum Dometic-CI-Bus, nicht von Dometic.
 
 ### Diagnose-Transport (`lin diag`)
 
