@@ -6,6 +6,7 @@
 #include "lin_observer_port.h"
 
 #include "driver/uart.h"
+#include "lin_responder.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -34,7 +35,40 @@ void rx_task(void *arg) {
   }
 }
 
+constexpr UBaseType_t kResponderPriority = 24;  // wie der LIN-Event-Task des Slave-Stacks: die Antwort darf nicht hinter anderen Tasks warten
+
+struct RespCtx {
+  int port;
+  LinObserverTapFn tap;
+  void *ctx;
+  lin::LinResponder *resp;
+};
+
+void responder_task(void *arg) {
+  RespCtx *c = static_cast<RespCtx *>(arg);
+  for (;;) {
+    uint8_t b;
+    if (uart_read_bytes((uart_port_t) c->port, &b, 1, pdMS_TO_TICKS(100)) != 1)
+      continue;
+    const uint32_t t = (uint32_t) esp_timer_get_time();
+    c->tap(c->ctx, &b, 1, t);  // zuerst beobachten (nicht blockierend), damit die Reihenfolge im Ring stimmt: PID vor dem Echo
+    uint8_t out[lin::LinResponder::kMaxFrame];
+    const size_t n = c->resp->on_byte(b, t, out);
+    if (n > 0) {
+      const uint32_t latency = (uint32_t) esp_timer_get_time() - t;  // vor dem Schreiben: die PID wartete so lange auf den Sendebeginn
+      uart_write_bytes((uart_port_t) c->port, out, n);               // blockiert, bis alles gesendet ist
+      c->resp->on_sent((uint32_t) esp_timer_get_time(), latency);
+    }
+  }
+}
+
 }  // namespace
+
+bool lin_responder_rx_start(int uart_num, LinObserverTapFn tap, void *ctx, lin::LinResponder *resp) {
+  static RespCtx rc;  // lebt bis zum Neustart (es läuft höchstens ein Lese-Task)
+  rc = RespCtx{uart_num, tap, ctx, resp};
+  return xTaskCreatePinnedToCore(responder_task, kTaskLinObsRx.name, kTaskLinObsRx.stack, &rc, kResponderPriority, &s_rx_task, 0) == pdPASS;
+}
 
 bool lin_observer_rx_start(int uart_num, LinObserverTapFn tap, void *ctx) {
   static RxCtx rx;  // lebt bis zum Neustart (es läuft höchstens ein Observer-Task)

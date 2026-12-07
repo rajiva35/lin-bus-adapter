@@ -28,6 +28,7 @@ Everything that can be operated and configured through the USB console (UART0) i
 | `cfg …` | runtime configuration, see section 4 |
 | `lin …` | LIN master, see section 3 (master operation only) |
 | `slave` / `slave list <id>` | **Slave devices** of the firmware (id, fixed LIN line, state; with `<id>` also the setting). Both roles. See [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md) |
+| `slave resp set <id> <byte> […]` / `del <id>` / `clear` / `list` | **fixed responses of the debug slave** (`dev.dbg_slave`, role slave): it answers the header of the id with this data (1 to 8 bytes hex), so a master can be developed without a real device. `list` shows the table and the counters (echo errors, longest time PID to send). RAM only. See [SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md), section 7 |
 | `master` / `master list <id>` | **Master devices** of the firmware (id, fixed LIN configuration, frame IDs, state; with `<id>` also the setting and scheduler counters). Both roles. See [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md) |
 
 ## 2a. Pin debugger (`pin`)
@@ -152,7 +153,7 @@ NVS namespace `lba_role` (`role set …`). The RS485 baud rate is fixed.
 3. The sniffed frames appear **as INFO in the log** (tag `lin_observer`). A lower runtime level (e.g. `log level warn`) deliberately suppresses them, `log level info`
    brings them back. At startup the firmware reports that the observer is active.
 
-Next to an active slave device (e.g. `dev.inetbox` on) the observer uses the settings of the device; `slave.baud`, `slave.stop` and `slave.checksum` do not apply then.
+Next to an active slave device (e.g. `dev.inetbox` on) the observer uses the settings of the device; `slave.baud`, `slave.stop` and `slave.checksum` do not apply then. Exception: the debug slave (`dev.dbg_slave`) has no fixed profile and uses these values.
 Description of the output: [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md).
 
 ### Switching Wi-Fi, MQTT, OTA on and off

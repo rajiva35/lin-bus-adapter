@@ -32,8 +32,9 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   debug_commands.*, rs485*,   MQTT im Master-Betrieb
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  Registry der Master-Geräte (Descriptor, Schalter `dev.<id>`, Verträglichkeit), Tabelle der Geräte, Konsolenbefehl `master`
-  slave_registry.*, slave_devices.*, slave_commands.*     Registry der Slave-Geräte (Descriptor, Schalter `dev.<id>`, höchstens ein Gerät aktiv), Tabelle der Geräte (`inetbox`, `alde_3020`, `alde_3030p`; Art `TX_STACK`/`RX_ONLY`), Konsolenbefehl `slave`
-  lin_observer.*, lin_observer_port.cpp                Observer: Byte-Abgriff -> Ringpuffer -> Parser -> Log-Zeilen und Frame-Sink; Lese-Task ohne Slave-Gerät
+  slave_registry.*, slave_devices.*, slave_commands.*     Registry der Slave-Geräte (Descriptor, Schalter `dev.<id>`, höchstens ein Gerät aktiv), Tabelle der Geräte (`inetbox`, `alde_3020`, `alde_3030p`, `dbg_slave`; Art `TX_STACK`/`RX_ONLY`/`RESPONDER`), Konsolenbefehle `slave` und `slave resp`
+  lin_observer.*, lin_observer_port.cpp                Observer: Byte-Abgriff -> Ringpuffer -> Parser -> Log-Zeilen und Frame-Sink; Lese-Task ohne Slave-Gerät, mit Antwort-Zweig für den Debug-Slave (`lin_responder_rx_start`)
+  (components/lin_slave) lin_responder.*             Debug-Slave: Header erkennen (Break, Sync, PID), feste Antworten mit Prüfsumme, Echo-Prüfung; reine Logik (host-getestet)
   master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein
   master_device_rs485.h       `Rs485Device`: RS485-Schnittstelle eines Master-Geräts (Funktionen lesen/schreiben, Schreibstatus), allgemein
   dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)

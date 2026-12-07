@@ -43,7 +43,10 @@ struct SlaveProfile {
 // Art des Slave-Geräts: TX_STACK = vollständiger Slave-Stack (besitzt UART und Bustreiber, antwortet auf dem Bus, zum Beispiel inetbox);
 // RX_ONLY = reiner Empfänger: UART und Bustreiber werden nur zum Lesen betrieben (nichts wird gesendet, IO27 hochohmig), die Bytes laufen über
 // den Observer (Ring, Frame-Parser) in einen Dekoder. Der Observer läuft dabei immer, unabhängig von slave.observer (das schaltet nur das Log).
-enum class SlaveKind : uint8_t { TX_STACK, RX_ONLY };
+// RESPONDER = Debug-Slave (dbg_slave): liest wie RX_ONLY und antwortet auf eingestellte Frame-IDs mit festen Daten (Prüfstand für die Master-Entwicklung,
+// Tabelle zur Laufzeit über "slave resp ..."). Er hat KEIN festes Leitungsprofil: Baudrate, Stoppbits und Prüfsumme kommen aus slave.baud/stop/checksum
+// (das Profil im Descriptor ist nur ein Platzhalter, siehe slave_line_from_cfg()).
+enum class SlaveKind : uint8_t { TX_STACK, RX_ONLY, RESPONDER };
 
 struct SlaveDeviceDesc {
   const char *id;       // z. B. "inetbox": Konfiguration (dev.<id>), MQTT-Topics (<base>/slave/<id>/...)
@@ -54,6 +57,9 @@ struct SlaveDeviceDesc {
 };
 
 using SlaveTable = std::vector<const SlaveDeviceDesc *>;
+
+// Die Leitung kommt aus slave.baud/slave.stop/slave.checksum statt aus dem Descriptor.
+inline bool slave_line_from_cfg(const SlaveDeviceDesc &d) { return d.kind == SlaveKind::RESPONDER; }
 
 inline std::string slave_enable_key(const std::string &id) { return "dev." + id; }
 
@@ -75,9 +81,9 @@ std::string slave_line_text(const SlaveProfile &p);  // z. B. "9600 8N2, enhance
 // Schalter mit gemeinsamer Kennung dort das Master-Gerät ist, dürfte das Einschalten eines Slave-Schalters ihn sonst ungewollt ausschalten.
 std::string slave_enable_after_set(const SlaveTable &t, Config &cfg, const std::string &name, const std::string &normalized, bool slave_role = true);
 
-// Hinweis für die Konsole beim Setzen von slave.baud/slave.stop/slave.checksum: Ist ein Slave-Gerät eingeschaltet, gibt es die Leitung vor und diese
+// Hinweis für die Konsole beim Setzen von slave.baud/slave.stop/slave.checksum: Ist ein Slave-Gerät mit festem Profil eingeschaltet, gibt es die Leitung vor und diese
 // Werte (nur für einen Observer ohne Slave-Gerät) wirken nicht, sie bleiben aber gespeichert (wie master.* bei aktivem Master-Gerät). Leer, wenn
-// kein Slave-Gerät eingeschaltet ist oder der Schlüssel ein anderer ist.
+// kein Slave-Gerät eingeschaltet ist, das eingeschaltete seine Leitung aus diesen Werten nimmt (RESPONDER) oder der Schlüssel ein anderer ist.
 std::string slave_line_note(const SlaveTable &t, const EnabledFn &enabled, const std::string &key);
 
 // ---- Auswahl beim Start ----

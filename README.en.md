@@ -64,7 +64,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 
 **LIN bus adapter with MQTT, RS485 and USB debugger on an ESP32-WROOM** (ESP-IDF, no ESPHome).
 
-* **Slave devices:** the adapter emulates a device on the LIN bus or only listens to a bus while another participant is the master → [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md).
+* **Slave devices:** the adapter emulates a device on the LIN bus, only listens to a bus or answers with fixed data as a **debug slave** (test bench for master development with two adapters) while another participant is the master → [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md).
   The LIN core and the application layer of the emulating slave devices come from [esphome-truma](https://github.com/havanti/esphome-truma), taken over unchanged ([PORTIERUNG.en.md](docs/PORTIERUNG.en.md)).
 * **MQTT with Home Assistant discovery:** one topic per value, for devices with commands on `…/set` and acknowledgement on `command_result` →
   [MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md).

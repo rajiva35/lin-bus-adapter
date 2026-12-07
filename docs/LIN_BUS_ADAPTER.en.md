@@ -254,6 +254,7 @@ In the slave role at most one **slave device** is active (switch `dev.<id>`, lis
   `LBA_TRUMA_LIN_CHECKSUM_V1`). The LIN core and the Truma application layer come from [havanti/esphome-truma](https://github.com/havanti/esphome-truma) and are
   **unchanged** (see [PORTIERUNG.en.md](PORTIERUNG.en.md)).
 * **`alde_3020`, `alde_3030p`** (Alde observers, pure receiver, send nothing): 9600 baud, enhanced, 3020 with 8N2, 3030 Plus with 8N1 ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7).
+* **`dbg_slave`** (debug slave, answers configured frame ids with fixed data): the line comes from `slave.baud`, `slave.stop` and `slave.checksum` ([SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md), section 7).
 
 **Observer / sniffer** (`slave.observer on`, reboot): the observer only listens and sends nothing. It reads the bus independently of the slave stack of a device:
 

@@ -36,6 +36,11 @@ const SlaveDeviceDesc kAlde3020 = {AldeCi::kId3020, AldeCi::kName3020, alde::kBu
 const SlaveDeviceDesc kAlde3030P = {AldeCi::kId3030P, AldeCi::kName3030P, alde::kBusVersion, {9600, 1, 8, SlaveChecksum::ENHANCED}, SlaveKind::RX_ONLY};
 static_assert(slave_id_valid(AldeCi::kId3020) && slave_id_valid(AldeCi::kId3030P), "Kennung der Alde-Geraete ungueltig");
 
+// Debug-Slave (Kennung dbg_slave, Art RESPONDER): antwortet auf eingestellte Frame-IDs mit festen Daten, für die Entwicklung eines Masters mit zwei Adaptern am Bus.
+// Die Leitung kommt aus slave.baud/slave.stop/slave.checksum (kein festes Profil, das hier ist nur ein Platzhalter), die Antworten aus "slave resp ...".
+const SlaveDeviceDesc kDbgSlave = {"dbg_slave", "Debug slave (fixed responses)", "1.0", {9600, 2, 8, SlaveChecksum::ENHANCED}, SlaveKind::RESPONDER};
+static_assert(slave_id_valid("dbg_slave"), "Kennung dbg_slave ungueltig");
+
 }  // namespace
 
 const SlaveTable &slave_device_table() {
@@ -43,6 +48,7 @@ const SlaveTable &slave_device_table() {
       &kTruma,
       &kAlde3020,
       &kAlde3030P,
+      &kDbgSlave,
   };
   return t;
 }

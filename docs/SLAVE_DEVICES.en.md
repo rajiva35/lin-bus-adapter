@@ -2,9 +2,10 @@
 
 [🇩🇪 Deutsch](SLAVE_DEVICES.md) | [🇬🇧 English](SLAVE_DEVICES.en.md)
 
-Slave devices are devices the adapter **emulates** or **listens to** on the LIN bus while another participant is the master. There are two kinds: the
+Slave devices are devices the adapter **emulates** or **listens to** on the LIN bus while another participant is the master. There are three kinds: the
 **iNet Box emulation** (id `inetbox`): the adapter registers as an iNet Box at the Truma CP Plus. And the **Alde observers** (ids `alde_3020` and `alde_3030p`): the adapter only listens to the internal 9600 baud bus
-of an Alde heater and sends nothing ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7). The counterpart for devices the adapter drives itself as master is described in
+of an Alde heater and sends nothing ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7). Added to that is the **debug slave** (id `dbg_slave`): a test bench for developing a master that answers configured frame ids with
+fixed data (section 7). The counterpart for devices the adapter drives itself as master is described in
 [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md).
 
 The slave devices of the firmware at a glance (`slave list` shows the same table live):
@@ -14,6 +15,7 @@ The slave devices of the firmware at a glance (`slave list` shows the same table
 | `inetbox` | Truma iNet Box (CP Plus) | `TX_STACK` | 9600 8N2, checksum `enhanced-np` (or `classic`) | `<base>/slave/truma/…` | commands and bus fault ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), sections 1 to 9) |
 | `alde_3020` | Alde Compact 3020 | `RX_ONLY` | 9600 8N2, enhanced | `<base>/slave/alde_3020/…` | read only, with bus fault (section 11) |
 | `alde_3030p` | Alde Compact 3030 Plus | `RX_ONLY` | 9600 8N1, enhanced | `<base>/slave/alde_3030p/…` | read only, with bus fault (section 11) |
+| `dbg_slave` | Debug slave (fixed responses) | `RESPONDER` | from `slave.baud`, `slave.stop`, `slave.checksum` | none (no MQTT entities) | none (section 7) |
 
 The topic area is the id of the device, **with one exception**: the iNet Box emulation (`inetbox`) lives under `slave/truma/…` (the topic name stays `truma` so that existing Home Assistant entities and automations keep working).
 
@@ -48,8 +50,7 @@ neither in the log nor in `status`.
 
 The iNet Box emulation only runs once it is switched on (`cfg set dev.inetbox on`, `cfg save`, `reboot`). In **safe mode** the defaults apply, so all devices are off.
 
-The LIN line (baud rate, stop bits, checksum) is set by the slave device itself and cannot be configured. The keys `slave.baud`, `slave.stop` and
-`slave.checksum` only apply to the observer without an active slave device (section 5); with an active slave device they stay stored but have no effect, and `cfg set` points this out (like `master.*` with an active master device). `clock.from_cp` only takes effect while `dev.inetbox` is on and the adapter
+The LIN line (baud rate, stop bits, checksum) is set by the slave device itself and cannot be configured. **Exception:** the debug slave (section 7) has no fixed profile and uses `slave.baud`, `slave.stop` and `slave.checksum`. These keys otherwise only apply to the observer without an active slave device (section 5); with an active slave device they stay stored but have no effect, and `cfg set` points this out (like `master.*` with an active master device). `clock.from_cp` only takes effect while `dev.inetbox` is on and the adapter
 started as a slave.
 
 ## 3. Console command `slave`
@@ -58,6 +59,7 @@ started as a slave.
 slave                  all slave devices of the firmware
 slave list             same as above
 slave list <id>        one device with its setting (key dev.<id>)
+slave resp ...         fixed responses of the debug slave (section 7)
 ```
 
 For each device the command shows id, name, version, the fixed LIN line (baud rate, stop bits, checksum) and the **state**:
@@ -82,6 +84,7 @@ When you switch a device off, the adapter does **not** remove its entities from 
 
 * **`inetbox`:** topics under `<base>/slave/truma/…` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), sections 1 to 9). The heater and air-conditioner entities are only created at runtime, from what the CP Plus reports.
   This device accepts commands and has its own bus fault (`lin/bus_fault`).
+* **`dbg_slave`:** no topics and no entities.
 * **`alde_3020`, `alde_3030p`:** topics under `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 11). The value entities appear only after the first value has been received, the diagnostic entity "LIN bus fault" from the start. There are no commands. The bus fault (`lin/bus_fault`) goes on when no valid frame arrived for 30 s (counted from the start).
 
 ## 5. Observer
@@ -105,3 +108,41 @@ The descriptor sets the kind (`SlaveKind`):
 * **`RX_ONLY`**: a pure receiver. UART and bus driver are only operated for reading, nothing is sent and IO27 stays high-impedance. The descriptor dictates the line
   (`slave.baud`, `slave.stop` and `slave.checksum` do not apply). The observer (ring and parser) always runs, the log only with `slave.observer on`; a decoder attaches
   through the frame sink. The Alde observers are of this kind; their line is fixed per model (9600 baud, enhanced, 3020 HE with 8N2, 3030 Plus with 8N1).
+* **`RESPONDER`**: the debug slave. It reads like `RX_ONLY` (observer, ring, parser, log with `slave.observer on`) and additionally answers configured frame ids. It has **no fixed profile**: `slave.baud`, `slave.stop` and `slave.checksum` apply (section 7).
+
+## 7. Debug slave (`dbg_slave`)
+
+The debug slave makes developing a master easier: it answers the header of a configured frame id with fixed data, without a real device on the bus. Setup: **two adapters** on one LIN bus, one as master (under
+development), the other as slave with `dbg_slave`. This also tests the bus hardware (bus driver, wiring, echo).
+
+```
+cfg set dev.dbg_slave on        (switches off inetbox or an Alde observer; role slave)
+cfg save
+reboot
+slave resp set 0x21 11 22 33    on the slave adapter: answer frame 0x21 with 11 22 33
+lin rx 0x21 3                   on the master adapter: returns 11 22 33
+```
+
+* **Line:** from `slave.baud` (default 9600), `slave.stop` (default 2) and `slave.checksum` (`classic`, `enhanced`, `enhanced-np`). It must match the master (`master.*` or `lin baud`/`lin cs`). There are no further settings. The response checksum is the one over the protected PID for `enhanced` and
+  `enhanced-np`, without PID for `classic`.
+* **Requirements:** role `slave` and no other slave device active (at most one runs; `dbg_slave` is last in the table). The observer runs along; with `slave.observer on` the log shows every frame including the own response.
+* **Commands (only while it runs, table in RAM only, empty after a reboot):**
+
+```
+slave resp set <id 0..63> <byte> [<byte> ...]   set a response (1 to 8 bytes hex, with or without 0x; id decimal or 0x..); overwrites an existing one
+slave resp del <id>                              remove one response
+slave resp clear                                 remove all
+slave resp list                                  all responses and the counters (also: slave resp)
+```
+
+`slave resp list` ends with the counters: responses sent, headers of other ids, headers with wrong parity, **echo errors** and the **longest time from the PID to the start of sending**.
+
+**Behaviour and limits**
+
+* The read task detects the break (as byte `0x00`), sync `0x55` and a PID with valid parity. If the id is in the table it sends data and checksum immediately. Headers of other ids stay unanswered (they belong to another slave).
+* LIN is a single-wire line: the own response comes back as **echo** and is compared with what was sent. If it differs (collision) or is missing, an echo error is counted.
+* The table only applies to frames the slave sends (the master reads). If the master itself sends data on the same id, the response collides with it.
+* Since only bytes arrive (no break event), the sequence `00 55 <valid PID of a table id>` can also appear in the payload of a foreign frame and would be answered. On a test bench this is unlikely.
+* **Timing:** the response must start shortly after the PID. At 9600 baud and 8 data bytes roughly 5 ms remain after header and response up to the maximum frame time. The task runs at high priority (24); the actual value is shown by the longest time in `slave resp list`. It can only be
+  measured on the device.
+* **Hardware:** the slave adapter runs in the slave role (IO27 high-impedance, no master circuitry), the master circuitry of the bus is provided by the master adapter (IO27 high, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). The bus driver of the slave adapter stays awake so that it can listen and send.

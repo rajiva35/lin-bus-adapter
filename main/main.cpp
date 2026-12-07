@@ -67,6 +67,7 @@
 #include "lin_edge_port.h"
 #include "lin_observer.h"
 #include "lin_observer_port.h"
+#include "lin_responder.h"
 #include "alde_bus_mqtt.h"
 #include "alde_tap.h"
 #include "alde_ci.h"
@@ -130,6 +131,8 @@ struct Rs485Dev {
 static std::vector<Rs485Dev> s_rs485_devices;  // aktive Master-Geräte mit RS485-Schnittstelle (vor dem Start des RS485-Ports gefüllt, danach nur gelesen)
 static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
 static MasterCommandContext s_master_cmd;          // Befehl "master"
+static lin::LinResponder s_responder;               // Debug-Slave (dbg_slave): Tabelle der festen Antworten
+static bool s_responder_on = false;                 // der Debug-Slave läuft (Lese-Task gestartet)
 static SlaveSelection s_slave_boot_sel;            // Auswahl der Slave-Geräte beim Start (slave_registry.h)
 static SlaveCommandContext s_slave_cmd;            // Befehl "slave"
 static bool s_slave_inetbox = false;                 // Slave-Gerät inetbox läuft (LIN-Stack, TrumaBridge); sonst ist die Slave-Rolle passiv
@@ -279,7 +282,7 @@ static std::vector<ProtectedPin> protected_pin_list() {
 
 // Gemeinsamer Start für alles, was den Bus nur liest und dafür den UART selbst besitzt (Observer allein, Slave-Gerät der Art RX_ONLY):
 // eigener UART mit der übergebenen Leitung, der Bustreiber bleibt wach, gesendet wird nichts. Die Bytes laufen über den Observer-Ring in den Parser.
-static void start_rx_uart(lin::FrameChecksum cs, uint32_t baud, uint8_t stop) {
+static void start_rx_uart(lin::FrameChecksum cs, uint32_t baud, uint8_t stop, lin::LinResponder *responder = nullptr) {
   s_uart = new uart::IDFUARTComponent();
   s_uart->set_uart_num((uart_port_t) CONFIG_LBA_LIN_UART_NUM);
   s_uart->set_tx_pin(&s_tx_pin);
@@ -294,7 +297,8 @@ static void start_rx_uart(lin::FrameChecksum cs, uint32_t baud, uint8_t stop) {
   s_cs_pin.digital_write(true);  // ein schlafender Bustreiber würde auch das Mitlesen stoppen
 #endif
   s_obs.configure(cs, baud, stop);
-  s_obs_on = !s_uart->is_failed() && lin_observer_rx_start(CONFIG_LBA_LIN_UART_NUM, LinObserver::tap, &s_obs);
+  s_obs_on = !s_uart->is_failed() && (responder != nullptr ? lin_responder_rx_start(CONFIG_LBA_LIN_UART_NUM, LinObserver::tap, &s_obs, responder)
+                                                           : lin_observer_rx_start(CONFIG_LBA_LIN_UART_NUM, LinObserver::tap, &s_obs));
   if (!s_obs_on)
     ESP_LOGE(TAG, LBA_T_MAIN_OBSERVER_RX_FAIL);
 }
@@ -338,6 +342,25 @@ static void start_slave_rx_only(const SlaveDeviceDesc &sd) {
     observer_sink_setup();
   }
   start_rx_uart(frame_checksum_of(pf.checksum), pf.baud, pf.stop_bits);
+}
+
+// Slave-Gerät der Art RESPONDER (dbg_slave): Leitung aus slave.baud/stop/checksum, der Lese-Task antwortet auf die Frame-IDs aus "slave resp ...". Der Observer
+// (Ring, Parser) läuft immer, das Log nur mit slave.observer; er sieht auch die eigene Antwort.
+static void start_slave_responder(const SlaveDeviceDesc &sd) {
+  lin::FrameChecksum cs = lin::FrameChecksum::ENHANCED;
+  if (!lin::parse_frame_checksum(s_cfg->get("slave.checksum"), &cs))
+    cs = lin::FrameChecksum::ENHANCED;
+  const uint32_t baud = (uint32_t) s_cfg->get_int("slave.baud");
+  const uint8_t stop = (uint8_t) s_cfg->get_int("slave.stop");
+  slave_idle_hw();
+  if (s_cfg->get_bool("slave.observer")) {
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_WITH_SLAVE, sd.id, (unsigned) baud, (unsigned) stop, lin::frame_checksum_name(cs));
+    ESP_LOGW(TAG, LBA_T_MAIN_OBSERVER_NOTE);
+    observer_sink_setup();
+  }
+  s_responder.configure(cs, baud, stop);
+  start_rx_uart(cs, baud, stop, &s_responder);
+  s_responder_on = s_obs_on;
 }
 
 // Kennungen der Master-Geräte, die seit dem Start laufen (leer ohne laufenden Master). Sie geben die Leitung vor (Debugger gesperrt).
@@ -886,6 +909,8 @@ extern "C" void app_main(void) {
         ESP_LOGW(TAG, LBA_T_MAIN_SLAVE_DEV_SUPERSEDED, sd->id, sup.c_str());
       if (sd->kind == SlaveKind::RX_ONLY)
         start_slave_rx_only(*sd);
+      else if (sd->kind == SlaveKind::RESPONDER)
+        start_slave_responder(*sd);
       else
         start_slave(*sd);  // TX_STACK: bisher nur inetbox (Kern unverändert)
       ESP_LOGI(TAG, LBA_T_MAIN_SLAVE_DEV_STARTED, sd->id, sd->version);
@@ -1141,6 +1166,15 @@ extern "C" void app_main(void) {
   s_slave_cmd.boot_slave = (s_active == LinRole::SLAVE);
   s_slave_cmd.tap_pin_of = [](const std::string &id) { return (s_edge_on && id == s_tap_id) ? s_tap_pin : -1; };
   s_slave_cmd.boot = s_slave_boot_sel;
+  s_slave_cmd.responder = s_responder_on ? &s_responder : nullptr;
+  s_slave_cmd.cfg_line = []() {
+    lin::FrameChecksum cs = lin::FrameChecksum::ENHANCED;
+    if (!lin::parse_frame_checksum(s_cfg->get("slave.checksum"), &cs))
+      cs = lin::FrameChecksum::ENHANCED;
+    char b[64];
+    snprintf(b, sizeof(b), LBA_T_SLAVE_LINE_FMT, (unsigned) s_cfg->get_int("slave.baud"), (unsigned) s_cfg->get_int("slave.stop"), lin::frame_checksum_name(cs));
+    return std::string(b);
+  };
   register_slave_commands(*s_console, s_slave_cmd);
   register_config_commands(*s_console, *s_cfg, [](const std::string &key) -> std::string {
     // Nur ohne Neustart wirksame Schlüssel kommen hierher: wifi.enable und mqtt.* (sofort), master.* (sofort); wifi.ssid/pass(2)

@@ -64,7 +64,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 
 **LIN-Bus-Adapter mit MQTT, RS485 und USB-Debugger auf einem ESP32-WROOM** (ESP-IDF, kein ESPHome).
 
-* **Slave-Devices:** der Adapter bildet ein Gerät am LIN-Bus nach oder liest einen Bus nur mit, während ein anderer Teilnehmer der Master ist → [SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md).
+* **Slave-Devices:** der Adapter bildet ein Gerät am LIN-Bus nach, liest einen Bus nur mit oder antwortet als **Debug-Slave** mit festen Daten (Prüfstand für die Master-Entwicklung mit zwei Adaptern), während ein anderer Teilnehmer der Master ist → [SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md).
   Der LIN-Kern und die Anwendungsschicht der nachbildenden Slave-Devices stammen aus [esphome-truma](https://github.com/havanti/esphome-truma), unverändert übernommen ([PORTIERUNG.md](docs/PORTIERUNG.md)).
 * **MQTT mit Home-Assistant-Discovery:** ein Topic je Wert, bei Devices mit Befehlen auf `…/set` und Quittung auf `command_result` →
   [MQTT_SCHNITTSTELLE.md](docs/MQTT_SCHNITTSTELLE.md).

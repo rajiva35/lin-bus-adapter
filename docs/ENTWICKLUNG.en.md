@@ -32,8 +32,9 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   debug_commands.*, rs485*,   MQTT in master operation
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  registry of the master devices (descriptor, switch `dev.<id>`, compatibility), table of the devices, console command `master`
-  slave_registry.*, slave_devices.*, slave_commands.*     registry of the slave devices (descriptor, switch `dev.<id>`, at most one device active), table of the devices (`inetbox`, `alde_3020`, `alde_3030p`; kind `TX_STACK`/`RX_ONLY`), console command `slave`
-  lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines and frame sink; reader task without a slave device
+  slave_registry.*, slave_devices.*, slave_commands.*     registry of the slave devices (descriptor, switch `dev.<id>`, at most one device active), table of the devices (`inetbox`, `alde_3020`, `alde_3030p`, `dbg_slave`; kind `TX_STACK`/`RX_ONLY`/`RESPONDER`), console commands `slave` and `slave resp`
+  lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines and frame sink; reader task without a slave device, with a response branch for the debug slave (`lin_responder_rx_start`)
+  (components/lin_slave) lin_responder.*             debug slave: detect header (break, sync, PID), fixed responses with checksum, echo check; pure logic (host-tested)
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic
   master_device_rs485.h       `Rs485Device`: RS485 interface of a master device (read/write functions, write state), generic
   dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)

@@ -2,9 +2,10 @@
 
 [🇩🇪 Deutsch](SLAVE_DEVICES.md) | [🇬🇧 English](SLAVE_DEVICES.en.md)
 
-Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet** oder **mitliest**, während ein anderer Teilnehmer der Master ist. Es gibt zwei Arten: die
+Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet** oder **mitliest**, während ein anderer Teilnehmer der Master ist. Es gibt drei Arten: die
 **iNet-Box-Emulation** (Kennung `inetbox`): Der Adapter meldet sich am CP Plus von Truma als iNet Box. Und die **Alde-Beobachter** (Kennungen `alde_3020` und `alde_3030p`): Der Adapter liest den internen 9600-Baud-Bus
-einer Alde-Heizung nur mit und sendet nichts ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7). Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
+einer Alde-Heizung nur mit und sendet nichts ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7). Dazu kommt der **Debug-Slave** (Kennung `dbg_slave`): ein Prüfstand für die Entwicklung eines Masters, der auf eingestellte Frame-IDs mit festen
+Daten antwortet (Abschnitt 7). Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
 [MASTER_DEVICES.md](MASTER_DEVICES.md).
 
 Die Slave-Devices der Firmware im Überblick (`slave list` zeigt dieselbe Tabelle live):
@@ -14,6 +15,7 @@ Die Slave-Devices der Firmware im Überblick (`slave list` zeigt dieselbe Tabell
 | `inetbox` | Truma iNet Box (CP Plus) | `TX_STACK` | 9600 8N2, Prüfsumme `enhanced-np` (oder `classic`) | `<base>/slave/truma/…` | Befehle und Busfehler ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitte 1 bis 9) |
 | `alde_3020` | Alde Compact 3020 | `RX_ONLY` | 9600 8N2, enhanced | `<base>/slave/alde_3020/…` | nur Lesen, mit Busfehler (Abschnitt 11) |
 | `alde_3030p` | Alde Compact 3030 Plus | `RX_ONLY` | 9600 8N1, enhanced | `<base>/slave/alde_3030p/…` | nur Lesen, mit Busfehler (Abschnitt 11) |
+| `dbg_slave` | Debug-Slave (feste Antworten) | `RESPONDER` | aus `slave.baud`, `slave.stop`, `slave.checksum` | keiner (keine MQTT-Entitäten) | keine (Abschnitt 7) |
 
 Der Topic-Bereich ist die Kennung des Devices, **mit einer Ausnahme**: Die iNet-Box-Emulation (`inetbox`) liegt unter `slave/truma/…` (der Themenname bleibt `truma`, damit bestehende Home-Assistant-Entities und Automationen unverändert weiterlaufen).
 
@@ -50,8 +52,7 @@ dafür gibt es weder im Log noch in `status`.
 
 Die iNet-Box-Emulation läuft erst, wenn sie eingeschaltet ist (`cfg set dev.inetbox on`, `cfg save`, `reboot`). Im **Safe Mode** gelten die Standardwerte, also alle Geräte aus.
 
-Die LIN-Leitung (Baudrate, Stoppbits, Prüfsumme) gibt das Slave-Gerät selbst vor und lässt sich nicht einstellen. Die Schlüssel `slave.baud`, `slave.stop` und
-`slave.checksum` gelten nur für den Observer ohne aktives Slave-Gerät (Abschnitt 5); bei aktivem Slave-Device bleiben sie gespeichert, wirken aber nicht, und `cfg set` weist darauf hin (wie `master.*` bei aktivem Master-Device). `clock.from_cp` wirkt nur, solange `dev.inetbox` eingeschaltet ist und der
+Die LIN-Leitung (Baudrate, Stoppbits, Prüfsumme) gibt das Slave-Gerät selbst vor und lässt sich nicht einstellen. **Ausnahme:** Der Debug-Slave (Abschnitt 7) hat kein festes Profil und benutzt `slave.baud`, `slave.stop` und `slave.checksum`. Diese Schlüssel gelten sonst nur für den Observer ohne aktives Slave-Gerät (Abschnitt 5); bei aktivem Slave-Device bleiben sie gespeichert, wirken aber nicht, und `cfg set` weist darauf hin (wie `master.*` bei aktivem Master-Device). `clock.from_cp` wirkt nur, solange `dev.inetbox` eingeschaltet ist und der
 Adapter beim Start als Slave läuft.
 
 ## 3. Konsolenbefehl `slave`
@@ -60,6 +61,7 @@ Adapter beim Start als Slave läuft.
 slave                  alle Slave-Devices der Firmware
 slave list             wie oben
 slave list <id>        ein Gerät mit der Einstellung (Schlüssel dev.<id>)
+slave resp ...         feste Antworten des Debug-Slaves (Abschnitt 7)
 ```
 
 Je Gerät zeigt der Befehl Kennung, Name, Version, die feste LIN-Leitung (Baudrate, Stoppbits, Prüfsumme) und den **Zustand**:
@@ -84,6 +86,7 @@ Schaltet man ein Device aus, entfernt der Adapter seine Entities **nicht** autom
 
 * **`inetbox`:** Topics unter `<base>/slave/truma/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitte 1 bis 9). Die Heizungs- und Klimaanlagen-Entities entstehen erst zur Laufzeit, aus dem, was der CP Plus meldet.
   Dieses Device nimmt Befehle an und hat einen eigenen Busfehler (`lin/bus_fault`).
+* **`dbg_slave`:** keine Topics und keine Entities.
 * **`alde_3020`, `alde_3030p`:** Topics unter `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11). Die Werte-Entities erscheinen erst, wenn der erste Wert empfangen wurde, die Diagnose-Entität „LIN bus fault“ von Anfang an. Es gibt keine Befehle. Der Busfehler (`lin/bus_fault`) geht an, wenn 30 s lang kein gültiger Frame kam (ab dem Start gerechnet).
 
 ## 5. Observer
@@ -108,3 +111,41 @@ Der Descriptor legt die Art fest (`SlaveKind`):
 * **`RX_ONLY`**: ein reiner Empfänger. UART und Bustreiber werden nur zum Lesen betrieben, gesendet wird nichts und IO27 bleibt hochohmig. Die Leitung gibt der
   Descriptor vor (`slave.baud`, `slave.stop` und `slave.checksum` gelten nicht). Der Observer (Ring und Parser) läuft immer, das Log nur mit `slave.observer on`; ein Dekoder
   hängt sich über den Frame-Sink an. Die Alde-Beobachter sind von dieser Art; ihre Leitung ist je Modell fest (9600 Baud, enhanced, 3020 HE mit 8N2, 3030 Plus mit 8N1).
+* **`RESPONDER`**: der Debug-Slave. Er liest wie `RX_ONLY` (Observer, Ring, Parser, Log mit `slave.observer on`) und antwortet zusätzlich auf eingestellte Frame-IDs. Er hat **kein festes Profil**: `slave.baud`, `slave.stop` und `slave.checksum` gelten (Abschnitt 7).
+
+## 7. Debug-Slave (`dbg_slave`)
+
+Der Debug-Slave erleichtert die Entwicklung eines Masters: Er antwortet auf den Header einer eingestellten Frame-ID mit festen Daten, ohne dass ein echtes Gerät am Bus hängen muss. Aufbau: **zwei Adapter** an einem LIN-Bus, der eine als Master (in
+Entwicklung), der andere als Slave mit `dbg_slave`. Das prüft auch die Hardware des Busses (Bustreiber, Leitung, Echo).
+
+```
+cfg set dev.dbg_slave on        (schaltet inetbox bzw. einen Alde-Beobachter aus; Rolle slave)
+cfg save
+reboot
+slave resp set 0x21 11 22 33    am Slave-Adapter: auf Frame 0x21 mit 11 22 33 antworten
+lin rx 0x21 3                   am Master-Adapter: liefert 11 22 33
+```
+
+* **Leitung:** aus `slave.baud` (Standard 9600), `slave.stop` (Standard 2) und `slave.checksum` (`classic`, `enhanced`, `enhanced-np`). Sie muss zum Master passen (`master.*` bzw. `lin baud`/`lin cs`). Es gibt keine weiteren Einstellungen. Die Antwort-Prüfsumme ist bei `enhanced` und
+  `enhanced-np` die der geschützten PID, bei `classic` ohne PID.
+* **Voraussetzung:** Rolle `slave` und kein anderes Slave-Device aktiv (höchstens eines läuft; `dbg_slave` steht in der Tabelle zuletzt). Der Observer läuft mit; mit `slave.observer on` zeigt das Log jeden Frame samt der eigenen Antwort.
+* **Befehle (nur wenn er läuft, Tabelle nur im RAM, nach einem Neustart leer):**
+
+```
+slave resp set <id 0..63> <byte> [<byte> ...]   Antwort setzen (1 bis 8 Bytes hex, mit oder ohne 0x; die ID dezimal oder 0x..); überschreibt eine vorhandene
+slave resp del <id>                              eine Antwort entfernen
+slave resp clear                                 alle entfernen
+slave resp list                                  alle Antworten und die Zähler (auch: slave resp)
+```
+
+`slave resp list` zeigt am Ende die Zähler: gesendete Antworten, Header anderer IDs, Header mit falscher Parität, **Echo-Fehler** und die **längste Zeit von der PID bis zum Sendebeginn**.
+
+**Ablauf und Grenzen**
+
+* Der Lese-Task erkennt Break (als Byte `0x00`), Sync `0x55` und eine PID mit gültiger Parität. Steht die ID in der Tabelle, sendet er Daten und Prüfsumme sofort. Header anderer IDs bleiben unbeantwortet (sie gehören einem anderen Slave).
+* LIN ist eine Einzeldraht-Leitung: Die eigene Antwort kommt als **Echo** zurück und wird mit dem Gesendeten verglichen. Weicht es ab (Kollision) oder fehlt es, zählt ein Echo-Fehler.
+* Die Tabelle gilt nur für Frames, die der Slave sendet (der Master liest). Sendet der Master auf derselben ID selbst Daten, kollidiert die Antwort mit ihnen.
+* Weil nur Bytes ankommen (kein Break-Ereignis), kann die Folge `00 55 <gültige PID einer Tabellen-ID>` auch in den Nutzdaten eines fremden Frames stehen und würde beantwortet. Am Prüfstand ist das unwahrscheinlich.
+* **Zeitverhalten:** Die Antwort muss kurz nach der PID beginnen. Bei 9600 Baud und 8 Datenbytes bleiben nach Header und Antwort rechnerisch etwa 5 ms bis zur maximalen Frame-Zeit. Der Task läuft mit hoher Priorität (24); den tatsächlichen Wert zeigt die längste Zeit in `slave resp list`. Sie ist
+  nur am Gerät zu messen.
+* **Hardware:** Der Slave-Adapter läuft in der Slave-Rolle (IO27 hochohmig, keine Master-Beschaltung), die Master-Beschaltung des Busses liefert der Master-Adapter (IO27 High, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Der Bustreiber des Slave-Adapters bleibt wach, damit er mitlesen und senden kann.
