@@ -11,9 +11,9 @@ Die Slave-Devices der Firmware im Überblick (`slave list` zeigt dieselbe Tabell
 
 | Kennung (`dev.<id>`) | Name | Art ([Abschnitt 6](#6-art-eines-slave-devices)) | LIN-Leitung | Topic-Bereich | Befehle, Busfehler |
 |---|---|---|---|---|---|
-| `inetbox` | Truma iNet Box (CP Plus) | `TX_STACK` | 9600 8N2, Prüfsumme `enhanced-np` (oder `classic`) | `<base>/slave/truma/…` | ja ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitte 1 bis 9) |
-| `alde_3020` | Alde Compact 3020 | `RX_ONLY` | 9600 8N2, enhanced | `<base>/slave/alde_3020/…` | nein, nur Lesen (Abschnitt 11) |
-| `alde_3030p` | Alde Compact 3030 Plus | `RX_ONLY` | 9600 8N1, enhanced | `<base>/slave/alde_3030p/…` | nein, nur Lesen (Abschnitt 11) |
+| `inetbox` | Truma iNet Box (CP Plus) | `TX_STACK` | 9600 8N2, Prüfsumme `enhanced-np` (oder `classic`) | `<base>/slave/truma/…` | Befehle und Busfehler ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitte 1 bis 9) |
+| `alde_3020` | Alde Compact 3020 | `RX_ONLY` | 9600 8N2, enhanced | `<base>/slave/alde_3020/…` | nur Lesen, mit Busfehler (Abschnitt 11) |
+| `alde_3030p` | Alde Compact 3030 Plus | `RX_ONLY` | 9600 8N1, enhanced | `<base>/slave/alde_3030p/…` | nur Lesen, mit Busfehler (Abschnitt 11) |
 
 Der Topic-Bereich ist die Kennung des Devices, **mit einer Ausnahme**: Die iNet-Box-Emulation (`inetbox`) liegt unter `slave/truma/…` (der Themenname bleibt `truma`, damit bestehende Home-Assistant-Entities und Automationen unverändert weiterlaufen).
 
@@ -84,7 +84,7 @@ Schaltet man ein Device aus, entfernt der Adapter seine Entities **nicht** autom
 
 * **`inetbox`:** Topics unter `<base>/slave/truma/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitte 1 bis 9). Die Heizungs- und Klimaanlagen-Entities entstehen erst zur Laufzeit, aus dem, was der CP Plus meldet.
   Dieses Device nimmt Befehle an und hat einen eigenen Busfehler (`lin/bus_fault`).
-* **`alde_3020`, `alde_3030p`:** Topics unter `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11). Die Entities erscheinen erst, wenn der erste Wert empfangen wurde. Es gibt keine Befehle und keinen Busfehler.
+* **`alde_3020`, `alde_3030p`:** Topics unter `<base>/slave/<id>/…` ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 11). Die Werte-Entities erscheinen erst, wenn der erste Wert empfangen wurde, die Diagnose-Entität „LIN bus fault“ von Anfang an. Es gibt keine Befehle. Der Busfehler (`lin/bus_fault`) geht an, wenn 30 s lang kein gültiger Frame kam (ab dem Start gerechnet).
 
 ## 5. Observer
 

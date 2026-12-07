@@ -50,7 +50,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 |---|---|---|
 | `command_result` | `OK <topic>` oder `ERROR <topic>: <grund>` | **Nicht retained.** Quittung des letzten Befehls. `<topic>` ist der Befehlspfad ohne Basis, z. B. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON`, wenn der CP Plus in den letzten 90 s eine Anfrage gestellt hat und kein LIN-Bus-Fehler anliegt. |
-| `lin/bus_fault` | `ON`/`OFF` | Busfehler der iNet-Box-Emulation (nur dieses Slave-Device hat einen; die Alde-Beobachter nicht), Diagnose-Entität. `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
+| `lin/bus_fault` | `ON`/`OFF` | Busfehler der iNet-Box-Emulation, Diagnose-Entität. Die Alde-Beobachter haben ihren eigenen (Abschnitt 11). `ON`, wenn sich die Truma nicht meldet (wie `lin/cp_plus_connected` = `OFF`) oder der LIN-Stack einen Setup-Fehler hat (siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). |
 | `info/version` | Text | Version der Truma-Anwendungsschicht (`TRUMA_INETBOX_VERSION`), z. B. `1.0.52`. Die Image-Version steht unter `<base>/info/version` (Adapter-Topics, siehe unten). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Vom CP Plus gemeldeter Heizungstyp. `combi6d` = Combi D (Diesel). |
 | `info/aircon_present` | `ON`/`OFF` | Der CP Plus meldet eine Klimaanlage (Aventa). |
@@ -70,7 +70,7 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | lesen | Nur mit `ota.mqtt`: Zustand (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), Fortschritt 0..100 (5-%-Schritte), Fehlergrund/Ablehnung. |
 | `<base>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
 | `<base>/info/uptime` | Zahl, Sekunden | Laufzeit. |
-| `<base>/lin/bus_fault` | `ON`/`OFF` | **Globaler Busfehler (beide Rollen):** mindestens ein Busteilnehmer meldet einen Fehler. Identisch mit dem Fault-Pin (LED) und RS485 `#:CL#`. Auslöser: `<base>/master/<id>/lin/bus_fault` (Master-Gerät) bzw. `<base>/slave/truma/lin/bus_fault` (Slave-Device `inetbox`). Ohne aktives `inetbox` gibt es im Slave-Betrieb keinen Auslöser, der Wert bleibt `OFF` (und `#:CL#` meldet „nicht verfügbar“). HA-Entität „LIN bus fault“ am Adapter-Gerät. |
+| `<base>/lin/bus_fault` | `ON`/`OFF` | **Globaler Busfehler (beide Rollen):** mindestens ein Busteilnehmer meldet einen Fehler. Identisch mit dem Fault-Pin (LED) und RS485 `#:CL#`. Auslöser: `<base>/master/<id>/lin/bus_fault` (Master-Gerät) bzw. `<base>/slave/truma/lin/bus_fault` (Slave-Device `inetbox`), dazu `<base>/slave/<id>/lin/bus_fault` des Alde-Beobachters (in beiden Rollen, solange er läuft). Gibt es keinen solchen Teilnehmer (zum Beispiel passiver Slave), bleibt der Wert `OFF` und `#:CL#` meldet „nicht verfügbar“. HA-Entität „LIN bus fault“ am Adapter-Gerät. |
 
 Fehlertexte in `command_result`:
 
@@ -306,7 +306,7 @@ Aktiv, wenn in `menuconfig` *Home-Assistant MQTT-Discovery senden* eingeschaltet
 | Bus-Status der Truma (`lin/…`, `info/version`, …) | sofort nach dem Verbinden (nur Slave-Betrieb, nur `inetbox`) |
 | Heizung, Timer, Uhr | sobald der CP Plus die Geräteliste geliefert hat (Heizungstyp bekannt) |
 | Klimaanlage | sobald der CP Plus eine Klimaanlage meldet |
-| Alde-Beobachter (`slave/alde_…`) | je Wert nach dem ersten empfangenen Wert (Abschnitt 11) |
+| Alde-Beobachter (`slave/alde_…`) | Werte je nach dem ersten empfangenen Wert, `lin/bus_fault` sofort (Abschnitt 11) |
 | Master-Devices | sofort nach dem Verbinden, nur aktive Devices (Abschnitt 10) |
 
 Der Zeitpunkt ist bewusst nachgelagert, weil Optionen vom Typ abhängen: Combi vs. Vario Heat (Gebläsestufen
@@ -632,8 +632,9 @@ Frames, Einheiten und Grenzen der Werte: [CIBUS_ALDE.md](CIBUS_ALDE.md), Abschni
 |---|---|---|
 | `state` | Zustand | Alle bisher empfangenen Werte als ein JSON-Objekt, retained (QoS 0), höchstens einmal je Sekunde und nur bei Änderung, nach jedem Reconnect und nach dem Neustart von Home Assistant vollständig |
 | `availability` | Zustand | `online`, solange gültige Frames eintreffen; `offline`, wenn 30 s lang kein gültiger Frame kam (Bus still, zum Beispiel Bedienteil getrennt); retained |
+| `lin/bus_fault` | Zustand | `ON`/`OFF`, retained. `ON`, wenn 30 s lang kein gültiger Frame kam, gerechnet ab dem Start, solange noch keiner kam (dieselbe Frist wie `availability`). Diagnose-Entität „LIN bus fault“ von Anfang an, ihre Verfügbarkeit hängt nur am Adapter (`<base>/status`), sie bleibt also auch bei stillem Bus sichtbar. Fließt in den globalen `<base>/lin/bus_fault` ein. |
 
-Es gibt keine Befehls-Topics und kein `lin/bus_fault`.
+Es gibt keine Befehls-Topics.
 
 Schlüssel in `state` (ein Schlüssel steht erst im JSON, wenn sein Wert zum ersten Mal empfangen wurde):
 
@@ -664,5 +665,5 @@ Die Namen sind `Glycol temperature`, `Hot water temperature`, `Heat command`, `H
 | Symptom | Ursache / Abhilfe |
 |---|---|
 | Keine Entities, `availability` = `online` | Falsches Modell eingeschaltet (dieselbe Frame-ID hat bei der 3020 HE und der 3030 Plus einen anderen Inhalt) oder die Werte liegen außerhalb der Grenzen. `slave.observer on` zeigt die Frames im Log. |
-| Keine Entities, `availability` fehlt | Es kommen keine gültigen Frames an: Verkabelung, LIN-Baustein und Leitung prüfen (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` zeigt, was ankommt. |
-| `availability` = `offline` | Seit 30 s kein gültiger Frame: Bedienteil getrennt oder Bus still. Die Werte bleiben in `state` stehen, die Entities sind in Home Assistant nicht verfügbar. |
+| Keine Entities, `availability` fehlt | Es kommen keine gültigen Frames an: Verkabelung, LIN-Baustein und Leitung prüfen (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` zeigt, was ankommt. Nach 30 s geht `lin/bus_fault` auf `ON`. |
+| `availability` = `offline` | Seit 30 s kein gültiger Frame: Bedienteil getrennt oder Bus still. Die Werte bleiben in `state` stehen, die Werte-Entities sind in Home Assistant nicht verfügbar. Gleichzeitig geht `lin/bus_fault` auf `ON` (auch kurz nach dem Start, wenn noch nie ein Frame kam). |

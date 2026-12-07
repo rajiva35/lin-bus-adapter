@@ -216,11 +216,13 @@ Jeder Busteilnehmer hat sein **eigenes Fehler-Flag**, der Adapter einen **global
 |---|---|---|
 | global (Adapter) | `<base>/lin/bus_fault` | mindestens ein Teilnehmer meldet einen Fehler; identisch mit LED/Fault-Pin, `#:CL#` (RS485) und `lin status` |
 | Master-Gerät | `<base>/master/<id>/lin/bus_fault` | nur dieses Gerät (z. B. `dom_rc10`), Diagnose-Entität in Home Assistant |
-| Slave-Device `inetbox` | `<base>/slave/truma/lin/bus_fault` | nur dieses Device, Diagnose-Entität in Home Assistant; andere Slave-Devices (Alde-Beobachter) haben keinen Busfehler |
+| Slave-Device `inetbox` | `<base>/slave/truma/lin/bus_fault` | nur dieses Device, Diagnose-Entität in Home Assistant |
+| Alde-Beobachter | `<base>/slave/<id>/lin/bus_fault` | nur dieses Device, Diagnose-Entität in Home Assistant |
 
 * **Master-Geräte:** Ein Fehler wird gesetzt, wenn eine Sequenz des Geräts mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR` endet, und von der **nächsten vollständig erfolgreichen
   Sequenz desselben Geräts** wieder gelöscht. Ein anderes Gerät löscht ihn nicht. Ein ungültiger Auftrag (`INVALID`, der Bus wurde nicht berührt) ändert nichts. Ein nicht
   angeschlossener oder ausgeschalteter Kühlschrank (`TIMEOUT`) hält seinen Fehler und damit die LED dauerhaft an.
+* **Alde-Beobachter (beide Rollen):** Der Fehler wird gesetzt, wenn **30 s lang kein gültiger Frame** kam, gerechnet ab dem Start, solange noch keiner kam; ein gültiger Frame löscht ihn. Dieselbe Frist wie „offline“ in `<base>/slave/<id>/availability`. Eine abgeschaltete Heizung oder ein nicht angeschlossener Abgriff hält den Fehler und damit die LED also dauerhaft an.
 * **Slave-Rolle, Device `inetbox`:** Der Fehler wird gesetzt, wenn (1) sich die Truma **nicht meldet** (nach dem Start bis zur ersten CP-Plus-Anfrage, danach 90 s ohne Anfrage, dieselbe Bedingung wie
   `lin/cp_plus_connected` = `OFF`; das entspricht dem Timeout eines Master-Geräts) oder (2) der **LIN-Stack einen Setup-Fehler** hat (UART-Treiber oder LIN-Tasks). Er geht aus, sobald die Truma
   wieder anfragt. Eine abgestellte oder stromlose Truma hält den Fehler und damit die LED also dauerhaft an. Prüfsummen-, Frame- und Overflow-Fehler im Betrieb erkennt die Firmware im Slave

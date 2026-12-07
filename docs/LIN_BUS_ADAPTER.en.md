@@ -214,11 +214,13 @@ Every bus participant has its **own fault flag**, the adapter a **global value**
 |---|---|---|
 | global (adapter) | `<base>/lin/bus_fault` | at least one participant reports a fault; identical to LED/fault pin, `#:CL#` (RS485) and `lin status` |
 | master device | `<base>/master/<id>/lin/bus_fault` | this device only (e.g. `dom_rc10`), diagnostic entity in Home Assistant |
-| slave device `inetbox` | `<base>/slave/truma/lin/bus_fault` | this device only, diagnostic entity in Home Assistant; other slave devices (Alde observers) have no bus fault |
+| slave device `inetbox` | `<base>/slave/truma/lin/bus_fault` | this device only, diagnostic entity in Home Assistant |
+| Alde observer | `<base>/slave/<id>/lin/bus_fault` | this device only, diagnostic entity in Home Assistant |
 
 * **Master devices:** a fault is set when a sequence of the device ends with `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` or `UART_ERROR`, and cleared by the **next completely successful sequence of the same
   device**. Another device does not clear it. An invalid request (`INVALID`, the bus was not touched) changes nothing. A refrigerator that is not connected or switched off (`TIMEOUT`)
   keeps its fault and therefore the LED on permanently.
+* **Alde observer (both roles):** the fault is set when **no valid frame arrived for 30 s**, counted from the start as long as none has arrived; a valid frame clears it. Same timeout as "offline" in `<base>/slave/<id>/availability`. A heater that is switched off or a tap that is not connected therefore keeps the fault and the LED on permanently.
 * **Slave role, device `inetbox`:** the fault is set when (1) the Truma **does not respond** (after start until the first CP Plus request, then 90 s without a request, the same condition as
   `lin/cp_plus_connected` = `OFF`; this corresponds to the timeout of a master device) or (2) the **LIN stack has a setup error** (UART driver or LIN tasks). It goes off as soon as the Truma
   requests again. A Truma that is switched off or without power therefore keeps the fault and the LED on permanently. Checksum, frame and overflow errors during operation are **not** detected by the

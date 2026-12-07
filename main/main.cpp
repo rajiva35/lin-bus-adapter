@@ -115,7 +115,8 @@ static MasterMqtt *s_master_mqtt = nullptr;
 static bool s_edge_on = false;               // Flanken-Eingang des Alde-Beobachters läuft (Master-Rolle, alde.tap_pin)
 static int s_tap_pin = -1;                   // GPIO dieses Eingangs
 static std::string s_tap_id;                 // Kennung des Alde-Geräts, für das er läuft
-static AldeBusDevice *s_alde_bus = nullptr;  // Slave-Device der Art RX_ONLY (Alde, interner Bus), nur in der Slave-Rolle
+static AldeBusDevice *s_alde_bus = nullptr;  // Alde-Beobachter (interner Bus): Slave-Device der Art RX_ONLY (Slave-Rolle) oder Pin-Eingang (Master-Rolle)
+static bool s_alde_fault_on = false;         // der Beobachter läuft und seine Frist zählt (zum globalen Busfehler, <base>/slave/<id>/lin/bus_fault)
 struct MqttDev {
   std::string id;
   MqttDevice *mqtt;
@@ -579,11 +580,13 @@ static void main_loop_task(void *) {
       s_set_info("uptime", std::to_string((long) (esp_timer_get_time() / 1000000)));
     }
     // Globaler Busfehler (beide Rollen): LED/Fault-Pin und <base>/lin/bus_fault (ON/OFF), identisch mit RS485 CL. Master: mindestens ein Master-Gerät
-    // meldet einen Fehler (je Gerät <base>/master/<id>/lin/bus_fault); Slave: TrumaBridge::bus_fault() (<base>/slave/truma/lin/bus_fault).
+    // meldet einen Fehler (je Gerät <base>/master/<id>/lin/bus_fault); Slave: TrumaBridge::bus_fault() (<base>/slave/truma/lin/bus_fault); dazu in beiden Rollen der
+    // Alde-Beobachter (AldeBusDevice::bus_fault(), <base>/slave/<id>/lin/bus_fault).
     {
       if (s_active == LinRole::SLAVE && s_bridge != nullptr)  // Setup-Fehler des UART-Treibers oder der LIN-Tasks gelten als Busfehler des Slaves
         s_bridge->set_stack_failed(s_uart == nullptr || s_uart->is_failed() || s_app == nullptr || s_app->is_failed());
-      const bool f = s_active == LinRole::MASTER ? (s_master != nullptr && s_master->bus_fault()) : (s_bridge != nullptr && s_bridge->bus_fault());
+      const bool alde_f = s_alde_fault_on && s_alde_bus != nullptr && s_alde_bus->bus_fault();  // Alde-Beobachter (beide Rollen)
+      const bool f = alde_f || (s_active == LinRole::MASTER ? (s_master != nullptr && s_master->bus_fault()) : (s_bridge != nullptr && s_bridge->bus_fault()));
       if ((f ? 1 : 0) != last_bus_fault) {
         last_bus_fault = f ? 1 : 0;
         show_bus_fault_led(f);
@@ -967,7 +970,8 @@ extern "C" void app_main(void) {
             s_obs_on = true;  // die Main-Loop wertet den Observer aus
             s_tap_pin = tap_pin;
             s_tap_id = ad->id;
-            s_master_mqtt->add_device(ad->id, s_alde_bus, nullptr, "slave");
+            s_alde_fault_on = true;
+            s_master_mqtt->add_device(ad->id, s_alde_bus, []() { return s_alde_bus->bus_fault(); }, "slave");
             ESP_LOGI(TAG, LBA_T_MAIN_ALDE_TAP_START, ad->id, tap_pin, is3030 ? "8N1" : "8N2");
           } else {
             ESP_LOGE(TAG, LBA_T_MAIN_ALDE_TAP_FAIL, tap_pin);
@@ -980,7 +984,8 @@ extern "C" void app_main(void) {
       const alde::Variant v = std::string(rx->id) == AldeCi::kId3030P ? alde::Variant::A3030P : alde::Variant::A3020;
       s_alde_bus = new AldeBusDevice(ac, rx->id, rx->name, rx->version, v, []() { return (uint32_t) (esp_timer_get_time() / 1000); });
       s_obs.set_frame_sink([](const lin::ObservedFrame &f) { s_alde_bus->on_frame(f); });
-      s_master_mqtt->add_device(rx->id, s_alde_bus, nullptr, "slave");
+      s_alde_fault_on = true;
+      s_master_mqtt->add_device(rx->id, s_alde_bus, []() { return s_alde_bus->bus_fault(); }, "slave");
     }
     if (ota_mqtt)
       s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
@@ -1201,11 +1206,19 @@ extern "C" void app_main(void) {
       if (!clock_hms_from_int(hms, &t)) return RS485_R_BAD_PARAM;
       return clock_reason(s_clock->set_time(t));
     };
-    // Busfehler (CL), beide Rollen: Slave = Fault-Pin (Kern), Master = Busfehler der Master-Geräte
+    // Busfehler (CL), beide Rollen: Slave = iNet-Box-Emulation (Kern) und/oder Alde-Beobachter, Master = Master-Geräte und/oder Alde-Beobachter am Pin.
+    // 0xFF (nicht verfügbar) nur, wenn es keinen Teilnehmer mit Busfehler gibt.
     env.bus_fault = []() -> uint8_t {
-      if (s_active == LinRole::MASTER)
-        return s_master != nullptr ? (s_master->bus_fault() ? 1 : 0) : 0xFF;
-      return s_bridge != nullptr ? (s_bridge->bus_fault() ? 1 : 0) : 0xFF;
+      const bool have_alde = s_alde_fault_on && s_alde_bus != nullptr;
+      const bool alde_f = have_alde && s_alde_bus->bus_fault();
+      if (s_active == LinRole::MASTER) {
+        if (s_master == nullptr)
+          return have_alde ? (alde_f ? 1 : 0) : 0xFF;
+        return (s_master->bus_fault() || alde_f) ? 1 : 0;
+      }
+      if (s_bridge == nullptr)
+        return have_alde ? (alde_f ? 1 : 0) : 0xFF;
+      return (s_bridge->bus_fault() || alde_f) ? 1 : 0;
     };
     // Master-Geräte (CM): nur im Master-Betrieb gibt es welche (s_rs485_devices wird in start_master() gefüllt, bevor der Port startet)
     env.master_find = [](uint8_t id) -> Rs485Device * {

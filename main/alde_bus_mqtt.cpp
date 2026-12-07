@@ -77,9 +77,11 @@ int decimals_of(Unit u) {
 }  // namespace
 
 AldeBusDevice::AldeBusDevice(const AdapterDiscoveryConfig &cfg, const std::string &id, const std::string &name, const std::string &version, alde::Variant variant, NowFn now)
-    : cfg_(cfg), id_(id), name_(name), version_(version), variant_(variant), now_(std::move(now)) {}
+    : cfg_(cfg), id_(id), name_(name), version_(version), variant_(variant), now_(std::move(now)) { start_ms_ = now_(); }
 
 bool AldeBusDevice::alive() const { return seen_frame_ && (uint32_t) (now_() - last_frame_ms_) < kStaleMs; }
+
+bool AldeBusDevice::bus_fault() const { return (uint32_t) (now_() - (seen_frame_ ? last_frame_ms_ : start_ms_)) >= kStaleMs; }
 
 void AldeBusDevice::on_frame(const lin::ObservedFrame &f) {
   if (f.status != lin::FrameStatus::VALID)
@@ -149,7 +151,32 @@ std::string AldeBusDevice::discovery_payload(Field f) const {
   return j.str();
 }
 
+std::string AldeBusDevice::fault_discovery_topic() const { return cfg_.discovery_prefix + "/binary_sensor/" + cfg_.node_id + "_" + id_ + "/lin_bus_fault/config"; }
+
+std::string AldeBusDevice::fault_discovery_payload() const {
+  const std::string node = cfg_.node_id + "_" + id_;
+  Json j;
+  j.s("name", "LIN bus fault").s("unique_id", node + "_lin_bus_fault");
+  j.s("state_topic", root() + "/lin/bus_fault").s("payload_on", "ON").s("payload_off", "OFF").s("device_class", "problem").s("entity_category", "diagnostic");
+  Json a1;  // nur der Adapter: auch ein stiller Bus (availability offline) muss als Fehler sichtbar bleiben
+  a1.s("topic", cfg_.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
+  j.raw("availability", "[" + a1.str() + "]");
+  Json dev;
+  dev.arr("identifiers", {node});
+  dev.s("name", name_).s("manufacturer", "Alde").s("model", variant_ == alde::Variant::A3030P ? "Compact 3030 Plus" : "Compact 3020").s("sw_version", version_);
+  dev.s("via_device", cfg_.node_id);
+  j.obj("device", dev);
+  return j.str();
+}
+
 void AldeBusDevice::collect(bool full, std::vector<MqttOut> *out) {
+  // Entität "LIN bus fault": von Anfang an (ein Bus ohne Frames ist der Fehlerfall), nach (erneutem) Verbinden erneut
+  if (cfg_.enabled && (full || !fault_announced_)) {
+    out->push_back({fault_discovery_topic(), fault_discovery_payload(), true, true, 1});
+    fault_announced_ = true;
+  } else if (!cfg_.enabled) {
+    fault_announced_ = true;
+  }
   // Entitäten: neu, sobald ihr Wert zum ersten Mal da ist; nach (erneutem) Verbinden und beim Neustart von Home Assistant erneut alle bekannten
   if (cfg_.enabled) {
     for (size_t i = 0; i < alde_bus::kFieldCount; i++) {

@@ -48,7 +48,7 @@ The heater, timer and clock entities are only published once the CP Plus has del
 |---|---|---|
 | `command_result` | `OK <topic>` or `ERROR <topic>: <reason>` | **Not retained.** Acknowledgement of the last command. `<topic>` is the command path without base, e.g. `heater/room/target_temperature/set`. |
 | `lin/cp_plus_connected` | `ON`/`OFF` | `ON` if the CP Plus made a request in the last 90 s and no LIN bus fault is present. |
-| `lin/bus_fault` | `ON`/`OFF` | Bus fault of the iNet Box emulation (only this slave device has one; the Alde observers do not), diagnostic entity. `ON` when the Truma does not respond (like `lin/cp_plus_connected` = `OFF`) or the LIN stack has a setup error (see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). |
+| `lin/bus_fault` | `ON`/`OFF` | Bus fault of the iNet Box emulation, diagnostic entity. The Alde observers have their own (section 11). `ON` when the Truma does not respond (like `lin/cp_plus_connected` = `OFF`) or the LIN stack has a setup error (see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). |
 | `info/version` | text | Version of the Truma application layer (`TRUMA_INETBOX_VERSION`), e.g. `1.0.52`. The image version is at `<base>/info/version` (adapter topics, see below). |
 | `info/heater_device` | `none`, `combi4`, `vario`, `combi6d`, `other` | Heater type reported by the CP Plus. `combi6d` = Combi D (diesel). |
 | `info/aircon_present` | `ON`/`OFF` | The CP Plus reports an air conditioner (Aventa). |
@@ -68,7 +68,7 @@ The heater, timer and clock entities are only published once the CP Plus has del
 | `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | read | Only with `ota.mqtt`: state (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), progress 0..100 (5 % steps), failure reason/refusal. |
 | `<base>/info/wifi_rssi` | number, dBm | Wi-Fi reception. |
 | `<base>/info/uptime` | number, seconds | Uptime. |
-| `<base>/lin/bus_fault` | `ON`/`OFF` | **Global bus fault (both roles):** at least one bus participant reports a fault. Identical to the fault pin (LED) and RS485 `#:CL#`. Cause: `<base>/master/<id>/lin/bus_fault` (master device) or `<base>/slave/truma/lin/bus_fault` (slave device `inetbox`). Without an active `inetbox` there is no source in slave operation, the value stays `OFF` (and `#:CL#` reports "not available"). HA entity "LIN bus fault" on the adapter device. |
+| `<base>/lin/bus_fault` | `ON`/`OFF` | **Global bus fault (both roles):** at least one bus participant reports a fault. Identical to the fault pin (LED) and RS485 `#:CL#`. Cause: `<base>/master/<id>/lin/bus_fault` (master device) or `<base>/slave/truma/lin/bus_fault` (slave device `inetbox`), plus `<base>/slave/<id>/lin/bus_fault` of the Alde observer (in both roles while it runs). If there is no such participant (for example a passive slave), the value stays `OFF` and `#:CL#` reports "not available". HA entity "LIN bus fault" on the adapter device. |
 
 Error texts in `command_result`:
 
@@ -294,7 +294,7 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
 | Bus status of the Truma (`lin/…`, `info/version`, …) | immediately after connecting (slave operation only, `inetbox` only) |
 | Heater, timer, clock | as soon as the CP Plus has delivered the device list (heater type known) |
 | Air conditioner | as soon as the CP Plus reports an air conditioner |
-| Alde observers (`slave/alde_…`) | per value after the first received value (section 11) |
+| Alde observers (`slave/alde_…`) | values after the first received value, `lin/bus_fault` immediately (section 11) |
 | Master devices | immediately after connecting, active devices only (section 10) |
 
 The timing is deliberately deferred because options depend on the type: Combi vs. Vario Heat (fan levels `eco/high/boost` vs. `night/auto/boost`) and gas vs.
@@ -619,8 +619,9 @@ Frames, units and limits of the values: [CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), se
 |---|---|---|
 | `state` | state | All values received so far as one JSON object, retained (QoS 0), at most once per second and only on change, complete after every reconnect and after Home Assistant restarts |
 | `availability` | state | `online` while valid frames arrive; `offline` when no valid frame came for 30 s (bus silent, for example control panel disconnected); retained |
+| `lin/bus_fault` | state | `ON`/`OFF`, retained. `ON` when no valid frame came for 30 s, counted from the start as long as none has come (same timeout as `availability`). Diagnostic entity "LIN bus fault" from the start; its availability depends on the adapter only (`<base>/status`), so it stays visible when the bus is silent. Feeds into the global `<base>/lin/bus_fault`. |
 
-There are no command topics and no `lin/bus_fault`.
+There are no command topics.
 
 Keys in `state` (a key only appears in the JSON once its value has been received for the first time):
 
@@ -651,5 +652,5 @@ the observer. The names are `Glycol temperature`, `Hot water temperature`, `Heat
 | Symptom | Cause / remedy |
 |---|---|
 | No entities, `availability` = `online` | Wrong model switched on (the same frame ID has different content on the 3020 HE and the 3030 Plus) or the values are outside the limits. `slave.observer on` shows the frames in the log. |
-| No entities, `availability` missing | No valid frames arrive: check wiring, LIN transceiver and line (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` shows what arrives. |
-| `availability` = `offline` | No valid frame for 30 s: control panel disconnected or bus silent. The values stay in `state`, the entities are unavailable in Home Assistant. |
+| No entities, `availability` missing | No valid frames arrive: check wiring, LIN transceiver and line (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` shows what arrives. After 30 s `lin/bus_fault` goes `ON`. |
+| `availability` = `offline` | No valid frame for 30 s: control panel disconnected or bus silent. The values stay in `state`, the value entities are unavailable in Home Assistant. At the same time `lin/bus_fault` goes `ON` (also shortly after the start if no frame ever came). |

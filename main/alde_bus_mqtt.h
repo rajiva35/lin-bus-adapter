@@ -8,6 +8,8 @@
 // unter <base>/slave/<id>/ und die Home-Assistant-Entitäten. Kein Zustand außer den letzten Werten; der Bus wird nie beschrieben.
 //   <base>/slave/<id>/state          retained JSON mit allen bisher empfangenen Werten (Schlüssel = alde_bus::field_key), höchstens einmal je Sekunde
 //   <base>/slave/<id>/availability   retained online/offline: online, solange gültige Frames eintreffen (offline nach kStaleMs ohne Frame)
+//   <base>/slave/<id>/lin/bus_fault  ON/OFF (Busfehler des Beobachters, veröffentlicht von MasterMqtt über die Funktion aus bus_fault()): ON, wenn kStaleMs lang
+//                                    kein gültiger Frame kam, gerechnet ab dem Start, solange noch keiner kam. Die Entität (Diagnose) gibt es von Anfang an.
 // Eine Entität erscheint in Home Assistant erst, wenn ihr Wert zum ersten Mal empfangen wurde (nicht vorher, und nie für Felder, die das Modell nicht liefert).
 // Alles läuft in der Main-Loop: on_frame (Frame-Sink des Observers) und collect (MasterMqtt::loop) sind nicht nebenläufig.
 #include <cstdint>
@@ -39,6 +41,8 @@ class AldeBusDevice : public MqttDevice {
   bool has(alde_bus::Field f) const { return has_[(size_t) f]; }
   int32_t value(alde_bus::Field f) const { return val_[(size_t) f]; }
   bool alive() const;  // zuletzt vor weniger als kStaleMs ein gültiger Frame (Zeit aus NowFn)
+  // Busfehler: seit kStaleMs kein gültiger Frame (vor dem ersten Frame: seit dem Start). Gegenstück zu alive(), aber mit Frist ab Start (alive() ist vor dem ersten Frame false).
+  bool bus_fault() const;
 
   std::string root() const { return cfg_.base_topic + "/slave/" + id_; }
 
@@ -51,6 +55,8 @@ class AldeBusDevice : public MqttDevice {
   int32_t val_[alde_bus::kFieldCount] = {};
   bool announced_[alde_bus::kFieldCount] = {};
   bool seen_frame_ = false;   // seit dem Start ein gültiger Frame
+  uint32_t start_ms_ = 0;     // Zeit der Erzeugung (Frist des Busfehlers vor dem ersten Frame)
+  bool fault_announced_ = false;
   uint32_t last_frame_ms_ = 0;
   bool dirty_ = false;        // neue Werte seit der letzten Zustandsnachricht
   bool state_sent_ = false;
@@ -60,6 +66,8 @@ class AldeBusDevice : public MqttDevice {
   std::string state_json() const;
   std::string discovery_topic(alde_bus::Field f) const;
   std::string discovery_payload(alde_bus::Field f) const;
+  std::string fault_discovery_topic() const;
+  std::string fault_discovery_payload() const;
 };
 
 }  // namespace lin_bus_adapter
