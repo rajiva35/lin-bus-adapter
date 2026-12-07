@@ -137,7 +137,7 @@ Prüfsummenauswertung. Das Ergebnis ist `OK`, wenn mindestens ein Byte kam, sons
 ### ScheduledFrame (allgemeines periodisches Gerät)
 
 `lin::ScheduledFrame` ist ein `MasterDevice`, das einen Auftrag (Header, Publish oder Subscribe) periodisch im Master-Task ausführt
-(über `next()`/`on_done()` des Scheduler, Raster ca. 1 ms, kein Aufholen bei Verspätung, `start()/stop()` aus anderen Tasks erlaubt). Der Break-Test nutzt ihn; derselbe
+(über `next()`/`on_done()` des Scheduler, Raster ca. 1 ms, kein Aufholen bei Verspätung, `start()/stop()` aus anderen Tasks erlaubt). Der Break-Test (`lin hdr`) nutzt ihn und `lin repeat` (bis zu 8 Instanzen `rep1` bis `rep8`, jede mit einer Sequenz aus 1 bis 8 Schritten und einem Ergebnis-Callback pro Ausführung); derselbe
 Mechanismus tragen die Geräte der Registry (z. B. die Status-Abfrage des Dometic-Kühlschranks). Geräte müssen **vor** `start_task()` angemeldet werden.
 
 ### Break messen (Oszilloskop)

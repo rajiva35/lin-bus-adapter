@@ -52,6 +52,8 @@ struct DebugContext {
 #if CONFIG_LIN_MASTER_BREAK_TESTER
   lin::ScheduledFrame *hdr = nullptr;  // Break-Test: periodisch Header senden ("lin hdr"), läuft im Master-Task
 #endif
+  static constexpr size_t kRepeatSlots = 8;
+  lin::ScheduledFrame *rep[kRepeatSlots] = {};  // "lin repeat": bis zu 8 wiederholte Aufträge nebeneinander, jeder ein Master-Gerät im Master-Task
   LinRole requested = LinRole::SLAVE;  // in NVS/Konfiguration gewählte Rolle
   LinRole active = LinRole::SLAVE;     // tatsächlich laufende Rolle (kann abweichen, z. B. wenn die Bus-Prüfung scheitert)
   int max_log_level = -1;              // höchster einkompilierter Level (CONFIG_LOG_MAXIMUM_LEVEL), -1 = unbekannt

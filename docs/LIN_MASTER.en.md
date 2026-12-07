@@ -136,7 +136,7 @@ checksum evaluation. The result is `OK` if at least one byte arrived, otherwise 
 ### ScheduledFrame (generic periodic device)
 
 `lin::ScheduledFrame` is a `MasterDevice` that periodically executes a job (header, publish or subscribe) in the master task (grid approx. 1 ms, no
-catching up when late, `start()/stop()` allowed from other tasks). The break test uses it; the same mechanism carries the devices of the registry (e.g. the status polling of the Dometic refrigerator). Devices must be registered **before** `start_task()`.
+catching up when late, `start()/stop()` allowed from other tasks). The break test (`lin hdr`) uses it, and so does `lin repeat` (up to 8 instances `rep1` to `rep8`, each with a sequence of 1 to 8 steps and a result callback per run); the same mechanism carries the devices of the registry (e.g. the status polling of the Dometic refrigerator). Devices must be registered **before** `start_task()`.
 
 ### Measuring the break (oscilloscope)
 

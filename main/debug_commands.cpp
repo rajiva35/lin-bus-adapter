@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 
 #include "lin_diag.h"
 #include "lba_text.h"
@@ -170,11 +171,11 @@ void lin_status(DebugContext &c) {
   c.console->print(t);
 }
 
-void lin_tx(DebugContext &c, const std::vector<std::string> &a) {
+bool parse_tx(DebugContext &c, const std::vector<std::string> &a, lin::Request *out) {
   unsigned long id;
   if (a.size() < 3 || !parse_num(a[1], 63, &id)) {
     c.console->print(LBA_T_LIN_USAGE_TX);
-    return;
+    return false;
   }
   lin::Request rq;
   rq.id = static_cast<uint8_t>(id);
@@ -187,22 +188,30 @@ void lin_tx(DebugContext &c, const std::vector<std::string> &a) {
       rq.len++;
     } else {
       c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + LBA_T_LIN_BAD_DATA_ARG_B);
-      return;
+      return false;
     }
   }
   if (rq.len == 0) {
     c.console->print(LBA_T_LIN_NEED_DATA_BYTE);
-    return;
+    return false;
   }
+  *out = rq;
+  return true;
+}
+
+void lin_tx(DebugContext &c, const std::vector<std::string> &a) {
+  lin::Request rq;
+  if (!parse_tx(c, a, &rq))
+    return;
   CmdScope scope;
   c.console->print(format_lin_result(rq, c.master->execute(rq)));
 }
 
-void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
+bool parse_rx(DebugContext &c, const std::vector<std::string> &a, lin::Request *out) {
   unsigned long id;
   if (a.size() < 2 || !parse_num(a[1], 63, &id)) {
     c.console->print(LBA_T_LIN_USAGE_RX);
-    return;
+    return false;
   }
   lin::Request rq;
   rq.id = static_cast<uint8_t>(id);
@@ -216,7 +225,7 @@ void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
       if (i + 1 < a.size() && parse_num(a[i + 1], lin::kMaxRawBytes, &mx)) {
         if (mx == 0) {
           c.console->print(LBA_T_LIN_USAGE_RX);
-          return;
+          return false;
         }
         i++;
       }
@@ -227,9 +236,17 @@ void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
       rq.len = static_cast<uint8_t>(len);
     } else {
       c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + "'");
-      return;
+      return false;
     }
   }
+  *out = rq;
+  return true;
+}
+
+void lin_rx(DebugContext &c, const std::vector<std::string> &a) {
+  lin::Request rq;
+  if (!parse_rx(c, a, &rq))
+    return;
   CmdScope scope;
   c.console->print(format_lin_result(rq, c.master->execute(rq)));
 }
@@ -330,13 +347,13 @@ void lin_hdr(DebugContext &c, const std::vector<std::string> &a) {
 
 // lin txrx <id> <hex…> rx <id> [len 0..8] [wait <ms>] [classic|enhanced|enhanced-np]
 // Sendet Daten und liest danach unmittelbar einen Antwort-Frame (beides in einem Bus-Auftrag, ohne Tippverzögerung).
-void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
+bool parse_txrx(DebugContext &c, const std::vector<std::string> &a, std::vector<lin::LinMaster::SequenceStep> *out) {
   static const char *const usage =
       LBA_T_LIN_USAGE_TXRX;
   unsigned long tx_id, rx_id;
   if (a.size() < 5 || !parse_num(a[1], 63, &tx_id)) {
     c.console->print(usage);
-    return;
+    return false;
   }
   lin::Request tx, rx;
   tx.id = static_cast<uint8_t>(tx_id);
@@ -347,13 +364,13 @@ void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
   for (; i < a.size() && lower(a[i]) != "rx"; i++) {
     if (tx.len >= 8 || !parse_hex_byte(a[i], &tx.data[tx.len])) {
       c.console->print(LBA_T_LIN_BAD_DATA_BYTE_A + a[i] + LBA_T_LIN_BAD_DATA_BYTE_B);
-      return;
+      return false;
     }
     tx.len++;
   }
   if (tx.len == 0 || i + 1 >= a.size() || !parse_num(a[i + 1], 63, &rx_id)) {
     c.console->print(usage);
-    return;
+    return false;
   }
   rx.id = static_cast<uint8_t>(rx_id);
   unsigned long wait_ms = 0;
@@ -363,7 +380,7 @@ void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
     if (lower(a[i]) == "wait") {
       if (i + 1 >= a.size() || !parse_num(a[i + 1], 5000, &wait_ms)) {
         c.console->print(usage);
-        return;
+        return false;
       }
       i++;
     } else if (parse_checksum(a[i], &cs)) {
@@ -373,23 +390,33 @@ void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
       rx.len = static_cast<uint8_t>(v);
     } else {
       c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + "'");
-      return;
+      return false;
     }
   }
+  out->clear();
+  out->push_back({tx, 0});
+  out->push_back({rx, static_cast<uint32_t>(wait_ms)});  // Pause vor dem Lese-Frame
+  return true;
+}
+
+void lin_txrx(DebugContext &c, const std::vector<std::string> &a) {
+  std::vector<lin::LinMaster::SequenceStep> steps;
+  if (!parse_txrx(c, a, &steps))
+    return;
   CmdScope scope;
-  const auto res = c.master->execute_pair(tx, static_cast<uint32_t>(wait_ms), rx);
-  c.console->print(format_lin_result(tx, res.first) + "\n" + format_lin_result(rx, res.second));
+  const auto res = c.master->execute_pair(steps[0].rq, steps[1].wait_before_ms, steps[1].rq);
+  c.console->print(format_lin_result(steps[0].rq, res.first) + "\n" + format_lin_result(steps[1].rq, res.second));
 }
 
 // lin txtx <id> <hex…> tx <id> <hex…> [rx <id> [len 0..8]] [wait <ms>] [classic|enhanced|enhanced-np]
 // Zwei Sende-Frames mit Pause dazwischen (wait, Standard 0) und optional ein Lese-Frame danach, alles in einem Bus-Auftrag.
 // Z. B. ein Frame mit gesetztem Flag, 40 ms Pause, derselbe Frame ohne Flag, danach den Status lesen.
-void lin_txtx(DebugContext &c, const std::vector<std::string> &a) {
+bool parse_txtx(DebugContext &c, const std::vector<std::string> &a, std::vector<lin::LinMaster::SequenceStep> *out) {
   static const char *const usage = LBA_T_LIN_USAGE_TXTX;
   unsigned long id1, id2, id3 = 0;
   if (a.size() < 5 || !parse_num(a[1], 63, &id1)) {
     c.console->print(usage);
-    return;
+    return false;
   }
   lin::Request t1, t2, rx;
   t1.id = static_cast<uint8_t>(id1);
@@ -400,13 +427,13 @@ void lin_txtx(DebugContext &c, const std::vector<std::string> &a) {
   for (; i < a.size() && lower(a[i]) != "tx"; i++) {
     if (t1.len >= 8 || !parse_hex_byte(a[i], &t1.data[t1.len])) {
       c.console->print(LBA_T_LIN_BAD_DATA_BYTE_A + a[i] + LBA_T_LIN_BAD_DATA_BYTE_B);
-      return;
+      return false;
     }
     t1.len++;
   }
   if (t1.len == 0 || i + 1 >= a.size() || !parse_num(a[i + 1], 63, &id2)) {
     c.console->print(usage);
-    return;
+    return false;
   }
   t2.id = static_cast<uint8_t>(id2);
   lin::Checksum cs;
@@ -416,13 +443,13 @@ void lin_txtx(DebugContext &c, const std::vector<std::string> &a) {
       break;
     if (t2.len >= 8 || !parse_hex_byte(a[i], &t2.data[t2.len])) {
       c.console->print(LBA_T_LIN_BAD_DATA_BYTE_A + a[i] + LBA_T_LIN_BAD_DATA_BYTE_B);
-      return;
+      return false;
     }
     t2.len++;
   }
   if (t2.len == 0) {
     c.console->print(usage);
-    return;
+    return false;
   }
   bool with_rx = false;
   unsigned long wait_ms = 0;
@@ -431,13 +458,13 @@ void lin_txtx(DebugContext &c, const std::vector<std::string> &a) {
     if (lower(a[i]) == "wait") {
       if (i + 1 >= a.size() || !parse_num(a[i + 1], 5000, &wait_ms)) {
         c.console->print(usage);
-        return;
+        return false;
       }
       i++;
     } else if (lower(a[i]) == "rx") {
       if (with_rx || i + 1 >= a.size() || !parse_num(a[i + 1], 63, &id3)) {
         c.console->print(usage);
-        return;
+        return false;
       }
       with_rx = true;
       rx.id = static_cast<uint8_t>(id3);
@@ -452,20 +479,244 @@ void lin_txtx(DebugContext &c, const std::vector<std::string> &a) {
       rx.checksum = cs;
     } else {
       c.console->print(LBA_T_LIN_BAD_DATA_ARG_A + a[i] + "'");
-      return;
+      return false;
     }
   }
-  std::vector<lin::LinMaster::SequenceStep> steps;
-  steps.push_back({t1, 0});
-  steps.push_back({t2, static_cast<uint32_t>(wait_ms)});
+  out->clear();
+  out->push_back({t1, 0});
+  out->push_back({t2, static_cast<uint32_t>(wait_ms)});
   if (with_rx)
-    steps.push_back({rx, 0});
+    out->push_back({rx, 0});
+  return true;
+}
+
+void lin_txtx(DebugContext &c, const std::vector<std::string> &a) {
+  std::vector<lin::LinMaster::SequenceStep> steps;
+  if (!parse_txtx(c, a, &steps))
+    return;
   CmdScope scope;
   const auto res = c.master->execute_sequence(steps);
   std::string out;
   for (size_t k = 0; k < res.size(); k++)
     out += (k ? "\n" : "") + format_lin_result(steps[k].rq, res[k]);
   c.console->print(out);
+}
+
+// lin repeat <abstand_ms 10..3600000> [anzahl] <tx|rx|txrx|txtx|hdr ...>   Auftrag wiederholt ausführen (z. B. Heartbeat, Status-Abfrage), im Master-Task
+// lin repeat status                                                          laufende Wiederholungen
+// lin repeat stop [<n>|all]                                                  eine oder alle beenden
+// Die Argumente nach dem Abstand (und der optionalen Anzahl) sind genau die des Einzelbefehls (derselbe Parser). Es laufen bis zu kRepeatSlots Aufträge
+// nebeneinander; jeder ist ein eigenes Master-Gerät und läuft in EINEM Bus-Auftrag (Sequenz). Ausgabe: die Antwort der ersten Ausführung, danach nur
+// Fehler (bei Änderung der Fehlerart) und die Rückkehr zu OK. Jeden Frame zeigt "lin trace on" (dann entfällt die eigene Ausgabe).
+constexpr unsigned long kRepeatMinMs = 10;
+constexpr unsigned long kRepeatMaxMs = 3600000;
+
+std::string join_args(const std::vector<std::string> &a, size_t from) {
+  std::string t;
+  for (size_t i = from; i < a.size(); i++)
+    t += (i > from ? " " : "") + a[i];
+  return t;
+}
+
+std::string format_lin_steps(const std::vector<lin::SequenceStep> &steps, const lin::Result *res, size_t n) {
+  std::string out;
+  for (size_t k = 0; k < n && k < steps.size(); k++)
+    out += (k ? "\n" : "") + format_lin_result(steps[k].rq, res[k]);
+  return out;
+}
+
+// Baut aus <tx|rx|txrx|txtx|hdr ...> die Schritte; false = Fehler (Meldung ist schon ausgegeben). rx_only: der Auftrag stört nichts (nur lesen).
+bool parse_job(DebugContext &c, const std::vector<std::string> &a, std::vector<lin::SequenceStep> *steps, bool *rx_only) {
+  const std::string kw = lower(a[0]);
+  steps->clear();
+  *rx_only = false;
+  if (kw == "tx" || kw == "rx") {
+    lin::Request rq;
+    if (!(kw == "tx" ? parse_tx(c, a, &rq) : parse_rx(c, a, &rq)))
+      return false;
+    steps->push_back({rq, 0});
+    *rx_only = kw == "rx";
+    return true;
+  }
+  if (kw == "txrx" || kw == "txtx") {
+    std::vector<lin::LinMaster::SequenceStep> s;
+    if (!(kw == "txrx" ? parse_txrx(c, a, &s) : parse_txtx(c, a, &s)))
+      return false;
+    for (const auto &st : s)
+      steps->push_back(st);
+    return true;
+  }
+  if (kw == "hdr") {
+    unsigned long id;
+    if (a.size() != 2 || !parse_num(a[1], 63, &id)) {
+      c.console->print(LBA_T_LIN_USAGE_REPEAT);
+      return false;
+    }
+    lin::Request rq;
+    rq.id = static_cast<uint8_t>(id);
+    rq.type = lin::ReqType::HEADER_ONLY;
+    steps->push_back({rq, 0});
+    return true;
+  }
+  c.console->print(LBA_T_LIN_USAGE_REPEAT);
+  return false;
+}
+
+void lin_repeat_status(DebugContext &c) {
+  char b[400];
+  bool any = false;
+  for (size_t i = 0; i < DebugContext::kRepeatSlots; i++) {
+    lin::ScheduledFrame *f = c.rep[i];
+    if (f == nullptr || !f->running())
+      continue;
+    any = true;
+    snprintf(b, sizeof(b), LBA_T_LIN_REPEAT_LINE, (unsigned) (i + 1), (unsigned long) f->period_ms(), (unsigned long) f->count(),
+             (unsigned long) f->sent(), (unsigned long) f->failed(), f->label().c_str());
+    c.console->print(b);
+  }
+  if (!any)
+    c.console->print(LBA_T_LIN_REPEAT_NONE);
+}
+
+void lin_repeat_stop(DebugContext &c, const std::vector<std::string> &a) {
+  char b[160];
+  if (a.size() > 3) {
+    c.console->print(LBA_T_LIN_USAGE_REPEAT);
+    return;
+  }
+  if (a.size() == 3 && lower(a[2]) != "all") {
+    unsigned long n;
+    if (!parse_num(a[2], DebugContext::kRepeatSlots, &n) || n < 1 || c.rep[n - 1] == nullptr || !c.rep[n - 1]->running()) {
+      snprintf(b, sizeof(b), LBA_T_LIN_REPEAT_NOT_RUNNING, a[2].c_str());
+      c.console->print(b);
+      return;
+    }
+    c.rep[n - 1]->stop();
+    snprintf(b, sizeof(b), LBA_T_LIN_REPEAT_STOPPED, (unsigned) n);
+    c.console->print(b);
+    return;
+  }
+  unsigned stopped = 0;  // "lin repeat stop" und "... stop all"
+  for (size_t i = 0; i < DebugContext::kRepeatSlots; i++)
+    if (c.rep[i] != nullptr && c.rep[i]->running()) {
+      c.rep[i]->stop();
+      stopped++;
+    }
+  snprintf(b, sizeof(b), LBA_T_LIN_REPEAT_STOPPED_ALL, stopped);
+  c.console->print(b);
+}
+
+void lin_repeat(DebugContext &c, const std::vector<std::string> &a) {
+  if (a.size() >= 2 && lower(a[1]) == "status") {
+    lin_repeat_status(c);
+    return;
+  }
+  if (a.size() >= 2 && lower(a[1]) == "stop") {
+    lin_repeat_stop(c, a);
+    return;
+  }
+  unsigned long period, count = 0;
+  if (a.size() < 3 || !parse_num(a[1], 0xFFFFFFFFul, &period)) {
+    c.console->print(LBA_T_LIN_USAGE_REPEAT);
+    return;
+  }
+  if (period < kRepeatMinMs || period > kRepeatMaxMs) {
+    c.console->print(LBA_T_LIN_REPEAT_PERIOD);
+    return;
+  }
+  size_t i = 2;
+  if (parse_num(a[i], 1000000, &count)) {  // optionale Anzahl, dann folgt der Befehl
+    i++;
+    if (i >= a.size()) {
+      c.console->print(LBA_T_LIN_USAGE_REPEAT);
+      return;
+    }
+  }
+  const std::vector<std::string> job_args(a.begin() + i, a.end());
+  std::vector<lin::SequenceStep> steps;
+  bool rx_only;
+  if (!parse_job(c, job_args, &steps, &rx_only))
+    return;
+  size_t slot = DebugContext::kRepeatSlots;
+  for (size_t k = 0; k < DebugContext::kRepeatSlots; k++)
+    if (c.rep[k] != nullptr && !c.rep[k]->running()) {
+      slot = k;
+      break;
+    }
+  char b[400];
+  if (slot == DebugContext::kRepeatSlots) {
+    snprintf(b, sizeof(b), c.rep[0] == nullptr ? LBA_T_LIN_REPEAT_UNAVAILABLE : LBA_T_LIN_REPEAT_FULL, (unsigned) DebugContext::kRepeatSlots);
+    c.console->print(b);
+    return;
+  }
+  const std::string owners = c.line_owners ? c.line_owners() : std::string();
+  if (!rx_only && !owners.empty()) {  // Senden stört aktive Master-Geräte (Lesen nicht)
+    snprintf(b, sizeof(b), LBA_T_LIN_DEVICE_WARN, owners.c_str());
+    c.console->print(b);
+  }
+  lin::ScheduledFrame *f = c.rep[slot];
+  const unsigned num = static_cast<unsigned>(slot + 1);
+  Console *con = c.console;
+  lin::LinMaster *master = c.master;
+  auto last_err = std::make_shared<int>(0);  // zuletzt gemeldete Fehlerart (0 = OK), nur im Master-Task benutzt
+  f->set_label(join_args(job_args, 0));
+  f->set_on_result([con, master, num, last_err](const lin::Slot &sl, const lin::Result *res, size_t n, uint32_t number) {  // Master-Task
+    int sig = 0;
+    for (size_t k = 0; k < n && sig == 0; k++)
+      sig = res[k].status == lin::Status::OK ? 0 : static_cast<int>(res[k].status);
+    if (n < sl.count && sig == 0)
+      sig = -1;
+    std::vector<lin::SequenceStep> st(sl.steps, sl.steps + sl.count);
+    char h[120];
+    if (!master->trace_enabled()) {  // mit "lin trace on" zeigt der Trace jeden Frame
+      if (number == 1) {
+        snprintf(h, sizeof(h), LBA_T_LIN_REPEAT_FIRST, num);
+        con->print(std::string(h) + "\n" + format_lin_steps(st, res, n));
+      } else if (sig != 0 && sig != *last_err) {
+        snprintf(h, sizeof(h), LBA_T_LIN_REPEAT_ERR, num, (unsigned long) number);
+        con->print(std::string(h) + "\n" + format_lin_steps(st, res, n));
+      } else if (sig == 0 && *last_err != 0) {
+        snprintf(h, sizeof(h), LBA_T_LIN_REPEAT_RECOVERED, num, (unsigned long) number);
+        con->print(h);
+      }
+    }
+    *last_err = sig;
+  });
+  f->set_on_done([con, num](uint32_t sent, uint32_t failed) {  // feste Anzahl erreicht
+    char d[120];
+    snprintf(d, sizeof(d), LBA_T_LIN_REPEAT_DONE, num, (unsigned long) sent, (unsigned long) failed);
+    con->print(d);
+  });
+  if (!f->start_sequence(steps.data(), steps.size(), static_cast<uint32_t>(period), static_cast<uint32_t>(count))) {
+    c.console->print(LBA_T_LIN_USAGE_REPEAT);
+    return;
+  }
+  snprintf(b, sizeof(b), LBA_T_LIN_REPEAT_STARTED, num, (unsigned long) period, (unsigned long) count, f->label().c_str());
+  c.console->print(b);
+}
+
+// lin stop: beendet den Header-Test (falls vorhanden) und alle Wiederholungen
+void lin_stop(DebugContext &c) {
+#if CONFIG_LIN_MASTER_BREAK_TESTER
+  if (c.hdr)
+    c.hdr->stop();
+  c.console->print(LBA_T_LIN_HDR_STOPPING);
+#endif
+  unsigned stopped = 0;
+  for (size_t i = 0; i < DebugContext::kRepeatSlots; i++)
+    if (c.rep[i] != nullptr && c.rep[i]->running()) {
+      c.rep[i]->stop();
+      stopped++;
+    }
+  char b[120];
+  if (stopped > 0) {
+    snprintf(b, sizeof(b), LBA_T_LIN_REPEAT_STOPPED_ALL, stopped);
+    c.console->print(b);
+  }
+#if !CONFIG_LIN_MASTER_BREAK_TESTER
+  if (stopped == 0)
+    c.console->print(LBA_T_LIN_REPEAT_NONE);
+#endif
 }
 
 // lin baud [<rate> [1|2]]  Baudrate/Stoppbits des Masters zur Laufzeit ändern (nur RAM, bis "cfg save").
@@ -562,16 +813,17 @@ void lin_command(DebugContext &c, const std::vector<std::string> &a) {
 #if CONFIG_LIN_MASTER_BREAK_TESTER
   } else if (sub == "hdr") {
     lin_hdr(c, args);
-  } else if (sub == "stop") {
-    if (c.hdr)
-      c.hdr->stop();
-    c.console->print(LBA_T_LIN_HDR_STOPPING);
 #endif
+  } else if (sub == "repeat") {
+    lin_repeat(c, args);
+  } else if (sub == "stop") {
+    lin_stop(c);
   } else {
     c.console->print(LBA_T_LIN_UNKNOWN_CMD
 #if CONFIG_LIN_MASTER_BREAK_TESTER
-                     " hdr stop"
+                     " hdr"
 #endif
+                     " stop"
     );
   }
   if (c.master_changed && (sub == "brk" || sub == "echo" || sub == "cs" || sub == "baud"))

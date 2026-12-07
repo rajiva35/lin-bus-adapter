@@ -74,7 +74,10 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 | `lin echo on\|off` | echo check on/off. Also with "off" an existing echo is taken out of the receive buffer, just not checked (see [LIN_MASTER.en.md](LIN_MASTER.en.md)) |
 | `lin cs classic\|enhanced\|enhanced-np` | default checksum |
 | `lin hdr <id> [count, 0=until stop] [interval_ms]` | repeatedly send only the header (break test). Runs as a `ScheduledFrame` in the master task, without its own task. Resets the counters of `lin status` to 0 at start. With a fixed count it reports `Header test finished: N sent, M failed` at the end (not after `lin stop` and not with count 0) |
-| `lin stop` | end the header test |
+| `lin repeat <interval_ms 10..3600000> [count, 0=until stop] <tx\|rx\|txrx\|txtx\|hdr …>` | execute a job **repeatedly**, e.g. as a heartbeat or cyclic status poll. After the interval (and the optional count) come exactly the arguments of the single command (same parser, same error messages), for `hdr` only the ID. Up to 8 jobs run **side by side** (`#1` to `#8`, the first free slot is taken); each is a master device in the master task and runs in **one** bus job, so `txrx` and `txtx` have no foreign traffic in between. Example: `lin repeat 500 tx 0x1A 01 02 03` sends a control frame every 500 ms. Output: the **response of the first run**, afterwards only errors (on a new kind of error, not on every repetition) and `OK again`; with a fixed count at the end `Repeat #n finished: N sent, M failed`. `lin trace on` shows every frame (the own output is then omitted). Minimum interval 10 ms. Sending disturbs active master devices and prints the warning line (reading with `rx` does not) |
+| `lin repeat status` | running repeats with interval, count, sent/failed and command |
+| `lin repeat stop [<n>\|all]` | end repeat `n`, without argument or with `all` all of them |
+| `lin stop` | end the header test and all repeats |
 
 `<id>`/`<nad>`: decimal or `0x` hex. **Data bytes are always hexadecimal** (`lin tx 0x20 01 FF`). Example output:
 `LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] -> OK 12.3 ms`.
@@ -87,7 +90,7 @@ Background and timing values: [LIN_MASTER.en.md](LIN_MASTER.en.md).
 needed.
 
 **With an active master device** it fixes the line (baud rate, stop bits, checksum, break, delimiter): `lin baud/brk/cs` with a value are refused, `lin status` shows
-`line set by master device(s): <ids>`, and the device's values never end up in `master.*`. `lin echo` stays free. `lin tx/txrx/txtx/hdr` send with a warning line. See [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 4.
+`line set by master device(s): <ids>`, and the device's values never end up in `master.*`. `lin echo` stays free. `lin tx/txrx/txtx/hdr` and `lin repeat` (except with `rx`) send with a warning line. See [MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 4.
 
 ## 4. Runtime configuration (`cfg`)
 

@@ -136,6 +136,7 @@ static bool s_slave_inetbox = false;                 // Slave-Gerät inetbox lä
 static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
 #if CONFIG_LIN_MASTER_BREAK_TESTER
 static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft im Master-Task
+static lin::ScheduledFrame *s_rep[DebugContext::kRepeatSlots] = {};  // "lin repeat": wiederholte Aufträge, laufen im Master-Task
 #endif
 // --- gemeinsam
 static NvsConfigStore s_cfg_store;
@@ -392,6 +393,12 @@ static bool start_master() {
   s_hdr = new lin::ScheduledFrame("hdr");
   s_master->add_device(s_hdr);  // vor start_task(): die Geräteliste wird im Master-Task ohne Sperre gelesen
 #endif
+  for (size_t i = 0; i < DebugContext::kRepeatSlots; i++) {  // "lin repeat" (Konsole): Plätze für wiederholte Aufträge, ebenfalls vor start_task()
+    char nm[8];
+    snprintf(nm, sizeof(nm), "rep%u", (unsigned) (i + 1));
+    s_rep[i] = new lin::ScheduledFrame(nm);
+    s_master->add_device(s_rep[i]);
+  }
   for (const MasterDeviceDesc *d : s_master_boot_sel.active_devices()) {  // ebenfalls vor start_task()
     lin::MasterDevice *dev = d->create();  // Instanzen leben bis zum Neustart
     s_master->add_device(dev);
@@ -1060,6 +1067,8 @@ extern "C" void app_main(void) {
 #if CONFIG_LIN_MASTER_BREAK_TESTER
   s_debug.hdr = s_hdr;
 #endif
+  for (size_t i = 0; i < DebugContext::kRepeatSlots; i++)
+    s_debug.rep[i] = s_rep[i];
   s_debug.pins = s_pins;
   s_debug.safe_mode = s_safe_mode;
   s_debug.safe_mode_starts = s_boot_guard->count();

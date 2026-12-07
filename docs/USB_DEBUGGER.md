@@ -74,7 +74,10 @@ Hintergrund und Zeitwerte: [LIN_MASTER.md](LIN_MASTER.md).
 | `lin echo on\|off` | Echo-Prüfung ein/aus. Auch bei „aus“ wird ein vorhandenes Echo aus dem Empfangspuffer genommen, nur nicht geprüft (siehe [LIN_MASTER.md](LIN_MASTER.md)) |
 | `lin cs classic\|enhanced\|enhanced-np` | Standard-Prüfsumme |
 | `lin hdr <id> [anzahl, 0=bis stop] [abstand_ms]` | nur Header wiederholt senden (Break-Test). Läuft als `ScheduledFrame` im Master-Task, ohne eigenen Task. Setzt beim Start die Zähler von `lin status` auf 0. Bei fester Anzahl meldet am Ende `Header-Test beendet: N gesendet, M fehlgeschlagen` (nicht nach `lin stop` und nicht bei Anzahl 0) |
-| `lin stop` | Header-Test beenden |
+| `lin repeat <abstand_ms 10..3600000> [anzahl, 0=bis stop] <tx\|rx\|txrx\|txtx\|hdr …>` | einen Auftrag **wiederholt** ausführen, z. B. als Heartbeat oder zyklische Status-Abfrage. Nach dem Abstand (und der optionalen Anzahl) folgen genau die Argumente des Einzelbefehls (derselbe Parser, dieselben Fehlermeldungen), bei `hdr` nur die ID. Es laufen bis zu 8 Aufträge **nebeneinander** (`#1` bis `#8`, der erste freie Platz wird genommen); jeder ist ein Master-Gerät im Master-Task und läuft in **einem** Bus-Auftrag, `txrx` und `txtx` also ohne fremden Verkehr dazwischen. Beispiel: `lin repeat 500 tx 0x1A 01 02 03` sendet alle 500 ms einen Steuerframe. Ausgabe: die **Antwort der ersten Ausführung**, danach nur noch Fehler (bei neuer Fehlerart, nicht bei jeder Wiederholung) und `wieder OK`; bei fester Anzahl am Ende `Wiederholung #n beendet: N gesendet, M fehlgeschlagen`. Jeden Frame zeigt `lin trace on` (dann entfällt die eigene Ausgabe). Mindestabstand 10 ms. Senden stört aktive Master-Geräte und gibt die Warnzeile aus (Lesen mit `rx` nicht) |
+| `lin repeat status` | laufende Wiederholungen mit Abstand, Anzahl, gesendet/fehlgeschlagen und Befehl |
+| `lin repeat stop [<n>\|all]` | Wiederholung `n` beenden, ohne Angabe oder mit `all` alle |
+| `lin stop` | Header-Test und alle Wiederholungen beenden |
 
 `<id>`/`<nad>`: Dezimal oder `0x`-Hex. **Datenbytes sind immer hexadezimal** (`lin tx 0x20 01 FF`). Ausgabe z. B.:
 `LIN SUB id=0x21 pid=0x61 enhanced len=3 [11 22 33] -> OK 12.3 ms`.
@@ -88,7 +91,7 @@ lesen“ braucht, nimmt `lin txrx`, wer „senden, Pause, senden“ braucht, `li
 dann nur noch `cfg save`.
 
 **Mit aktivem Master-Device** gibt dieses die Leitung vor (Baudrate, Stoppbits, Prüfsumme, Break, Delimiter): `lin baud/brk/cs` mit einem Wert werden abgelehnt, `lin status` zeigt
-`Leitung vorgegeben von Master-Gerät(en): <Kennungen>`, und die Werte des Geräts landen nie in `master.*`. `lin echo` bleibt frei. `lin tx/txrx/txtx/hdr` senden mit einer Warnzeile. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 4.
+`Leitung vorgegeben von Master-Gerät(en): <Kennungen>`, und die Werte des Geräts landen nie in `master.*`. `lin echo` bleibt frei. `lin tx/txrx/txtx/hdr` und `lin repeat` (außer mit `rx`) senden mit einer Warnzeile. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md), Abschnitt 4.
 
 ## 4. Laufzeit-Konfiguration (`cfg`)
 
