@@ -21,7 +21,7 @@
 #include "lin_master.h"
 #include "lin_profile.h"
 #include "master_device_mqtt.h"
-#include "master_device_rs485.h"
+#include "rs485_device.h"
 
 namespace lin_bus_adapter {
 
@@ -53,7 +53,7 @@ struct MasterDeviceDesc {
   void (*discovery)(const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out);
   // MQTT-Schnittstelle der Instanz (Werte veröffentlichen, Befehle annehmen) oder nullptr. Ohne RTTI: das Gerät wandelt seinen Zeiger selbst um.
   MqttDevice *(*mqtt_of)(lin::MasterDevice *dev) = nullptr;
-  // RS485-Schnittstelle (Befehl CM, master_device_rs485.h): feste Adresse 1..14 (0 = keine) und Hook, der die Instanz als Rs485Device liefert.
+  // RS485-Schnittstelle (Befehl CM, rs485_device.h): feste Adresse 1..14 (0 = keine) und Hook, der die Instanz als Rs485Device liefert.
   // Beides gehört zusammen (master_table_valid), die Adresse ist eindeutig und ändert sich nie (Clients verlassen sich darauf).
   uint8_t rs485_id = 0;
   Rs485Device *(*rs485_of)(lin::MasterDevice *dev) = nullptr;

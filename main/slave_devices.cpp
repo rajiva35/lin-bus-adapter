@@ -26,14 +26,16 @@ const SlaveDeviceDesc kTruma = {
 #else
      SlaveChecksum::ENHANCED_NP
 #endif
-    }};
+    },
+    SlaveKind::TX_STACK,
+    1};  // RS485-Adresse für #:CS (nie ändern)
 static_assert(slave_id_valid("inetbox"), "Kennung inetbox ungueltig");
 
 // Alde-Heizung, interner Bus als reiner Empfänger (Art RX_ONLY, Beobachter einer zweiten Box in der Slave-Rolle). Dieselben Kennungen und Namen wie die CI-Master-Geräte:
 // dev.<id> gilt dann in beiden Rollen (Master: CI-Master, Slave: Beobachter). Die Leitung ist je Modell verschieden: die 3020 HE sendet 9600 8N2, die 3030 Plus 9600 8N1
 // (beide enhanced). Siehe docs/CIBUS_ALDE.md, Abschnitt 7.
-const SlaveDeviceDesc kAlde3020 = {AldeCi::kId3020, AldeCi::kName3020, alde::kBusVersion, {9600, 2, 8, SlaveChecksum::ENHANCED}, SlaveKind::RX_ONLY};
-const SlaveDeviceDesc kAlde3030P = {AldeCi::kId3030P, AldeCi::kName3030P, alde::kBusVersion, {9600, 1, 8, SlaveChecksum::ENHANCED}, SlaveKind::RX_ONLY};
+const SlaveDeviceDesc kAlde3020 = {AldeCi::kId3020, AldeCi::kName3020, alde::kBusVersion, {9600, 2, 8, SlaveChecksum::ENHANCED}, SlaveKind::RX_ONLY, 2};  // RS485-Adresse für #:CS (nie ändern)
+const SlaveDeviceDesc kAlde3030P = {AldeCi::kId3030P, AldeCi::kName3030P, alde::kBusVersion, {9600, 1, 8, SlaveChecksum::ENHANCED}, SlaveKind::RX_ONLY, 3};  // RS485-Adresse für #:CS (nie ändern)
 static_assert(slave_id_valid(AldeCi::kId3020) && slave_id_valid(AldeCi::kId3030P), "Kennung der Alde-Geraete ungueltig");
 
 // Debug-Slave (Kennung dbg_slave, Art RESPONDER): antwortet auf eingestellte Frame-IDs mit festen Daten, für die Entwicklung eines Masters mit zwei Adaptern am Bus.

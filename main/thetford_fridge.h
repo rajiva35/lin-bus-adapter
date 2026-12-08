@@ -31,7 +31,7 @@
 #include "lin_master.h"
 #include "lin_profile.h"
 #include "master_device_mqtt.h"
-#include "master_device_rs485.h"
+#include "rs485_device.h"
 #include "master_registry.h"
 #include "thetford_proto.h"
 

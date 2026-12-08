@@ -11,6 +11,7 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   main.cpp                    app_main: LIN first, then Wi-Fi/MQTT, main loop task (core 1)
   truma_bridge.*              states ↔ topics, commands ↔ Truma actions (no ESP-IDF needed, host-testable)
   truma_bridge_discovery.cpp  HA discovery of the Truma device (slave)
+  truma_rs485.*               RS485 interface of the iNet Box (`CS` slave 1): snapshot of the status frames for reading, queue of the write wishes for the main loop (host-testable)
   adapter_discovery.*         HA discovery of the adapter device (incl. OTA entities with ota.mqtt), shared by the slave with `inetbox` (TrumaBridge) and all other cases (MasterMqtt: master, passive slave, Alde observer)
   adapter_identity.*          identity with id.suffix (base topic, node id, device name, client id, hostname), suffix check, host-testable
   adapter_commands.h          commands to the adapter itself via MQTT (OTA button): only "PRESS", never retained, executed in the main loop
@@ -19,7 +20,7 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   mqtt_esp.*, wifi.*          connection to esp-mqtt / Wi-Fi+SNTP (restartable, SNTP can be blocked)
   net_control.*               Wi-Fi/MQTT on/off at runtime (wifi.enable), host-testable
   clock_ctl.*                 clock: set time, direction CP Plus → ESP (clock.from_cp), host-testable
-  rs485_commands.*            RS485 commands CW (Wi-Fi), CO (OTA), Ct (clock), CR (reboot), CP (pin debugger), CL (bus fault), CM (master devices)
+  rs485_commands.*            RS485 commands CW (Wi-Fi), CO (OTA), Ct (clock), CR (reboot), CP (pin debugger), CL (bus fault), CM (master devices), CS (slave devices)
   pin_control.*, pin_hw.*     pin debugger: logic (host-testable, protection list, pull/level) and ESP-IDF GPIO binding; console `pin`, RS485 `CP`
   boot_guard.*, boot_store_nvs.*  start protection: failed-start counter (host-testable) and NVS storage (`lba_boot`/`cnt`), safe mode
   ota_update.*                OTA updater (pull only via HTTPS, rollback confirmation)
@@ -36,13 +37,13 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines and frame sink; reader task without a slave device, with a response branch for the debug slave (`lin_responder_rx_start`)
   (components/lin_slave) lin_responder.*             debug slave: detect header (break, sync, PID), fixed responses with checksum, echo check; pure logic (host-tested)
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic
-  master_device_rs485.h       `Rs485Device`: RS485 interface of a master device (read/write functions, write state), generic
+  rs485_device.h              `Rs485Device`: RS485 interface of a device (read/write functions, write state), generic for master and slave devices (`CM`, `CS`)
   dometic_proto.*             Dometic refrigerator, protocol as pure functions (host-testable)
   dometic_fridge.*, dometic_discovery.cpp  Dometic refrigerator: device (read status, write with SYNC pulse, MQTT) and HA discovery
   dometic_absorber*.*         Dometic absorber RM 10 (`dom_rm10`, read only): protocol, device, HA discovery
   thetford_proto.*, thetford_fridge.*, thetford_discovery.cpp  Thetford T2000/N4000 (`thet_t2000`, `thet_n4000`): protocol, device, HA discovery
   alde_proto.*, alde_ci.*, alde_discovery.cpp  Alde heater on the CI bus as a master device (`alde_3020`, `alde_3030p`)
-  alde_bus.*, alde_bus_mqtt.*  Alde observer: decoder of the internal 9600 baud bus (pure functions) and device (values, availability, HA entities under `<base>/slave/<id>/…`)
+  alde_bus.*, alde_bus_mqtt.*  Alde observer: decoder of the internal 9600 baud bus (pure functions) and device (values, availability, HA entities under `<base>/slave/<id>/…`, RS485 `CS`, state behind a mutex)
   lin_edge.*, lin_edge_port.*, alde_tap.*  observer input on a pin (`alde.tap_pin`, master role): edges -> bytes, ESP interrupt and task, pin check
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (0x1F0000 = 1984 KB each)
 components/truma_inetbox/     LIN core + Truma application layer from havanti/esphome-truma (tools/update-external.sh), unchanged

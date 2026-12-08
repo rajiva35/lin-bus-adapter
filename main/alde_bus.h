@@ -68,6 +68,17 @@ constexpr size_t kMaxReadings = 3;
 // Mehrere Werte eines Frames werden einzeln geprüft: ein unplausibler Wert verwirft nur sich selbst. Ein unbekannter Zustand wird nie zu "aus" (Gas, Boost).
 size_t decode(alde::Variant v, const lin::ObservedFrame &f, Reading out[kMaxReadings]);
 
+// Liefert das Modell dieses Feld überhaupt? 3030 Plus: Glykol und Warmwasserspeicher; 3020 HE: alle außer dem Warmwasserspeicher. Grundlage für RS485 (CS):
+// ein Feld, das das Modell nicht liefert, gibt es dort nicht (Funktion unbekannt), ein Feld ohne bisherigen Wert ist nur noch nicht da.
+bool field_supported(alde::Variant v, Field f);
+
+// RS485 (Befehl CS): Funktion = kRs485FnFirst + Feldnummer (Reihenfolge von Field, Teil des Protokolls, nie ändern); kRs485FnValidMask liefert eine Maske
+// (Bit n = Feld n hat einen Wert).
+constexpr uint8_t kRs485FnFirst = 0x10;
+constexpr uint8_t kRs485FnValidMask = 0x1F;
+static_assert(kRs485FnFirst + kFieldCount <= kRs485FnValidMask, "Feldfunktionen und Gueltigkeitsmaske ueberschneiden sich");
+static_assert(kFieldCount <= 16, "die Gueltigkeitsmaske hat 16 Bit");
+
 Unit unit_of(Field f);
 const char *field_key(Field f);  // stabiler Schlüssel (snake_case), Grundlage für Entitäten und Tests
 

@@ -4,13 +4,15 @@
 // NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
 
 #pragma once
-// RS485-Schnittstelle eines Master-Geräts (allgemein, nicht gerätespezifisch), Gegenstück zu MqttDevice (master_device_mqtt.h).
-// Das Gerät meldet sich in seinem Descriptor (MasterDeviceDesc::rs485_id + rs485_of). Der RS485-Befehl CM (rs485_commands.*) adressiert es
-// über die feste Nummer rs485_id und ruft nur diese Schnittstelle auf; Master, Funktion, Wert und Antwortrahmen bleiben im Befehl.
+// RS485-Schnittstelle eines Geräts (allgemein, nicht gerätespezifisch), Gegenstück zu MqttDevice (master_device_mqtt.h). Gilt für Master-Geräte (Befehl CM)
+// und Slave-Geräte (Befehl CS); beide Befehle benutzen dieselbe Schnittstelle und denselben Antwortrahmen.
+// Das Gerät meldet sich in seinem Descriptor (MasterDeviceDesc::rs485_id + rs485_of bzw. SlaveDeviceDesc::rs485_id). Die Befehle (rs485_commands.*)
+// adressieren es über die feste Nummer rs485_id und rufen nur diese Schnittstelle auf; Nummer, Funktion, Wert und Antwortrahmen bleiben im Befehl.
 //
-// Adressierung: #:CM[>]<Master*65536 + Funktion*256 + Wert>#  (dezimal, siehe docs/RS485.md). Master 0 ist der Adapter (Registry), Geräte 1..14.
+// Adressierung: #:CM[>]<Master*65536 + Funktion*256 + Wert>#  und  #:CS[>]<Slave*65536 + Funktion*256 + Wert>#  (dezimal, siehe docs/RS485.md).
+// Adresse 0 ist der Adapter (Bitmaske der aktiven Geräte), Geräte 1..14. Die Adressräume von CM und CS sind getrennt.
 // Funktionen: 0x01..0x0F gelten für jedes Gerät (Meta, hier als eigene Methoden), ab 0x10 legt das Gerät sie fest (rs485_read/rs485_write).
-// Die Handler laufen im RS485-Task: kurz und nicht blockierend. Lesen liefert den Stand der zyklischen Abfrage und löst nie Busverkehr aus.
+// Die Handler laufen im RS485-Task: kurz und nicht blockierend. Lesen liefert den Stand der letzten Abfrage bzw. der zuletzt gesehenen Frames und löst nie Busverkehr aus.
 // Threads: wie bei MqttDevice, der gemeinsame Zustand liegt im Gerät hinter seiner Sperre.
 #include <cstdint>
 
@@ -18,10 +20,12 @@ namespace lin_bus_adapter {
 
 constexpr uint8_t kRs485MasterMin = 1;   // Adresse 0 ist der Adapter selbst
 constexpr uint8_t kRs485MasterMax = 14;  // 15 passt nur mit eingeschränkter Funktion in 6 Ziffern (999999 = 0x0F423F)
+constexpr uint8_t kRs485SlaveMin = kRs485MasterMin;  // Slave-Geräte (Befehl CS): gleicher Bereich, eigener Adressraum
+constexpr uint8_t kRs485SlaveMax = kRs485MasterMax;
 
 // Meta-Funktionen (alle Geräte)
 constexpr uint8_t kRs485FnOnline = 0x01;       // 0 offline, 1 online
-constexpr uint8_t kRs485FnBusFault = 0x02;     // 0/1 (wie <base>/master/<id>/lin/bus_fault)
+constexpr uint8_t kRs485FnBusFault = 0x02;     // 0/1 (wie <base>/master/<id>/lin/bus_fault bzw. <base>/slave/<id>/lin/bus_fault)
 constexpr uint8_t kRs485FnWriteState = 0x03;   // Rs485WriteState
 constexpr uint8_t kRs485FnDeviceFirst = 0x10;  // ab hier gerätespezifisch (0x04..0x0F sind frei, aber unbekannt: Fehler "Funktion unbekannt")
 

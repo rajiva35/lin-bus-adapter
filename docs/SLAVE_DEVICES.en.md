@@ -110,6 +110,8 @@ The descriptor sets the kind (`SlaveKind`):
   through the frame sink. The Alde observers are of this kind; their line is fixed per model (9600 baud, enhanced, 3020 HE with 8N2, 3030 Plus with 8N1).
 * **`RESPONDER`**: the debug slave. It reads like `RX_ONLY` (observer, ring, parser, log with `slave.observer on`) and additionally answers configured frame ids. It has **no fixed profile**: `slave.baud`, `slave.stop` and `slave.checksum` apply (section 7).
 
+**RS485 (`CS`):** Slave devices can be queried over RS485 like master devices ([RS485.en.md](RS485.en.md), section `CS`). For this the descriptor carries a **fixed address** `rs485_id` (1..14, unique per table, 0 = none, never changes): `inetbox` = 1, `alde_3020` = 2, `alde_3030p` = 3, `dbg_slave` without an address. Unlike the master there is no hook: the instance of a slave device is created in `main.cpp` and registered there under this address. `inetbox` can also be **controlled** over RS485 (heater, water, energy mix, air conditioner, `main/truma_rs485.*`), the Alde observers are read only. `CS` applies as soon as the device is running, also for the Alde observer in the master role (`alde.tap_pin`).
+
 ## 7. Debug slave (`dbg_slave`)
 
 The debug slave makes developing a master easier: it answers the header of a configured frame id with fixed data, without a real device on the bus. Setup: **two adapters** on one LIN bus, one as master (under

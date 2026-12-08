@@ -79,13 +79,64 @@ int decimals_of(Unit u) {
 AldeBusDevice::AldeBusDevice(const AdapterDiscoveryConfig &cfg, const std::string &id, const std::string &name, const std::string &version, alde::Variant variant, NowFn now)
     : cfg_(cfg), id_(id), name_(name), version_(version), variant_(variant), now_(std::move(now)) { start_ms_ = now_(); }
 
-bool AldeBusDevice::alive() const { return seen_frame_ && (uint32_t) (now_() - last_frame_ms_) < kStaleMs; }
+bool AldeBusDevice::alive_() const { return seen_frame_ && (uint32_t) (now_() - last_frame_ms_) < kStaleMs; }
 
-bool AldeBusDevice::bus_fault() const { return (uint32_t) (now_() - (seen_frame_ ? last_frame_ms_ : start_ms_)) >= kStaleMs; }
+bool AldeBusDevice::bus_fault_() const { return (uint32_t) (now_() - (seen_frame_ ? last_frame_ms_ : start_ms_)) >= kStaleMs; }
+
+bool AldeBusDevice::alive() const {
+  std::lock_guard<std::mutex> l(mu_);
+  return alive_();
+}
+
+bool AldeBusDevice::bus_fault() const {
+  std::lock_guard<std::mutex> l(mu_);
+  return bus_fault_();
+}
+
+bool AldeBusDevice::has(alde_bus::Field f) const {
+  std::lock_guard<std::mutex> l(mu_);
+  return has_[(size_t) f];
+}
+
+int32_t AldeBusDevice::value(alde_bus::Field f) const {
+  std::lock_guard<std::mutex> l(mu_);
+  return val_[(size_t) f];
+}
+
+uint8_t AldeBusDevice::rs485_read(uint8_t fn, uint16_t *value) {
+  const bool is_mask = fn == alde_bus::kRs485FnValidMask;
+  const size_t k = (size_t) (fn - alde_bus::kRs485FnFirst);
+  if (!is_mask && (fn < alde_bus::kRs485FnFirst || k >= alde_bus::kFieldCount || !alde_bus::field_supported(variant_, (Field) k)))
+    return rs485_dev::UNKNOWN_FUNCTION;
+  std::lock_guard<std::mutex> l(mu_);
+  if (!alive_())  // stiller Bus: keine veralteten Werte
+    return rs485_dev::OFFLINE;
+  if (is_mask) {
+    uint16_t m = 0;
+    for (size_t i = 0; i < alde_bus::kFieldCount; i++)
+      if (has_[i])
+        m = (uint16_t) (m | (1u << i));
+    *value = m;
+    return rs485_dev::OK;
+  }
+  if (!has_[k])
+    return rs485_dev::OFFLINE;
+  int32_t v = val_[k];  // 16 Bit: negative Werte als Zweierkomplement (Temperaturen)
+  v = v < -32768 ? -32768 : (v > 65535 ? 65535 : v);
+  *value = (uint16_t) v;
+  return rs485_dev::OK;
+}
+
+uint8_t AldeBusDevice::rs485_write(uint8_t fn, uint8_t) {
+  const size_t k = (size_t) (fn - alde_bus::kRs485FnFirst);
+  const bool known = fn == alde_bus::kRs485FnValidMask || (fn >= alde_bus::kRs485FnFirst && k < alde_bus::kFieldCount && alde_bus::field_supported(variant_, (Field) k));
+  return known ? rs485_dev::BAD_PARAM : rs485_dev::UNKNOWN_FUNCTION;  // nur lesen
+}
 
 void AldeBusDevice::on_frame(const lin::ObservedFrame &f) {
   if (f.status != lin::FrameStatus::VALID)
     return;
+  std::lock_guard<std::mutex> l(mu_);
   last_frame_ms_ = now_();
   seen_frame_ = true;
   alde_bus::Reading r[alde_bus::kMaxReadings];
@@ -170,6 +221,7 @@ std::string AldeBusDevice::fault_discovery_payload() const {
 }
 
 void AldeBusDevice::collect(bool full, std::vector<MqttOut> *out) {
+  std::lock_guard<std::mutex> l(mu_);
   // Entität "LIN bus fault": von Anfang an (ein Bus ohne Frames ist der Fehlerfall), nach (erneutem) Verbinden erneut
   if (cfg_.enabled && (full || !fault_announced_)) {
     out->push_back({fault_discovery_topic(), fault_discovery_payload(), true, true, 1});
@@ -191,7 +243,7 @@ void AldeBusDevice::collect(bool full, std::vector<MqttOut> *out) {
   }
   if (!seen_frame_)
     return;  // vorher gibt es nichts zu melden (keine Entitäten, kein "offline")
-  const int online = alive() ? 1 : 0;
+  const int online = alive_() ? 1 : 0;
   if (full || online != avail_sent_) {
     out->push_back({"availability", online ? "online" : "offline", true});
     avail_sent_ = online;

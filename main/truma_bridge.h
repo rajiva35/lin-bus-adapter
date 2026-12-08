@@ -24,6 +24,7 @@
 #include "adapter_discovery.h"
 #include "json.h"
 #include "mqtt_transport.h"
+#include "truma_rs485.h"
 
 namespace lin_bus_adapter {
 
@@ -77,6 +78,10 @@ class TrumaBridge : public MqttListener {
 
   const std::string &base() const { return this->cfg_.base_topic; }
 
+  // RS485 (Befehl CS, Adresse 1): Schnittstelle der iNet-Box-Emulation. Der Zeiger gilt für die Laufzeit der Bridge. Die Werte kommen aus den Status-Callbacks,
+  // die Wünsche führt loop() in der Main-Loop aus (wie MQTT-Befehle).
+  Rs485Device *rs485() { return &this->rs485_; }
+
  protected:
   struct Msg {
     enum Kind { PUBLISH, SUBSCRIBE } kind = PUBLISH;
@@ -123,6 +128,12 @@ class TrumaBridge : public MqttListener {
   static int mix_index_(esphome::truma_inetbox::EnergyMix mix, esphome::truma_inetbox::ElectricPowerLevel el);
   std::string mix_label_(int idx) const;
   bool is_diesel_() const;
+
+  // --- RS485 (CS) ---
+  bool apply_rs485_(uint8_t fn, uint8_t value);  // führt einen Wunsch aus (Main-Loop), true = von der Truma-Anwendung angenommen
+  void rs485_heater_(const esphome::truma_inetbox::StatusFrameHeater *s);
+  void rs485_aircon_(const esphome::truma_inetbox::StatusFrameAirconManual *s);
+  TrumaRs485 rs485_;
 
   // --- Timer (gestagte Werte, siehe docs/MQTT_SCHNITTSTELLE.md) ---
   struct TimerStage {

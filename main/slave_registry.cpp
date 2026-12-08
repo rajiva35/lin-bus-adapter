@@ -24,6 +24,7 @@ const char *slave_checksum_name(SlaveChecksum c) {
 
 bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::string *err) {
   std::set<std::string> seen;
+  std::set<uint8_t> seen_rs485;
   for (const SlaveDeviceDesc *d : t) {
     auto fail = [&](const std::string &m) {
       if (err)
@@ -40,6 +41,10 @@ bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::str
       for (const MasterDeviceDesc *m : *masters)
         if (m != nullptr && m->id != nullptr && std::strcmp(m->id, d->id) == 0 && (m->name == nullptr || std::strcmp(m->name, d->name) != 0))
           return fail("id also used by a master device with a different name");
+    if (d->rs485_id > kRs485SlaveMax)
+      return fail("rs485_id out of range (1..14, 0 = none)");
+    if (d->rs485_id != 0 && !seen_rs485.insert(d->rs485_id).second)
+      return fail("duplicate rs485_id");
     const SlaveProfile &p = d->profile;
     if (p.baud < 1200 || p.baud > 20000 || p.stop_bits < 1 || p.stop_bits > 2 || p.data_bits < 5 || p.data_bits > 8)
       return fail("LIN profile out of range");

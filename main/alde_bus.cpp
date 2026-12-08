@@ -120,6 +120,12 @@ size_t decode(alde::Variant v, const lin::ObservedFrame &f, Reading out[kMaxRead
   return v == alde::Variant::A3030P ? decode_3030p(f, out) : decode_3020(f, out);
 }
 
+bool field_supported(alde::Variant v, Field f) {
+  if (v == alde::Variant::A3030P)
+    return f == Field::GLYCOL_TEMP || f == Field::HOT_WATER_TEMP;
+  return f != Field::HOT_WATER_TEMP;
+}
+
 Unit unit_of(Field f) {
   switch (f) {
     case Field::HOT_WATER_BOOST:

@@ -219,6 +219,7 @@ void TrumaBridge::loop(uint32_t now_ms) {
   }
   for (auto &m : rx)
     this->process_command_(m.first, m.second);
+  this->rs485_.process([this](uint8_t fn, uint8_t value) { return this->apply_rs485_(fn, value); });  // Wünsche über RS485 (CS)
   if (this->adapter_commands_ != nullptr)
     this->adapter_commands_->dispatch();
 
@@ -645,6 +646,7 @@ void TrumaBridge::on_heater_(const StatusFrameHeater *s) {
   this->pub_("heater/operating_status_text", operating_status_to_str(s->operating_status));
   this->pub_num_("heater/error_code", (float) (s->error_code_high * 100 + s->error_code_low));
   this->pub_bool_("heater/has_error", this->app_->get_heater()->has_error());
+  this->rs485_heater_(s);
 }
 
 void TrumaBridge::on_timer_(const StatusFrameTimer *s) {
@@ -702,6 +704,7 @@ void TrumaBridge::on_aircon_manual_(const StatusFrameAirconManual *s) {
   this->pub_num_("aircon/target_temperature", temp_code_to_decimal(s->target_temp_aircon, 15));
   this->pub_num_("aircon/current_temperature", temp_code_to_decimal(s->current_temp_aircon));
   this->pub_num_("aircon/light", (float) (s->light / AIRCON_LIGHT_STEP));
+  this->rs485_aircon_(s);
 }
 
 void TrumaBridge::on_aircon_auto_(const StatusFrameAirconAuto *s) {
@@ -710,6 +713,83 @@ void TrumaBridge::on_aircon_auto_(const StatusFrameAirconAuto *s) {
   this->pub_("aircon_auto/mode", on ? "auto" : "off");
   this->pub_num_("aircon_auto/target_temperature", temp_code_to_decimal(s->target_temp_aircon_auto, 0));
   this->pub_num_("aircon_auto/current_temperature", temp_code_to_decimal(s->current_temp_room));
+}
+
+// ---------------------------------------------------------------- RS485 (CS)
+// Temperatur in 0,1 °C als int16 (Zweierkomplement in uint16); unbekannt (NAN) = 0xFFFF
+static uint16_t rs485_temp_x10(float c) {
+  if (!std::isfinite(c))
+    return truma_rs485::kUnknown;
+  const long v = std::lround(c * 10.0f);
+  return static_cast<uint16_t>(static_cast<int16_t>(v < -32768 ? -32768 : (v > 32767 ? 32767 : v)));
+}
+
+void TrumaBridge::rs485_heater_(const StatusFrameHeater *s) {
+  truma_rs485::Heater h;
+  const float room = temp_code_to_decimal(s->target_temp_room, 0);
+  h.room_target = to_u8(std::round(room));
+  h.room_active = s->target_temp_room != TargetTemp::TARGET_TEMP_OFF;
+  h.water_active = s->target_temp_water != TargetTemp::TARGET_TEMP_OFF;
+  const float water = water_temp_200_fix(temp_code_to_decimal(s->target_temp_water, 0));  // 0 / 40 / 60 / 80
+  h.water = water < 20 ? 0 : (water < 50 ? 1 : (water < 70 ? 2 : 3));
+  h.fan = static_cast<uint8_t>(fan_index(s->heating_mode));
+  h.mix = static_cast<uint8_t>(mix_index_(s->energy_mix_a, s->el_power_level_a));
+  h.error_code = static_cast<uint16_t>(s->error_code_high * 100 + s->error_code_low);
+  h.has_error = this->app_->get_heater()->has_error();
+  h.room_temp = rs485_temp_x10(temp_code_to_decimal(s->current_temp_room));
+  h.water_temp = rs485_temp_x10(temp_code_to_decimal(s->current_temp_water));
+  h.power_w = static_cast<uint16_t>(s->el_power_level_a);
+  this->rs485_.set_heater(h);
+}
+
+void TrumaBridge::rs485_aircon_(const StatusFrameAirconManual *s) {
+  truma_rs485::Aircon a;
+  switch (s->mode) {
+    case AirconMode::AIRCON_MODE_VENTILATION: a.mode = 1; break;
+    case AirconMode::AIRCON_MODE_COOLING: a.mode = 2; break;
+    case AirconMode::AIRCON_MODE_HEATING: a.mode = 3; break;
+    case AirconMode::AIRCON_MODE_AUTO: a.mode = 4; break;
+    default: a.mode = 0; break;
+  }
+  switch (s->vent_mode) {
+    case AirconVentMode::AIRCON_VENT_MID: a.vent = 1; break;
+    case AirconVentMode::AIRCON_VENT_HIGH: a.vent = 2; break;
+    case AirconVentMode::AIRCON_VENT_NIGHT: a.vent = 3; break;
+    case AirconVentMode::AIRCON_VENT_AUTO: a.vent = 4; break;
+    default: a.vent = 0; break;
+  }
+  const float t = temp_code_to_decimal(s->target_temp_aircon, 15);  // 15 = aus/nicht gesetzt (wie aircon/target_temperature)
+  a.target = t < 16 ? 0 : (t > 31 ? 31 : to_u8(std::round(t)));
+  a.temp = rs485_temp_x10(temp_code_to_decimal(s->current_temp_aircon));
+  const unsigned light = s->light / AIRCON_LIGHT_STEP;
+  a.light = light > 5 ? 5 : static_cast<uint8_t>(light);
+  this->rs485_.set_aircon(a);
+}
+
+// Dieselben Wege wie die MQTT-Befehle (Kopplungen wie "Gebläse hebt das Soll auf 5 °C" gelten damit auch hier).
+bool TrumaBridge::apply_rs485_(uint8_t fn, uint8_t v) {
+  switch (fn) {
+    case truma_rs485::FN_ROOM_TARGET: return this->app_->get_heater()->action_heater_room(v);
+    case truma_rs485::FN_FAN: return this->set_fan_index_(v);
+    case truma_rs485::FN_WATER: {
+      static const uint8_t kWaterC[4] = {0, 40, 60, 80};
+      return this->app_->get_heater()->action_heater_water(kWaterC[v & 3]);
+    }
+    case truma_rs485::FN_MIX: return this->set_energy_mix_(v);
+    case truma_rs485::FN_AC_MODE: {
+      static const AirconMode kModes[5] = {AirconMode::AIRCON_MODE_OFF, AirconMode::AIRCON_MODE_VENTILATION, AirconMode::AIRCON_MODE_COOLING,
+                                           AirconMode::AIRCON_MODE_HEATING, AirconMode::AIRCON_MODE_AUTO};
+      return v < 5 && this->app_->get_aircon_manual()->action_set_mode(kModes[v]);
+    }
+    case truma_rs485::FN_AC_VENT: {
+      static const AirconVentMode kVents[5] = {AirconVentMode::AIRCON_VENT_LOW, AirconVentMode::AIRCON_VENT_MID, AirconVentMode::AIRCON_VENT_HIGH,
+                                               AirconVentMode::AIRCON_VENT_NIGHT, AirconVentMode::AIRCON_VENT_AUTO};
+      return v < 5 && this->app_->get_aircon_manual()->action_set_vent_mode(kVents[v]);
+    }
+    case truma_rs485::FN_AC_TARGET: return this->app_->get_aircon_manual()->action_set_temp(static_cast<float>(v));
+    case truma_rs485::FN_AC_LIGHT: return this->app_->get_aircon_manual()->action_set_light(v);
+    default: return false;
+  }
 }
 
 // ---------------------------------------------------------------- Bus-/Geräte-Status
@@ -726,6 +806,9 @@ void TrumaBridge::publish_lin_status_() {
     connected = since < CP_PLUS_TIMEOUT_US;
   }
   this->cp_plus_connected_ = connected;
+  this->rs485_.set_online(connected);
+  this->rs485_.set_bus_fault(this->bus_fault());
+  this->rs485_.set_aircon_present(this->app_->get_aircon_device() != TRUMA_DEVICE::UNKNOWN);
   this->pub_bool_("lin/cp_plus_connected", connected);
   this->pub_bool_("lin/bus_fault", this->bus_fault());
 

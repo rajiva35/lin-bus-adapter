@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RS485-Testwerkzeug für den lin_bus_adapter (Befehle CW = WLAN, CO = OTA, CM = Master-Geräte).
+"""RS485-Testwerkzeug für den lin_bus_adapter (Befehle CW = WLAN, CO = OTA, CM = Master-Geräte, CS = Slave-Geräte).
 
 Aufruf (pip install pyserial):
   python3 tools/rs485_test.py <port> send "#:CW#"     einzelner Befehl, Antwort in Hex mit Dauer
@@ -13,6 +13,10 @@ Aufruf (pip install pyserial):
                                                        Zahlen dezimal oder 0x..: "cm 1 0x14" liest das Statuswort des Dometic, "cm 1 0x10 1" schaltet ihn ein,
                                                        "cm 0 0" liest die Bitmaske der aktiven Master. Der Befehl wird mit der Dezimalkodierung gesendet
                                                        (Master*65536 + Funktion*256 + Wert).
+  python3 tools/rs485_test.py <port> cs <slave> <funktion> [<wert>]
+                                                       Slave-Gerät (CS), sonst wie cm mit eigenem Adressraum: "cs 0 0" liest die Bitmaske des aktiven Slave-Geräts,
+                                                       "cs 1 0x14" das Statuswort der iNet Box, "cs 1 0x10 21" setzt den Raum-Soll auf 21 °C (inetbox = 1,
+                                                       alde_3020 = 2, alde_3030p = 3).
 Das Ende einer Antwort wird an 150 ms Stille erkannt (unabhängig von den Abschlussbytes 0x13/0x27).
 """
 import random
@@ -110,42 +114,43 @@ def ota(ser, max_s, cancel_pct=None):
             break
 
 
-CM_REASONS = {0x01: "Parameter ungültig", 0x0D: "Master unbekannt oder nicht aktiv", 0x0E: "Funktion unbekannt", 0x0F: "Gerät offline"}
+CM_REASONS = {0x01: "Parameter ungültig", 0x0D: "Adresse unbekannt oder Gerät nicht aktiv", 0x0E: "Funktion unbekannt", 0x0F: "Gerät offline"}
 CM_WRITE_STATE = {0: "kein Auftrag", 1: "läuft", 2: "ok", 3: "fehlgeschlagen"}
 
 
-def cm_cmd(master, fn, value=None):
-    """Befehlstext für CM: Master*65536 + Funktion*256 + Wert (dezimal), mit Wert = schreiben (Flag >)."""
+def cm_cmd(master, fn, value=None, prefix="CM"):
+    """Befehlstext für CM (Master-Geräte) oder CS (Slave-Geräte): Adresse*65536 + Funktion*256 + Wert (dezimal), mit Wert = schreiben (Flag >)."""
     if not (0 <= master <= 14 and 0 <= fn <= 255 and (value is None or 0 <= value <= 255)):
-        raise ValueError("Master 0..14, Funktion 0..255, Wert 0..255")
-    return f"#:CM{'' if value is None else '>'}{master * 65536 + fn * 256 + (value or 0)}#"
+        raise ValueError("Adresse 0..14, Funktion 0..255, Wert 0..255")
+    return f"#:{prefix}{'' if value is None else '>'}{master * 65536 + fn * 256 + (value or 0)}#"
 
 
-def decode_cm(r, write):
-    """CM-Antwort: Schreiben 0x13 allein (angenommen); sonst 5 Byte, letztes Byte 0x13 = <Master> <Funktion> <Wert hi> <Wert lo>, 0x27 = <Grund> <Master> <Funktion> <Füllbyte>."""
+def decode_cm(r, write, label="Master"):
+    """CM-/CS-Antwort: Schreiben 0x13 allein (angenommen); sonst 5 Byte, letztes Byte 0x13 = <Adresse> <Funktion> <Wert hi> <Wert lo>, 0x27 = <Grund> <Adresse> <Funktion> <Füllbyte>."""
     if write and r == b"\x13":
         return "angenommen"
     if len(r) != 5 or r[4] not in (0x13, 0x27):
         return "UNGÜLTIGER RAHMEN"
     if r[4] == 0x27:
-        return f"Fehler 0x{r[0]:02X}: {CM_REASONS.get(r[0], '?')} (Master {r[1]}, Funktion 0x{r[2]:02X})"
+        return f"Fehler 0x{r[0]:02X}: {CM_REASONS.get(r[0], '?')} ({label} {r[1]}, Funktion 0x{r[2]:02X})"
     val = (r[2] << 8) | r[3]
-    return f"Master {r[0]}, Funktion 0x{r[1]:02X}: {val} (0x{val:04X})"
+    return f"{label} {r[0]}, Funktion 0x{r[1]:02X}: {val} (0x{val:04X})"
 
 
-def cm(ser, args):
+def cm(ser, args, prefix="CM"):
     master, fn = int(args[0], 0), int(args[1], 0)
     value = int(args[2], 0) if len(args) > 2 else None
-    text = cm_cmd(master, fn, value)
+    label = "Master" if prefix == "CM" else "Slave"
+    text = cm_cmd(master, fn, value, prefix)
     r, d = send(ser, text)
-    print(f"{text} -> {hexs(r)}  {decode_cm(r, value is not None)}  ({d*1000:.0f} ms)")
+    print(f"{text} -> {hexs(r)}  {decode_cm(r, value is not None, label)}  ({d*1000:.0f} ms)")
     if value is None or r != b"\x13":
         return
     t0 = time.time()
     last = None
     while time.time() - t0 < 5:  # Schreibstatus (Funktion 3) pollen, bis der Auftrag abgeschlossen ist
         time.sleep(0.2)
-        rs, _ = send(ser, cm_cmd(master, 3))
+        rs, _ = send(ser, cm_cmd(master, 3, None, prefix))
         st = rs[3] if len(rs) == 5 and rs[4] == 0x13 else None
         if st != last:
             print(f"{time.time()-t0:5.1f} s  Schreibstatus: {CM_WRITE_STATE.get(st, hexs(rs))}")
@@ -180,6 +185,8 @@ def main():
         print(f"Fertig: {n} Zyklen, {bad} mit Fehler, Endstatus {hexs(r)}")
     elif mode == "cm":
         cm(ser, sys.argv[3:])
+    elif mode == "cs":
+        cm(ser, sys.argv[3:], "CS")
     elif mode == "ota":
         secs, cancel = 120, None
         for a in sys.argv[3:]:

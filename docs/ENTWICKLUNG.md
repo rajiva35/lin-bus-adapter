@@ -11,6 +11,7 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   main.cpp                    app_main: LIN zuerst, dann WLAN/MQTT, Main-Loop-Task (Core 1)
   truma_bridge.*              Zustände ↔ Topics, Befehle ↔ Truma-Actions (kein ESP-IDF nötig, host-testbar)
   truma_bridge_discovery.cpp  HA-Discovery des Truma-Geräts (Slave)
+  truma_rs485.*               RS485-Schnittstelle der iNet Box (`CS` Slave 1): Schnappschuss der Statusframes zum Lesen, Warteschlange der Schreibwünsche für die Hauptschleife (host-testbar)
   adapter_discovery.*         HA-Discovery des Adapter-Geräts (inkl. OTA-Entities mit ota.mqtt), gemeinsam für den Slave mit `inetbox` (TrumaBridge) und alle übrigen Fälle (MasterMqtt: Master, passiver Slave, Alde-Beobachter)
   adapter_identity.*          Kennung mit id.suffix (Base-Topic, Node-ID, Gerätename, Client-ID, Hostname), Suffix-Prüfung, host-testbar
   adapter_commands.h          Befehle an den Adapter selbst über MQTT (OTA-Button): nur "PRESS", nie retained, Ausführung in der Main-Loop
@@ -19,7 +20,7 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   mqtt_esp.*, wifi.*          Anbindung an esp-mqtt / WLAN+SNTP (wiederholt start-/stoppbar, SNTP sperrbar)
   net_control.*               WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), host-testbar
   clock_ctl.*                 Uhr: Zeit setzen, Richtung CP Plus → ESP (clock.from_cp), host-testbar
-  rs485_commands.*            RS485-Befehle CW (WLAN), CO (OTA), Ct (Uhr), CR (Neustart), CP (Pin-Debugger), CL (Busfehler), CM (Master-Geräte)
+  rs485_commands.*            RS485-Befehle CW (WLAN), CO (OTA), Ct (Uhr), CR (Neustart), CP (Pin-Debugger), CL (Busfehler), CM (Master-Geräte), CS (Slave-Geräte)
   pin_control.*, pin_hw.*     Pin-Debugger: Logik (host-testbar, Schutzliste, Pull/Pegel) und ESP-IDF-GPIO-Anbindung; Konsole `pin`, RS485 `CP`
   boot_guard.*, boot_store_nvs.*  Start-Schutz: Zähler der Fehlstarts (host-testbar) und NVS-Speicher (`lba_boot`/`cnt`), Safe Mode
   ota_update.*                OTA-Updater (nur Pull per HTTPS, Rollback-Bestätigung)
@@ -36,13 +37,13 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   lin_observer.*, lin_observer_port.cpp                Observer: Byte-Abgriff -> Ringpuffer -> Parser -> Log-Zeilen und Frame-Sink; Lese-Task ohne Slave-Gerät, mit Antwort-Zweig für den Debug-Slave (`lin_responder_rx_start`)
   (components/lin_slave) lin_responder.*             Debug-Slave: Header erkennen (Break, Sync, PID), feste Antworten mit Prüfsumme, Echo-Prüfung; reine Logik (host-getestet)
   master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein
-  master_device_rs485.h       `Rs485Device`: RS485-Schnittstelle eines Master-Geräts (Funktionen lesen/schreiben, Schreibstatus), allgemein
+  rs485_device.h              `Rs485Device`: RS485-Schnittstelle eines Geräts (Funktionen lesen/schreiben, Schreibstatus), allgemein für Master- und Slave-Geräte (`CM`, `CS`)
   dometic_proto.*             Dometic-Kühlschrank, Protokoll als reine Funktionen (host-testbar)
   dometic_fridge.*, dometic_discovery.cpp  Dometic-Kühlschrank: Gerät (Status lesen, Schreiben mit SYNC-Impuls, MQTT) und HA-Discovery
   dometic_absorber*.*         Dometic-Absorber RM 10 (`dom_rm10`, nur lesen): Protokoll, Gerät, HA-Discovery
   thetford_proto.*, thetford_fridge.*, thetford_discovery.cpp  Thetford T2000/N4000 (`thet_t2000`, `thet_n4000`): Protokoll, Gerät, HA-Discovery
   alde_proto.*, alde_ci.*, alde_discovery.cpp  Alde-Heizung am CI-Bus als Master-Device (`alde_3020`, `alde_3030p`)
-  alde_bus.*, alde_bus_mqtt.*  Alde-Beobachter: Dekoder des internen 9600-Baud-Busses (reine Funktionen) und Gerät (Werte, Verfügbarkeit, HA-Entities unter `<base>/slave/<id>/…`)
+  alde_bus.*, alde_bus_mqtt.*  Alde-Beobachter: Dekoder des internen 9600-Baud-Busses (reine Funktionen) und Gerät (Werte, Verfügbarkeit, HA-Entities unter `<base>/slave/<id>/…`, RS485 `CS`, Zustand hinter einem Mutex)
   lin_edge.*, lin_edge_port.*, alde_tap.*  Beobachter-Eingang am Pin (`alde.tap_pin`, Master-Rolle): Flanken -> Bytes, ESP-Interrupt und Task, Pin-Prüfung
 partitions.csv                4 MB: nvs, otadata, phy_init, ota_0, ota_1 (je 0x1F0000 = 1984 KB)
 components/truma_inetbox/     LIN-Kern + Truma-Anwendungsschicht aus havanti/esphome-truma (tools/update-external.sh), unverändert

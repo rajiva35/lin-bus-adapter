@@ -54,6 +54,9 @@ struct SlaveDeviceDesc {
   const char *version;  // Version des Geräte-Codes
   SlaveProfile profile;
   SlaveKind kind = SlaveKind::TX_STACK;
+  // RS485-Schnittstelle (Befehl CS, rs485_device.h): feste Adresse 1..14 (0 = keine), je Tabelle eindeutig und für alle Zeit unverändert (Clients verlassen sich darauf).
+  // Anders als beim Master gibt es keinen Hook: die Instanz eines Slave-Geräts entsteht in main.cpp und wird dort unter dieser Adresse angemeldet.
+  uint8_t rs485_id = 0;
 };
 
 using SlaveTable = std::vector<const SlaveDeviceDesc *>;

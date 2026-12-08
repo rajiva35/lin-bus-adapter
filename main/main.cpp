@@ -128,7 +128,15 @@ struct Rs485Dev {
   uint8_t id;  // feste Adresse für #:CM (MasterDeviceDesc::rs485_id)
   Rs485Device *dev;
 };
+static std::vector<Rs485Dev> s_rs485_slaves;       // aktive Slave-Geräte mit RS485-Schnittstelle (#:CS), gefüllt wie s_rs485_devices; höchstens eines
 static std::vector<Rs485Dev> s_rs485_devices;  // aktive Master-Geräte mit RS485-Schnittstelle (vor dem Start des RS485-Ports gefüllt, danach nur gelesen)
+// Feste RS485-Adresse (#:CS) des Slave-Geräts mit dieser Kennung, 0 = keine (SlaveDeviceDesc::rs485_id)
+static uint8_t slave_rs485_id(const std::string &id) {
+  for (const SlaveDeviceDesc *d : slave_device_table())
+    if (d != nullptr && id == d->id)
+      return d->rs485_id;
+  return 0;
+}
 static MasterSelection s_master_boot_sel;          // Auswahl der Master-Geräte beim Start (master_registry.h)
 static MasterCommandContext s_master_cmd;          // Befehl "master"
 static lin::LinResponder s_responder;               // Debug-Slave (dbg_slave): Tabelle der festen Antworten
@@ -947,6 +955,8 @@ extern "C" void app_main(void) {
   if (s_slave_inetbox) {
     static TrumaBridge bridge(s_app, &s_transport, cfg);
     s_bridge = &bridge;
+    if (const SlaveDeviceDesc *sd = s_slave_boot_sel.active_device(); sd != nullptr && sd->rs485_id != 0)
+      s_rs485_slaves.push_back({sd->rs485_id, bridge.rs485()});  // #:CS, vor dem Start des RS485-Ports
     bridge.set_clock_control(s_clock);
     if (ota_mqtt)
       bridge.set_adapter_commands(&s_adapter_cmds);
@@ -1003,6 +1013,8 @@ extern "C" void app_main(void) {
             s_tap_pin = tap_pin;
             s_tap_id = ad->id;
             s_alde_fault_on = true;
+            if (const uint8_t rid = slave_rs485_id(ad->id); rid != 0)
+              s_rs485_slaves.push_back({rid, s_alde_bus});  // #:CS (Beobachter am Pin in der Master-Rolle)
             s_master_mqtt->add_device(ad->id, s_alde_bus, []() { return s_alde_bus->bus_fault(); }, "slave");
             ESP_LOGI(TAG, LBA_T_MAIN_ALDE_TAP_START, ad->id, tap_pin, is3030 ? "8N1" : "8N2");
           } else {
@@ -1017,6 +1029,8 @@ extern "C" void app_main(void) {
       s_alde_bus = new AldeBusDevice(ac, rx->id, rx->name, rx->version, v, []() { return (uint32_t) (esp_timer_get_time() / 1000); });
       s_obs.set_frame_sink([](const lin::ObservedFrame &f) { s_alde_bus->on_frame(f); });
       s_alde_fault_on = true;
+      if (rx->rs485_id != 0)
+        s_rs485_slaves.push_back({rx->rs485_id, s_alde_bus});  // #:CS
       s_master_mqtt->add_device(rx->id, s_alde_bus, []() { return s_alde_bus->bus_fault(); }, "slave");
     }
     if (ota_mqtt)
@@ -1273,6 +1287,19 @@ extern "C" void app_main(void) {
     env.master_mask = []() -> uint16_t {
       uint16_t mask = 0;
       for (const auto &m : s_rs485_devices)
+        mask = static_cast<uint16_t>(mask | (1u << m.id));
+      return mask;
+    };
+    // Slave-Geräte (CS): inetbox oder Alde-Beobachter (s_rs485_slaves wird beim Aufbau der Geräte gefüllt, bevor der Port startet)
+    env.slave_find = [](uint8_t id) -> Rs485Device * {
+      for (const auto &m : s_rs485_slaves)
+        if (m.id == id)
+          return m.dev;
+      return nullptr;
+    };
+    env.slave_mask = []() -> uint16_t {
+      uint16_t mask = 0;
+      for (const auto &m : s_rs485_slaves)
         mask = static_cast<uint16_t>(mask | (1u << m.id));
       return mask;
     };

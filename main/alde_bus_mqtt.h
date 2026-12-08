@@ -14,16 +14,21 @@
 // Alles läuft in der Main-Loop: on_frame (Frame-Sink des Observers) und collect (MasterMqtt::loop) sind nicht nebenläufig.
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <vector>
 
 #include "adapter_discovery.h"
 #include "alde_bus.h"
 #include "master_device_mqtt.h"
+#include "rs485_device.h"
 
 namespace lin_bus_adapter {
 
-class AldeBusDevice : public MqttDevice {
+// RS485 (Befehl CS, Adressen 2 = alde_3020, 3 = alde_3030p): nur lesen. Funktion 0x10 + Feldnummer (alde_bus.h) liefert den letzten Wert des Feldes, 0x1F die Gültigkeitsmaske
+// (Bit n = Feld n hat einen Wert). Ein Feld, das das Modell nicht liefert: Funktion unbekannt; ohne Wert oder bei stillem Bus (alive() false): OFFLINE.
+// Threads: on_frame/collect laufen in der Main-Loop, die Rs485Device-Methoden im RS485-Task; der Zustand liegt hinter mu_.
+class AldeBusDevice : public MqttDevice, public Rs485Device {
  public:
   static constexpr uint32_t kStaleMs = 30000;      // der Bus gilt als still, wenn so lange kein gültiger Frame kam (der Plan wiederholt sich alle 388 ms)
   static constexpr uint32_t kMinPublishMs = 1000;  // Mindestabstand zweier Zustandsnachrichten
@@ -38,15 +43,25 @@ class AldeBusDevice : public MqttDevice {
   void on_command(const std::string &, const std::string &) override {}
   void collect(bool full, std::vector<MqttOut> *out) override;
 
-  bool has(alde_bus::Field f) const { return has_[(size_t) f]; }
-  int32_t value(alde_bus::Field f) const { return val_[(size_t) f]; }
+  bool has(alde_bus::Field f) const;
+  int32_t value(alde_bus::Field f) const;
   bool alive() const;  // zuletzt vor weniger als kStaleMs ein gültiger Frame (Zeit aus NowFn)
   // Busfehler: seit kStaleMs kein gültiger Frame (vor dem ersten Frame: seit dem Start). Gegenstück zu alive(), aber mit Frist ab Start (alive() ist vor dem ersten Frame false).
   bool bus_fault() const;
 
   std::string root() const { return cfg_.base_topic + "/slave/" + id_; }
 
+  // Rs485Device
+  bool rs485_online() const override { return alive(); }
+  bool rs485_bus_fault() const override { return bus_fault(); }
+  uint8_t rs485_write_state() const override { return RS485_WS_IDLE; }
+  uint8_t rs485_read(uint8_t fn, uint16_t *value) override;
+  uint8_t rs485_write(uint8_t fn, uint8_t value) override;
+
  private:
+  bool alive_() const;       // ohne Sperre (mu_ muss gehalten werden)
+  bool bus_fault_() const;
+  mutable std::mutex mu_;    // Werte, Zeitstempel und Merker (Main-Loop und RS485-Task)
   AdapterDiscoveryConfig cfg_;
   std::string id_, name_, version_;
   alde::Variant variant_;
