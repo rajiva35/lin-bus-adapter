@@ -418,7 +418,7 @@
 #define LBA_T_SLAVE_LIST_LINE "  Leitung: %s"
 #define LBA_T_SLAVE_LIST_STATE "  Zustand: %s"
 #define LBA_T_SLAVE_LIST_KEY "  Einstellung: %s (an/aus, wirkt nach Neustart; nur über die USB-Konsole)"
-#define LBA_T_SLAVE_RESP_STATS "gesendet %lu, andere IDs %lu, falsche PID %lu, Echo-Fehler %lu, längste Zeit PID bis Senden %lu µs"
+#define LBA_T_SLAVE_RESP_STATS "gesendet %lu, Echo ok %lu / fehlt %lu / abweichend %lu, andere IDs %lu, falsche PID %lu, längste Zeit PID bis Senden %lu µs"
 #define LBA_T_SLAVE_RESP_LIST_NONE "Keine Antworten gesetzt (slave resp set <id> <bytes>)"
 #define LBA_T_SLAVE_RESP_LIST_LINE "  0x%02X  %s"
 #define LBA_T_SLAVE_RESP_LIST_TITLE "%u Antwort(en):"

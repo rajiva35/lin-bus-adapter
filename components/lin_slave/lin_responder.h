@@ -11,7 +11,7 @@
 // Ablauf: 00 (Break), 55 (Sync), PID mit gültiger Parität. Steht die ID in der Tabelle, liefert on_byte() bei der PID die Antwort (Daten und
 // Prüfsumme) zurück. LIN ist eine Einzeldraht-Leitung: die eigene Antwort kommt als Echo auf dem Empfang zurück. Die nächsten n Bytes gelten deshalb
 // als Echo (sie werden verglichen und nicht als neuer Header gedeutet). Bleibt das Echo aus (Lücke > 3 Bytezeiten, gerechnet ab on_sent()), zählt das als
-// Echo-Fehler, und das Byte wird wieder als Bus-Byte ausgewertet.
+// echo_missing, und das Byte wird wieder als Bus-Byte ausgewertet; ein abweichendes Echo zählt als echo_mismatch, ein vollständiges als echo_ok.
 // Grenzen: Die Folge 00 55 <gültige PID einer Tabellen-ID> kann in Nutzdaten eines fremden Frames stehen und würde dann beantwortet; ohne
 // Break-Ereignis (nur Bytes) ist das nicht auszuschließen, im Prüfstand aber unwahrscheinlich. Die Tabelle gilt nur für Frames, die der Slave sendet
 // (der Master liest): Sendet der Master auf derselben ID selbst Daten, kollidiert die Antwort mit ihnen (Echo-Fehler).
@@ -38,7 +38,9 @@ class LinResponder {
     uint32_t responses = 0;     // gesendete Antworten
     uint32_t no_entry = 0;      // Header einer ID ohne Eintrag (gehört einem anderen Slave)
     uint32_t bad_pid = 0;       // Header mit falscher Parität
-    uint32_t echo_errors = 0;   // Echo fehlt oder weicht ab (Kollision, kein Echo)
+    uint32_t echo_ok = 0;        // eigene Antwort vollständig und unverändert als Echo zurückgekommen
+    uint32_t echo_missing = 0;   // Echo blieb aus oder kam zu spät (Lücke > 3 Bytezeiten): kein Echo auf RX, oder der Treiber liefert die Bytes verspätet aus
+    uint32_t echo_mismatch = 0;  // Echo weicht ab (Kollision mit einem anderen Sender)
     uint32_t max_latency_us = 0;  // längste Zeit von der PID bis zum Start des Sendens (vom Port gemeldet)
   };
 

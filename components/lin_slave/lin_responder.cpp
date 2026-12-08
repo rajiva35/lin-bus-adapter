@@ -87,16 +87,18 @@ size_t LinResponder::on_byte(uint8_t b, uint32_t t_us, uint8_t out[kMaxFrame]) {
 
   if (st_ == St::ECHO) {
     if (gap > gap_us_) {  // Echo bleibt aus: Fehler, dieses Byte ist ein Bus-Byte
-      stats_.echo_errors++;
+      stats_.echo_missing++;
       st_ = St::IDLE;
     } else {
       if (b != echo_[echo_pos_]) {  // Kollision: aufgeben, bis der nächste Break kommt
-        stats_.echo_errors++;
+        stats_.echo_mismatch++;
         st_ = St::IDLE;
         return 0;
       }
-      if (++echo_pos_ >= echo_n_)
+      if (++echo_pos_ >= echo_n_) {
+        stats_.echo_ok++;
         st_ = St::IDLE;
+      }
       return 0;
     }
   }

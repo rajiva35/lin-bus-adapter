@@ -37,6 +37,18 @@ void rx_task(void *arg) {
 
 constexpr UBaseType_t kResponderPriority = 24;  // wie der LIN-Event-Task des Slave-Stacks: die Antwort darf nicht hinter anderen Tasks warten
 
+// Der Treiber legt empfangene Bytes erst in den Ringpuffer, wenn der FIFO-Schwellwert erreicht ist oder die Leitung so lange still ist. IDF-Standard: Schwelle 120 und
+// Timeout 10 Zeichen. Die Bytes kommen dann gebündelt und verspätet an (bei 9600 Baud rund 11 ms nach dem letzten Byte): Die Zeitstempel des Beobachters stimmen nicht
+// (Lücken, "no answer" trotz pünktlicher Antwort, Frames verschmelzen), und eine Antwort des Debug-Slaves käme zu spät (derselbe Befund wie beim Master, siehe
+// lin_master.cpp: RX_TIMEOUT_SYMBOLS, RX_FULL_THRESHOLD). Mit 1 und 1 wird jedes Byte sofort ausgeliefert. Gilt für beide Lese-Tasks (Beobachter und Debug-Slave).
+constexpr uint8_t kRxTimeoutSymbols = 1;
+constexpr int kRxFullThreshold = 1;
+
+void set_rx_delivery(int uart_num) {
+  uart_set_rx_timeout((uart_port_t) uart_num, kRxTimeoutSymbols);
+  uart_set_rx_full_threshold((uart_port_t) uart_num, kRxFullThreshold);
+}
+
 struct RespCtx {
   int port;
   LinObserverTapFn tap;
@@ -67,12 +79,14 @@ void responder_task(void *arg) {
 bool lin_responder_rx_start(int uart_num, LinObserverTapFn tap, void *ctx, lin::LinResponder *resp) {
   static RespCtx rc;  // lebt bis zum Neustart (es läuft höchstens ein Lese-Task)
   rc = RespCtx{uart_num, tap, ctx, resp};
+  set_rx_delivery(uart_num);
   return xTaskCreatePinnedToCore(responder_task, kTaskLinObsRx.name, kTaskLinObsRx.stack, &rc, kResponderPriority, &s_rx_task, 0) == pdPASS;
 }
 
 bool lin_observer_rx_start(int uart_num, LinObserverTapFn tap, void *ctx) {
   static RxCtx rx;  // lebt bis zum Neustart (es läuft höchstens ein Observer-Task)
   rx = RxCtx{uart_num, tap, ctx};
+  set_rx_delivery(uart_num);
   return xTaskCreatePinnedToCore(rx_task, kTaskLinObsRx.name, kTaskLinObsRx.stack, &rx, kRxPriority, &s_rx_task, 0) == pdPASS;
 }
 

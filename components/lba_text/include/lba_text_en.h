@@ -418,7 +418,7 @@
 #define LBA_T_SLAVE_LIST_LINE "  line: %s"
 #define LBA_T_SLAVE_LIST_STATE "  state: %s"
 #define LBA_T_SLAVE_LIST_KEY "  setting: %s (on/off, takes effect after reboot; USB console only)"
-#define LBA_T_SLAVE_RESP_STATS "answered %lu, other ids %lu, bad PID %lu, echo errors %lu, longest PID to send %lu us"
+#define LBA_T_SLAVE_RESP_STATS "answered %lu, echo ok %lu / missing %lu / differs %lu, other ids %lu, bad PID %lu, longest PID to send %lu us"
 #define LBA_T_SLAVE_RESP_LIST_NONE "No responses set (slave resp set <id> <bytes>)"
 #define LBA_T_SLAVE_RESP_LIST_LINE "  0x%02X  %s"
 #define LBA_T_SLAVE_RESP_LIST_TITLE "%u response(s):"

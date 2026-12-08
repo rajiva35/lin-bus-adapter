@@ -143,7 +143,8 @@ void resp_command(Console *con, SlaveCommandContext *c, const std::vector<std::s
       }
     }
     const auto s = c->responder->stats();
-    snprintf(b, sizeof(b), LBA_T_SLAVE_RESP_STATS, (unsigned long) s.responses, (unsigned long) s.no_entry, (unsigned long) s.bad_pid, (unsigned long) s.echo_errors,
+    snprintf(b, sizeof(b), LBA_T_SLAVE_RESP_STATS, (unsigned long) s.responses, (unsigned long) s.echo_ok, (unsigned long) s.echo_missing, (unsigned long) s.echo_mismatch, (unsigned long) s.no_entry,
+             (unsigned long) s.bad_pid,
              (unsigned long) s.max_latency_us);
     con->print(out + "\n" + b);
   } else {

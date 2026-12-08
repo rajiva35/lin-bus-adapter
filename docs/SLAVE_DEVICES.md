@@ -138,14 +138,14 @@ slave resp clear                                 alle entfernen
 slave resp list                                  alle Antworten und die Zähler (auch: slave resp)
 ```
 
-`slave resp list` zeigt am Ende die Zähler: gesendete Antworten, Header anderer IDs, Header mit falscher Parität, **Echo-Fehler** und die **längste Zeit von der PID bis zum Sendebeginn**.
+`slave resp list` zeigt am Ende die Zähler: gesendete Antworten, Header anderer IDs, Header mit falscher Parität, das **Echo** (`ok` / `fehlt` / `abweichend`) und die **längste Zeit von der PID bis zum Sendebeginn**. Diese Zeit zählt ab dem Moment, in dem der Task die PID liest; eine Verzögerung im UART-Treiber davor enthält sie nicht.
 
 **Ablauf und Grenzen**
 
 * Der Lese-Task erkennt Break (als Byte `0x00`), Sync `0x55` und eine PID mit gültiger Parität. Steht die ID in der Tabelle, sendet er Daten und Prüfsumme sofort. Header anderer IDs bleiben unbeantwortet (sie gehören einem anderen Slave).
-* LIN ist eine Einzeldraht-Leitung: Die eigene Antwort kommt als **Echo** zurück und wird mit dem Gesendeten verglichen. Weicht es ab (Kollision) oder fehlt es, zählt ein Echo-Fehler.
+* LIN ist eine Einzeldraht-Leitung: Die eigene Antwort kommt als **Echo** zurück und wird mit dem Gesendeten verglichen. Weicht es ab (Kollision), zählt `abweichend`. Bleibt es aus oder kommt es zu spät (Lücke über 3 Bytezeiten), zählt `fehlt`: Entweder liefert der Bustreiber kein Echo auf RX, oder der UART-Treiber liefert die Bytes verspätet aus (RX-Timeout, siehe unten).
 * Die Tabelle gilt nur für Frames, die der Slave sendet (der Master liest). Sendet der Master auf derselben ID selbst Daten, kollidiert die Antwort mit ihnen.
 * Weil nur Bytes ankommen (kein Break-Ereignis), kann die Folge `00 55 <gültige PID einer Tabellen-ID>` auch in den Nutzdaten eines fremden Frames stehen und würde beantwortet. Am Prüfstand ist das unwahrscheinlich.
-* **Zeitverhalten:** Die Antwort muss kurz nach der PID beginnen. Bei 9600 Baud und 8 Datenbytes bleiben nach Header und Antwort rechnerisch etwa 5 ms bis zur maximalen Frame-Zeit. Der Task läuft mit hoher Priorität (24); den tatsächlichen Wert zeigt die längste Zeit in `slave resp list`. Sie ist
+* **Zeitverhalten:** Die Antwort muss kurz nach der PID beginnen. Bei 9600 Baud und 8 Datenbytes bleiben nach Header und Antwort rechnerisch etwa 5 ms bis zur maximalen Frame-Zeit. Der Task läuft mit hoher Priorität (24), und der UART-Treiber liefert jedes Byte sofort aus (FIFO-Schwelle 1, RX-Timeout 1 Zeichen; mit den IDF-Standardwerten käme die PID rund 10 Zeichen zu spät). Den tatsächlichen Wert zeigt die längste Zeit in `slave resp list`. Sie ist
   nur am Gerät zu messen.
 * **Hardware:** Der Slave-Adapter läuft in der Slave-Rolle (IO27 hochohmig, keine Master-Beschaltung), die Master-Beschaltung des Busses liefert der Master-Adapter (IO27 High, siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)). Der Bustreiber des Slave-Adapters bleibt wach, damit er mitlesen und senden kann.

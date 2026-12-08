@@ -28,7 +28,7 @@ sind, stehen in [CONFIG.md](CONFIG.md).
 | `cfg …` | Laufzeit-Konfiguration, siehe Abschnitt 4 |
 | `lin …` | LIN-Master, siehe Abschnitt 3 (nur im Master-Betrieb) |
 | `slave` / `slave list <id>` | **Slave-Devices** der Firmware (Kennung, feste LIN-Leitung, Zustand; mit `<id>` auch die Einstellung). Beide Rollen. Siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md) |
-| `slave resp set <id> <byte> […]` / `del <id>` / `clear` / `list` | **feste Antworten des Debug-Slaves** (`dev.dbg_slave`, Rolle Slave): Er antwortet auf den Header der ID mit diesen Daten (1 bis 8 Bytes hex), damit sich ein Master ohne echtes Gerät entwickeln lässt. `list` zeigt die Tabelle und die Zähler (Echo-Fehler, längste Zeit PID bis Senden). Nur im RAM. Siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md), Abschnitt 7 |
+| `slave resp set <id> <byte> […]` / `del <id>` / `clear` / `list` | **feste Antworten des Debug-Slaves** (`dev.dbg_slave`, Rolle Slave): Er antwortet auf den Header der ID mit diesen Daten (1 bis 8 Bytes hex), damit sich ein Master ohne echtes Gerät entwickeln lässt. `list` zeigt die Tabelle und die Zähler (Echo ok/fehlt/abweichend, längste Zeit PID bis Senden). Nur im RAM. Siehe [SLAVE_DEVICES.md](SLAVE_DEVICES.md), Abschnitt 7 |
 | `master` / `master list <id>` | **Master-Devices** der Firmware (Kennung, feste LIN-Konfiguration, Frame-IDs, Zustand; mit `<id>` auch Einstellung und Scheduler-Zähler). Beide Rollen. Siehe [MASTER_DEVICES.md](MASTER_DEVICES.md) |
 
 ## 2a. Pin-Debugger (`pin`)
@@ -155,7 +155,7 @@ NVS-Namespace `lba_role` (`role set …`). Die RS485-Baudrate ist fest.
    `log level info` kommen sie wieder. Beim Start meldet die Firmware, dass der Observer aktiv ist.
 
 Neben einem aktiven Slave-Gerät (z. B. `dev.inetbox` an) benutzt der Observer die Einstellungen des Geräts; `slave.baud`, `slave.stop` und `slave.checksum`
-gelten dann nicht. Ausnahme: Der Debug-Slave (`dev.dbg_slave`) hat kein festes Profil und benutzt diese Werte. Beschreibung der Ausgabe: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md).
+gelten dann nicht. Ausnahme: Der Debug-Slave (`dev.dbg_slave`) hat kein festes Profil und benutzt diese Werte. Der Lese-Task stellt den UART-Treiber so ein, dass jedes Byte sofort ausgeliefert wird (FIFO-Schwelle 1, RX-Timeout 1 Zeichen); mit den IDF-Standardwerten kämen die Bytes gebündelt und verspätet an, und die Zeitstempel und Lücken im Log stimmten nicht. Beschreibung der Ausgabe: [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md).
 
 ### WLAN, MQTT, OTA ein- und ausschalten
 

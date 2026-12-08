@@ -135,14 +135,14 @@ slave resp clear                                 remove all
 slave resp list                                  all responses and the counters (also: slave resp)
 ```
 
-`slave resp list` ends with the counters: responses sent, headers of other ids, headers with wrong parity, **echo errors** and the **longest time from the PID to the start of sending**.
+`slave resp list` ends with the counters: responses sent, headers of other ids, headers with wrong parity, the **echo** (`ok` / `missing` / `differs`) and the **longest time from the PID to the start of sending**. This time counts from the moment the task reads the PID; a delay in the UART driver before that is not included.
 
 **Behaviour and limits**
 
 * The read task detects the break (as byte `0x00`), sync `0x55` and a PID with valid parity. If the id is in the table it sends data and checksum immediately. Headers of other ids stay unanswered (they belong to another slave).
-* LIN is a single-wire line: the own response comes back as **echo** and is compared with what was sent. If it differs (collision) or is missing, an echo error is counted.
+* LIN is a single-wire line: the own response comes back as **echo** and is compared with what was sent. If it differs (collision), `differs` is counted. If it fails to appear or arrives too late (gap above 3 byte times), `missing` is counted: either the bus driver provides no echo on RX, or the UART driver delivers the bytes late (RX timeout, see below).
 * The table only applies to frames the slave sends (the master reads). If the master itself sends data on the same id, the response collides with it.
 * Since only bytes arrive (no break event), the sequence `00 55 <valid PID of a table id>` can also appear in the payload of a foreign frame and would be answered. On a test bench this is unlikely.
-* **Timing:** the response must start shortly after the PID. At 9600 baud and 8 data bytes roughly 5 ms remain after header and response up to the maximum frame time. The task runs at high priority (24); the actual value is shown by the longest time in `slave resp list`. It can only be
+* **Timing:** the response must start shortly after the PID. At 9600 baud and 8 data bytes roughly 5 ms remain after header and response up to the maximum frame time. The task runs at high priority (24), and the UART driver delivers every byte immediately (FIFO threshold 1, RX timeout 1 character; with the IDF defaults the PID would arrive about 10 characters too late). The actual value is shown by the longest time in `slave resp list`. It can only be
   measured on the device.
 * **Hardware:** the slave adapter runs in the slave role (IO27 high-impedance, no master circuitry), the master circuitry of the bus is provided by the master adapter (IO27 high, see [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)). The bus driver of the slave adapter stays awake so that it can listen and send.
