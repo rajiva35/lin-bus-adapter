@@ -227,7 +227,10 @@ void FrameParser::feed(uint8_t b, uint32_t t) {
 }
 
 void FrameParser::tick(uint32_t now_us) {
-  if (in_frame_ && (uint32_t) (now_us - t_last_) > idle_us_)
+  // Mit Vorzeichen rechnen: now_us kann etwas VOR dem Zeitstempel des letzten Bytes liegen (der Aufrufer nimmt die Zeit, bevor er die Bytes aus dem Ring holt,
+  // und der Lese-Task legt währenddessen neue Bytes mit späterem Zeitstempel hinein). Ohne Vorzeichen wäre die Differenz riesig und der Frame würde mitten
+  // in der Antwort als "partial data received" abgeschlossen. Der Zähler darf überlaufen (Differenzen unter 35 Minuten).
+  if (in_frame_ && (int32_t) (now_us - t_last_) > (int32_t) idle_us_)
     finish();
 }
 
