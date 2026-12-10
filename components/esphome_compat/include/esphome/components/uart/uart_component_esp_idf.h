@@ -34,6 +34,11 @@ class IDFUARTComponent : public UARTComponent, public Component {
   uint8_t get_hw_serial_number() { return this->uart_num_; }
   // MQTT-Projekt: UART-Nummer wird explizit gewählt (UART0 ist die Konsole). Vor setup() aufrufen.
   void set_uart_num(uart_port_t uart_num) { this->uart_num_ = uart_num; }
+  // MQTT-Projekt: Tiefe der Event-Queue des UART-Treibers (Standard 20). Der Slave-Stack (LinBusListener) holt die Events ab und braucht sie (BREAK).
+  // Wer die Bytes nur mit uart_read_bytes() liest (Observer, Debug-Slave), muss 0 setzen: Eine Queue, die niemand leert, ist nach 20 Events voll, und der
+  // Treiber meldet dann bei jedem weiteren Event aus der Unterbrechung heraus "UART event queue full" (Log-Stufe Verbose). Die Ausgabe dort blockiert
+  // die Unterbrechung so lange, dass der Debug-Slave nicht mehr rechtzeitig antwortet. Mit 0 legt der Treiber keine Queue an. Vor setup() aufrufen.
+  void set_event_queue_size(int size) { this->event_queue_size_ = size < 0 ? 0 : size; }
 
   // MQTT-Projekt: Byte-Abgriff für den Observer. Jedes Byte, das der Leser (Slave-Kern) aus dem UART-Treiber holt, wird zusätzlich an
   // fn(ctx, Bytes, Anzahl, esp_timer-Zeit in µs, untere 32 Bit) gemeldet. fn muss kurz sein und darf nicht blockieren (der Aufruf läuft im
@@ -52,6 +57,7 @@ class IDFUARTComponent : public UARTComponent, public Component {
   uart_port_t uart_num_{UART_NUM_MAX};
   // LinBusListener::uartEventTask_ waits for this to become non-null, so it must start as nullptr.
   volatile QueueHandle_t uart_event_queue_{nullptr};
+  int event_queue_size_{20};  // Tiefe der Event-Queue (0 = keine, uart_event_queue_ bleibt nullptr)
   uart_config_t get_config_();
 
   bool has_peek_{false};

@@ -17,8 +17,6 @@ namespace uart {
 static const char *const TAG = "uart.idf";
 // RX flow-control threshold (IDF default UART_FIFO_LEN - 6); hardware flow control itself is off.
 static constexpr uint8_t UART_RX_FLOW_CTRL_THRESH = 122;
-// Depth of the driver event queue handed to uart_driver_install().
-static constexpr int UART_EVENT_QUEUE_SIZE = 20;
 // Blocking read timeout; LIN bytes arrive within a few ms or not at all.
 static constexpr uint32_t UART_READ_TIMEOUT_MS = 20;
 
@@ -91,7 +89,8 @@ void IDFUARTComponent::setup() {
                             0,  // UART TX ring buffer size.
                                 // If set to zero, driver will not use TX buffer, TX function will block task until all
                                 // data have been sent out.
-                            UART_EVENT_QUEUE_SIZE, const_cast<QueueHandle_t *>(&this->uart_event_queue_), 0);
+                            this->event_queue_size_,  // 0: no event queue (the reader only uses uart_read_bytes(), see set_event_queue_size())
+                            this->event_queue_size_ > 0 ? const_cast<QueueHandle_t *>(&this->uart_event_queue_) : nullptr, 0);
   if (err != ESP_OK) {
     ESP_LOGW(TAG, "uart_driver_install failed: %s", esp_err_to_name(err));
     this->mark_failed();

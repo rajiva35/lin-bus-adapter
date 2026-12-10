@@ -300,6 +300,7 @@ static void start_rx_uart(lin::FrameChecksum cs, uint32_t baud, uint8_t stop, li
   s_uart->set_data_bits(8);
   s_uart->set_parity(uart::UART_CONFIG_PARITY_NONE);
   s_uart->set_rx_buffer_size(512);
+  s_uart->set_event_queue_size(0);  // die Bytes kommen nur über uart_read_bytes(), niemand leert eine Event-Queue (sonst "UART event queue full", siehe uart_component_esp_idf.h)
   s_uart->setup();
 #if CONFIG_LBA_LIN_CS_PIN >= 0
   s_cs_pin.digital_write(true);  // ein schlafender Bustreiber würde auch das Mitlesen stoppen
