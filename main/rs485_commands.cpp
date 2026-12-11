@@ -40,7 +40,7 @@ bool fail_cp_status(std::vector<uint8_t> &r, uint8_t reason) {
   return true;
 }
 
-// Fehler eines CM- oder CS-Befehls: <Grund> <Master> <Funktion> 0x00 0x27, gleiche Länge wie der Erfolg (5 Byte). Master und Funktion sind das Echo der Anfrage.
+// Fehler eines CM- oder CS-Befehls: <Grund> <Master> <Funktion> 0x00 0x1B, gleiche Länge wie der Erfolg (5 Byte). Master und Funktion sind das Echo der Anfrage.
 bool fail_cm(std::vector<uint8_t> &r, uint8_t reason, uint8_t master, uint8_t fn) {
   r = {reason, master, fn, RS485_FILL, RS485_ERR};
   return true;
@@ -59,7 +59,7 @@ uint8_t pin_reason(PinResult p) {
 // Ein Wert ist bei diesen Befehlen nie erlaubt (Wert 0 = keiner, auch "#:CW>0#" ist ok).
 bool no_value(const Rs485Command &c) { return c.value == 0; }
 
-// Status-Antwort: <Status> <Prozent> 0x13. Direkt nach dem Start zeigt der Zustand noch den letzten Lauf (IDLE/FAILED), obwohl der
+// Status-Antwort: <Status> <Prozent> 0x0D. Direkt nach dem Start zeigt der Zustand noch den letzten Lauf (IDLE/FAILED), obwohl der
 // Updater schon belegt ist: dann gilt RECEIVING ohne Fortschritt.
 bool ota_reply(std::vector<uint8_t> &r, const Rs485OtaInfo &i) {
   OtaState st = i.status.state;
@@ -87,11 +87,12 @@ bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::f
       return fail_cm(r, RS485_R_BAD_PARAM, m, fn);
     if (fn != 0)
       return fail_cm(r, RS485_R_FUNC_UNKNOWN, m, fn);
-    const uint16_t mask = mask_fn ? mask_fn() : 0;
+    const uint16_t mask = mask_fn ? static_cast<uint16_t>(mask_fn() & ~(1u << kRs485AddrReserved)) : 0;
     r = {0, 0, static_cast<uint8_t>(mask >> 8), static_cast<uint8_t>(mask), RS485_OK};
     return true;
   }
-  Rs485Device *dev = find ? find(m) : nullptr;
+  // Adresse 13 gibt es nie: Eine Erfolgsantwort mit Daten begänne mit 0x0D (= RS485_OK), und der Master läse sie als "Erfolg ohne Daten".
+  Rs485Device *dev = (m == kRs485AddrReserved || !find) ? nullptr : find(m);
   if (dev == nullptr)
     return fail_cm(r, RS485_R_MASTER_UNKNOWN, m, fn);
   if (write) {

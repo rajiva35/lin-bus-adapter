@@ -201,7 +201,7 @@ A boot counter protects against a configuration that makes the adapter crash per
 * **Repair:** in safe mode `cfg load` shows the saved values (loads them into RAM, effective only after the next restart, invalid values are reported).
   Fix the wrong value with `cfg set`, `cfg save` (writes only the changed keys), `reboot`. Or `factory-reset confirm` for everything. `role set` saves the role in
   safe mode too. Outside safe mode `cfg load` only answers that it works in safe mode only.
-* RS485 `#:CW>#` works in safe mode only if an SSID is set (true after `cfg load` and `cfg save`); otherwise `0x04 0x27`.
+* RS485 `#:CW>#` works in safe mode only if an SSID is set (true after `cfg load` and `cfg save`); otherwise `0x04 0x1B`.
 * Counter: NVS namespace `lba_boot`, key `cnt`; separate from `lba_cfg`/`lba_role`. The counter survives OTA.
 
 ## Status and stack display

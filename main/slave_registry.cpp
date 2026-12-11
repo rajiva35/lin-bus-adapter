@@ -43,6 +43,8 @@ bool slave_table_valid(const SlaveTable &t, const MasterTable *masters, std::str
           return fail("id also used by a master device with a different name");
     if (d->rs485_id > kRs485SlaveMax)
       return fail("rs485_id out of range (1..14, 0 = none)");
+    if (d->rs485_id == kRs485AddrReserved)
+      return fail("rs485_id 13 is reserved (0x0D = success byte)");
     if (d->rs485_id != 0 && !seen_rs485.insert(d->rs485_id).second)
       return fail("duplicate rs485_id");
     const SlaveProfile &p = d->profile;

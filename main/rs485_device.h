@@ -18,6 +18,8 @@
 
 namespace lin_bus_adapter {
 
+// Adresse 13 (0x0D) wird nie vergeben: Sie ist das Abschlussbyte "Erfolg" (RS485_OK), und eine Erfolgsantwort mit Daten begänne damit (rs485_commands.h).
+constexpr uint8_t kRs485AddrReserved = 13;
 constexpr uint8_t kRs485MasterMin = 1;   // Adresse 0 ist der Adapter selbst
 constexpr uint8_t kRs485MasterMax = 14;  // 15 passt nur mit eingeschränkter Funktion in 6 Ziffern (999999 = 0x0F423F)
 constexpr uint8_t kRs485SlaveMin = kRs485MasterMin;  // Slave-Geräte (Befehl CS): gleicher Bereich, eigener Adressraum

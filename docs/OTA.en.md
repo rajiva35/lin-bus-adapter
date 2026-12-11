@@ -171,7 +171,7 @@ the update task:
 
 Errors appear as `FAILED` with text (console, `OTA failed: …`), never with the token: `401` token invalid/expired · `403` access denied or rate limit · `404`
 release/asset not found (for a private repository often: token without access) · `Release contains no asset 'lin_bus_adapter-en.bin' (n Assets)` (the name shows the asset of the device's own language) · `GitHub not
-reachable: …`. If the configuration is unusable (token with spaces, repository not `owner/name`), RS485 `#:CO>#` answers `07 00 27` and the log names the reason.
+reachable: …`. If the configuration is unusable (token with spaces, repository not `owner/name`), RS485 `#:CO>#` answers `07 00 1B` and the log names the reason.
 
 **Token:** fine-grained personal access token, only this repository, only *Contents: Read-only*. `releases/latest` returns the latest published release (no draft,
 no pre-release); the latest is always used, the version is not compared. The token is only needed while the repository is private. Afterwards (public repository)

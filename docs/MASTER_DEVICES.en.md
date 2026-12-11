@@ -96,7 +96,7 @@ The device `dom_rc10` brings 13 entities, `alde_3020` 17, `alde_3030p` 14, `thet
 its topics under `<base>/master/<id>/…`, subscribes to the commands, passes them on to the main loop and publishes the values (with retry when the broker does not accept). The device only knows suffixes such as `state` or `power/set`.
 Interface and topics of the refrigerator: [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10.
 
-**RS485 (`CM`):** A device that can also be operated over RS485 additionally inherits from `Rs485Device` (`main/rs485_device.h`) and registers in its descriptor with a **fixed address** `rs485_id` (1..14, unique,
+**RS485 (`CM`):** A device that can also be operated over RS485 additionally inherits from `Rs485Device` (`main/rs485_device.h`) and registers in its descriptor with a **fixed address** `rs485_id` (1..14 except 13, unique,
 never changes) and the hook `rs485_of`. The command `CM` ([RS485.en.md](RS485.en.md)) addresses the device through this number, the device defines its functions itself. Addresses: `dom_rc10` = 1, `alde_3020` = 2, `alde_3030p` = 3, `thet_t2000` = 4, `thet_n4000` = 5, `dom_rm10` = 6. Master 0 is the adapter: `#:CM#` lists the active masters as a bit mask. The slave devices use the same interface (`Rs485Device`) with the command `CS` and a separate address space ([SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)).
 
 **Note:** While a slave emulation runs in slave operation (`dev.inetbox` on), this clean-up message is not sent. Entities created by an earlier master run

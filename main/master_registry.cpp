@@ -44,6 +44,8 @@ bool master_table_valid(const MasterTable &t, std::string *err) {
       return fail("create missing");
     if (d->rs485_id > kRs485MasterMax)
       return fail("rs485_id out of range (1..14, 0 = none)");
+    if (d->rs485_id == kRs485AddrReserved)
+      return fail("rs485_id 13 is reserved (0x0D = success byte)");
     if ((d->rs485_id != 0) != (d->rs485_of != nullptr))
       return fail("rs485_id and rs485_of belong together");
     if (d->rs485_id != 0 && !seen_rs485.insert(d->rs485_id).second)

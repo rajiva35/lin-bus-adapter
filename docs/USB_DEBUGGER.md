@@ -205,7 +205,7 @@ Ein Boot-Zähler schützt vor einer Konfiguration, die den Adapter dauerhaft abs
 * **Reparieren:** Im Safe Mode zeigt `cfg load` die gespeicherten Werte (lädt sie in den RAM, wirksam erst nach dem nächsten Neustart, ungültige Werte werden gemeldet).
   Den falschen Wert mit `cfg set` korrigieren, `cfg save` (schreibt nur die geänderten Schlüssel), `reboot`. Oder `factory-reset confirm` für alles. `role set` speichert die
   Rolle auch im Safe Mode. Ohne Safe Mode antwortet `cfg load` nur mit dem Hinweis, dass es nur im Safe Mode geht.
-* RS485 `#:CW>#` funktioniert im Safe Mode nur, wenn eine SSID gesetzt ist (nach `cfg load` und `cfg save` der Fall); sonst `0x04 0x27`.
+* RS485 `#:CW>#` funktioniert im Safe Mode nur, wenn eine SSID gesetzt ist (nach `cfg load` und `cfg save` der Fall); sonst `0x04 0x1B`.
 * Zähler: NVS-Namespace `lba_boot`, Schlüssel `cnt`; getrennt von `lba_cfg`/`lba_role`. Der Zähler überlebt OTA.
 
 ## Status und Stack-Anzeige

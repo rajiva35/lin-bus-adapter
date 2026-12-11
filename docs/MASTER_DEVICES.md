@@ -96,7 +96,7 @@ Das Gerät `dom_rc10` bringt 13 Entitäten mit, `alde_3020` 17, `alde_3030p` 14,
 seine Topics unter `<base>/master/<id>/…` an, abonniert die Befehle, reicht sie in die Main-Loop weiter und veröffentlicht die Werte (mit Wiederholung, wenn der Broker nicht annimmt). Das Gerät kennt nur Endstücke wie `state` oder `power/set`.
 Schnittstelle und Topics des Kühlschranks: [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10.
 
-**RS485 (`CM`):** Ein Gerät, das sich auch über RS485 bedienen lässt, erbt zusätzlich von `Rs485Device` (`main/rs485_device.h`) und meldet sich im Descriptor mit einer **festen Adresse** `rs485_id` (1..14, eindeutig,
+**RS485 (`CM`):** Ein Gerät, das sich auch über RS485 bedienen lässt, erbt zusätzlich von `Rs485Device` (`main/rs485_device.h`) und meldet sich im Descriptor mit einer **festen Adresse** `rs485_id` (1..14 ohne 13, eindeutig,
 ändert sich nie) und dem Hook `rs485_of`. Der Befehl `CM` ([RS485.md](RS485.md)) adressiert das Gerät über diese Nummer, das Gerät legt seine Funktionen selbst fest. Adressen: `dom_rc10` = 1, `alde_3020` = 2, `alde_3030p` = 3, `thet_t2000` = 4, `thet_n4000` = 5, `dom_rm10` = 6. Master 0 ist der Adapter: `#:CM#` listet die aktiven Master als Bitmaske. Die Slave-Geräte benutzen dieselbe Schnittstelle (`Rs485Device`) mit dem Befehl `CS` und eigenem Adressraum ([SLAVE_DEVICES.md](SLAVE_DEVICES.md)).
 
 **Hinweis:** Läuft im Slave-Betrieb eine Slave-Emulation (`dev.inetbox` an), wird diese Aufräum-Nachricht nicht gesendet. Entitäten, die ein früherer Master-Lauf angelegt hat
