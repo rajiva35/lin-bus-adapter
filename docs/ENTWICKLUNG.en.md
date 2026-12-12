@@ -108,6 +108,7 @@ Adjust the port in the examples (`COM3`, `/dev/ttyUSB0`). In PowerShell put `"@f
 How to build a master device for a device on the LIN/CI bus, from the protocol (reverse engineering, sniffer) through verification with the USB debugger to the C++ class and the host tests,
 is described in [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md) using the Dometic refrigerator as the example (protocol: [CIBUS_DOMETIC.en.md](CIBUS_DOMETIC.en.md)). The howto is **kept up to date** while the project grows on the real device:
 whoever confirms a step on the device or finds a deviation enters it there (German and English together) and in the device's protocol file.
+The counterpart for devices the adapter only listens to (slave role, example: Alde heater) is the [SLAVE_HOWTO.en.md](SLAVE_HOWTO.en.md).
 
 ## Tests (without ESP32)
 

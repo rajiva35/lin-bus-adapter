@@ -6,7 +6,7 @@ Slave devices are devices the adapter **emulates** or **listens to** on the LIN 
 **iNet Box emulation** (id `inetbox`): the adapter registers as an iNet Box at the Truma CP Plus. And the **Alde observers** (ids `alde_3020` and `alde_3030p`): the adapter only listens to the internal 9600 baud bus
 of an Alde heater and sends nothing ([CIBUS_ALDE.en.md](CIBUS_ALDE.en.md), section 7). Added to that is the **debug slave** (id `dbg_slave`): a test bench for developing a master that answers configured frame ids with
 fixed data (section 7). The counterpart for devices the adapter drives itself as master is described in
-[MASTER_DEVICES.en.md](MASTER_DEVICES.en.md).
+[MASTER_DEVICES.en.md](MASTER_DEVICES.en.md). How to build a new slave device: [SLAVE_HOWTO.en.md](SLAVE_HOWTO.en.md).
 
 The slave devices of the firmware at a glance (`slave list` shows the same table live):
 

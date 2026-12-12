@@ -41,7 +41,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
    especially in master mode. The adapter handles **both roles**, selected simply by configuration over the USB interface.
 3. **A tool for protocol analysis.** The adapter is more than a box that controls external devices. The **USB debugger** for master and slave makes it a working tool for developers:
    it can **record the bus** (sniffer) and, as a freely controllable master, put **your own frames** on the bus.
-4. **Open to the community.** The concept invites extensions. The [master howto](docs/MASTER_HOWTO.en.md) shows step by step how to get to your own master device,
+4. **Open to the community.** The concept invites extensions. The [master howto](docs/MASTER_HOWTO.en.md) and the [slave howto](docs/SLAVE_HOWTO.en.md) show step by step how to get to your own master or slave device,
    and the project is published under the GPL-3.0.
 5. **No Wi-Fi in the vehicle.** The **RS485 interface** allows operation entirely without radio, e.g. on a smart camper controller or a Teltonika router. Wi-Fi is then needed only for OTA updates
    and can be switched on and off over RS485 for that purpose.
@@ -79,7 +79,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
 
 All documents: [docs/](docs/) — hardware [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md) · settings [CONFIG.en.md](docs/CONFIG.en.md) ·
-development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · master devices [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md) · building a master device [MASTER_HOWTO.en.md](docs/MASTER_HOWTO.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
+development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · master devices [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md) · building a master device [MASTER_HOWTO.en.md](docs/MASTER_HOWTO.en.md) · building a slave device [SLAVE_HOWTO.en.md](docs/SLAVE_HOWTO.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
 
 ---
 

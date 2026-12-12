@@ -6,7 +6,7 @@ Slave-Devices sind Geräte, die der Adapter am LIN-Bus **nachbildet** oder **mit
 **iNet-Box-Emulation** (Kennung `inetbox`): Der Adapter meldet sich am CP Plus von Truma als iNet Box. Und die **Alde-Beobachter** (Kennungen `alde_3020` und `alde_3030p`): Der Adapter liest den internen 9600-Baud-Bus
 einer Alde-Heizung nur mit und sendet nichts ([CIBUS_ALDE.md](CIBUS_ALDE.md), Abschnitt 7). Dazu kommt der **Debug-Slave** (Kennung `dbg_slave`): ein Prüfstand für die Entwicklung eines Masters, der auf eingestellte Frame-IDs mit festen
 Daten antwortet (Abschnitt 7). Das Gegenstück für Geräte, die der Adapter selbst als Master ansteuert, steht in
-[MASTER_DEVICES.md](MASTER_DEVICES.md).
+[MASTER_DEVICES.md](MASTER_DEVICES.md). Wie man ein neues Slave-Device baut: [SLAVE_HOWTO.md](SLAVE_HOWTO.md).
 
 Die Slave-Devices der Firmware im Überblick (`slave list` zeigt dieselbe Tabelle live):
 

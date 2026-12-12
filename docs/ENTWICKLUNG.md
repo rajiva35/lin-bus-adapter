@@ -110,6 +110,7 @@ Gebaut wird weiter mit `idf.py build`.
 Wie man für ein Gerät am LIN-/CI-Bus ein Master-Device baut, vom Protokoll (Reverse Engineering, Sniffer) über die Verifikation mit dem USB-Debugger bis zur C++-Klasse und den Host-Tests,
 beschreibt das [MASTER_HOWTO.md](MASTER_HOWTO.md) am Beispiel des Dometic-Kühlschranks (Protokoll: [CIBUS_DOMETIC.md](CIBUS_DOMETIC.md)). Das Howto wird beim Ausbau am echten Gerät **mitgepflegt**:
 Wer einen Schritt am Gerät bestätigt oder eine Abweichung findet, trägt das dort (Deutsch und Englisch zusammen) und in der Protokolldatei des Geräts ein.
+Das Gegenstück für Geräte, die der Adapter nur mitliest (Slave-Rolle, Beispiel: Alde-Heizung), ist das [SLAVE_HOWTO.md](SLAVE_HOWTO.md).
 
 ## Tests (ohne ESP32)
 

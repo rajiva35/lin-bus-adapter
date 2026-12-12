@@ -41,7 +41,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
    besonders im Master-Modus. Der Adapter beherrscht **beide Rollen**, gewählt einfach per Konfiguration über die USB-Schnittstelle.
 3. **Ein Werkzeug für die Protokollanalyse.** Der Adapter ist mehr als eine Box, die externe Geräte steuert. Der **USB-Debugger** für Master und Slave macht ihn zum Arbeitswerkzeug für Entwickler:
    Er kann den Bus **mitschneiden** (Sniffer) und als frei steuerbarer Master **eigene Frames** auf den Bus legen.
-4. **Offen für die Community.** Das Konzept lädt zum Erweitern ein. Das [Master-HowTo](docs/MASTER_HOWTO.md) zeigt Schritt für Schritt, wie man zu einem eigenen Master-Device kommt,
+4. **Offen für die Community.** Das Konzept lädt zum Erweitern ein. Das [Master-HowTo](docs/MASTER_HOWTO.md) und das [Slave-HowTo](docs/SLAVE_HOWTO.md) zeigen Schritt für Schritt, wie man zu einem eigenen Master- oder Slave-Device kommt,
    und das Projekt steht unter der GPL-3.0.
 5. **Ohne WLAN im Fahrzeug.** Die **RS485-Schnittstelle** erlaubt den Betrieb ganz ohne Funk, z. B. an einer smarten Campersteuerung oder einem Teltonika-Router. WLAN wird nur noch für OTA-Updates gebraucht
    und lässt sich dafür über RS485 ein- und ausschalten.
@@ -79,7 +79,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 * **OTA-Updates:** zwei App-Slots, Rollback, Pull-Update von GitHub (auch privates Repository) → [OTA.md](docs/OTA.md).
 
 Alle Dokumente: [docs/](docs/) — Hardware [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md) · Einstellungen [CONFIG.md](docs/CONFIG.md) ·
-Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Devices [MASTER_DEVICES.md](docs/MASTER_DEVICES.md) · Master-Device bauen [MASTER_HOWTO.md](docs/MASTER_HOWTO.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
+Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Devices [MASTER_DEVICES.md](docs/MASTER_DEVICES.md) · Master-Device bauen [MASTER_HOWTO.md](docs/MASTER_HOWTO.md) · Slave-Device bauen [SLAVE_HOWTO.md](docs/SLAVE_HOWTO.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
 
 ---
 
