@@ -11,7 +11,8 @@
 //
 // Adressierung: #:CM[>]<Master*65536 + Funktion*256 + Wert>#  und  #:CS[>]<Slave*65536 + Funktion*256 + Wert>#  (dezimal, siehe docs/RS485.md).
 // Adresse 0 ist der Adapter (Bitmaske der aktiven Geräte), Geräte 1..14. Die Adressräume von CM und CS sind getrennt.
-// Funktionen: 0x01..0x0F gelten für jedes Gerät (Meta, hier als eigene Methoden), ab 0x10 legt das Gerät sie fest (rs485_read/rs485_write).
+// Funktionen: 0x01..0x0F gelten für jedes Gerät (Meta, hier als eigene Methoden), 0x10..0xBF legt das Gerät fest (rs485_read/rs485_write, Wert 8 Bit),
+// 0xC0..0xFF sind **breite Funktionen** (rs485_read/rs485_write16, Wert 11 Bit, siehe unten).
 // Die Handler laufen im RS485-Task: kurz und nicht blockierend. Lesen liefert den Stand der letzten Abfrage bzw. der zuletzt gesehenen Frames und löst nie Busverkehr aus.
 // Threads: wie bei MqttDevice, der gemeinsame Zustand liegt im Gerät hinter seiner Sperre.
 #include <cstdint>
@@ -30,6 +31,17 @@ constexpr uint8_t kRs485FnOnline = 0x01;       // 0 offline, 1 online
 constexpr uint8_t kRs485FnBusFault = 0x02;     // 0/1 (wie <base>/master/<id>/lin/bus_fault bzw. <base>/slave/<id>/lin/bus_fault)
 constexpr uint8_t kRs485FnWriteState = 0x03;   // Rs485WriteState
 constexpr uint8_t kRs485FnDeviceFirst = 0x10;  // ab hier gerätespezifisch (0x04..0x0F sind frei, aber unbekannt: Fehler "Funktion unbekannt")
+
+// Breite Funktionen: Die Zahl des Befehls trägt Adresse (4 Bit), Funktion und Wert in 16 Bit (Adresse * 65536 + 16 Bit, höchstens 999999). Das Funktions-Byte
+// 0xC0..0xFF hat das Muster 11fffvvv: fff = Nummer der breiten Funktion (0..7), vvv = obere 3 Bit des Werts; zusammen mit dem Wert-Byte ein 11-Bit-Wert (0..2047).
+// Die Funktionskennung (rs485_wide_fn) ist das Funktions-Byte mit Wert 0 (0xC0, 0xC8, ... 0xF8); mit ihr rufen die Befehle rs485_read/rs485_write16 des Geräts auf
+// und sie steht beim Lesen im Echo. Beim Lesen muss der Wert 0 sein (sonst Fehler 0x01).
+constexpr uint8_t kRs485FnWideFirst = 0xC0;
+constexpr uint16_t kRs485WideMax = 2047;
+constexpr bool rs485_fn_is_wide(uint8_t fn) { return fn >= kRs485FnWideFirst; }
+constexpr uint8_t rs485_wide_fn(uint8_t index) { return static_cast<uint8_t>(kRs485FnWideFirst | ((index & 7u) << 3)); }  // index 0..7 -> 0xC0, 0xC8, ... 0xF8
+constexpr uint8_t rs485_wide_id(uint8_t fn_byte) { return static_cast<uint8_t>(fn_byte & 0xF8u); }                       // Funktionskennung aus dem Funktions-Byte
+constexpr uint16_t rs485_wide_value(uint8_t fn_byte, uint8_t value_byte) { return static_cast<uint16_t>(((fn_byte & 7u) << 8) | value_byte); }
 
 // Schreibstatus (Meta-Funktion 0x03): Ergebnis des letzten über RS485 erteilten Schreibauftrags
 enum Rs485WriteState : uint8_t {
@@ -58,6 +70,13 @@ class Rs485Device {
   virtual uint8_t rs485_read(uint8_t fn, uint16_t *value) = 0;
   // Schreiben nimmt den Wunsch nur an (Ergebnis später über rs485_write_state); wie ein MQTT-Befehl, auch die Zusammenfassung mehrerer Wünsche.
   virtual uint8_t rs485_write(uint8_t fn, uint8_t value) = 0;
+  // Breite Funktionen (fn = Funktionskennung 0xC0, 0xC8, ... 0xF8; Wert 0..2047). Lesen läuft über rs485_read mit derselben Kennung. Ein Gerät ohne breite
+  // Funktionen muss nichts tun: die Vorgabe antwortet "Funktion unbekannt".
+  virtual uint8_t rs485_write16(uint8_t fn, uint16_t value) {
+    (void) fn;
+    (void) value;
+    return rs485_dev::UNKNOWN_FUNCTION;
+  }
 };
 
 }  // namespace lin_bus_adapter

@@ -16,7 +16,8 @@ Aufruf (pip install pyserial):
   python3 tools/rs485_test.py <port> cs <slave> <funktion> [<wert>]
                                                        Slave-Gerät (CS), sonst wie cm mit eigenem Adressraum: "cs 0 0" liest die Bitmaske des aktiven Slave-Geräts,
                                                        "cs 1 0x14" das Statuswort der iNet Box, "cs 1 0x10 21" setzt den Raum-Soll auf 21 °C (inetbox = 1,
-                                                       alde_3020 = 2, alde_3030p = 3).
+                                                       alde_3020 = 2, alde_3030p = 3). Breite Funktionen (0xC0, 0xC8 ... 0xF8) nehmen einen Wert bis 2047:
+                                                       "cs 1 0xC0 390" setzt den Timer-Start der iNet Box auf 06:30 (390 Minuten).
 Das Ende einer Antwort wird an 150 ms Stille erkannt (unabhängig von den Abschlussbytes 0x0D/0x1B).
 """
 import random
@@ -119,10 +120,19 @@ CM_WRITE_STATE = {0: "kein Auftrag", 1: "läuft", 2: "ok", 3: "fehlgeschlagen"}
 
 
 def cm_cmd(master, fn, value=None, prefix="CM"):
-    """Befehlstext für CM (Master-Geräte) oder CS (Slave-Geräte): Adresse*65536 + Funktion*256 + Wert (dezimal), mit Wert = schreiben (Flag >)."""
-    if not (0 <= master <= 14 and master != 13 and 0 <= fn <= 255 and (value is None or 0 <= value <= 255)):
-        raise ValueError("Adresse 0..14 (ohne 13), Funktion 0..255, Wert 0..255")
-    return f"#:{prefix}{'' if value is None else '>'}{master * 65536 + fn * 256 + (value or 0)}#"
+    """Befehlstext für CM (Master-Geräte) oder CS (Slave-Geräte): Adresse*65536 + Funktion*256 + Wert (dezimal), mit Wert = schreiben (Flag >).
+    Breite Funktionen (Funktionskennung 0xC0, 0xC8 ... 0xF8, docs/RS485.md): der Wert hat 11 Bit (0..2047), seine oberen 3 Bit gehen ins Funktions-Byte."""
+    wide = fn >= 0xC0
+    if wide and fn & 7:
+        raise ValueError("breite Funktion: Funktionskennung 0xC0, 0xC8, ... 0xF8 angeben (der Wert steckt in <wert>)")
+    vmax = 2047 if wide else 255
+    if not (0 <= master <= 14 and master != 13 and 0 <= fn <= 255 and (value is None or 0 <= value <= vmax)):
+        raise ValueError("Adresse 0..14 (ohne 13), Funktion 0..255, Wert 0..255 (breite Funktionen 0xC0..0xF8: Wert 0..2047)")
+    v = value or 0
+    if wide:
+        fn |= v >> 8
+        v &= 0xFF
+    return f"#:{prefix}{'' if value is None else '>'}{master * 65536 + fn * 256 + v}#"
 
 
 def decode_cm(r, write, label="Master"):

@@ -44,6 +44,7 @@
 //           rs485_device.h). Ohne Flag lesen (Wert muss 0 sein): <Master> <Funktion> <Wert hi> <Wert lo> 0x0D; mit ">" schreiben: 0x0D (angenommen,
 //           das Ergebnis steht im Schreibstatus, Funktion 0x03). Fehler: <Grund> <Master> <Funktion> 0x00 0x1B (immer 5 Byte wie der Erfolg, das erste Byte
 //           ist nie 0x0D/0x1B, deshalb wird die Adresse 13 = 0x0D nie vergeben). Flag "<", Vorzeichen: 0x01. Master 0, Funktion 0 liest die Bitmaske der aktiven Master (Bit n = Adresse n).
+//           Funktionen ab 0xC0 sind breit (rs485_device.h): Funktions-Byte 11fffvvv + Wert-Byte = 11-Bit-Wert; Lesen mit der Funktionskennung (Wert 0), sonst Fehler 0x01.
 //   #:CS[>]n#  Slave-Geräte (docs/RS485.md): Aufbau, Antwortrahmen und Fehler wie CM, aber eigener Adressraum (SlaveDeviceDesc::rs485_id, 1..14; inetbox 1,
 //           alde_3020 2, alde_3030p 3). Es ist höchstens ein Slave-Gerät aktiv; CS Adresse 0 Funktion 0 liefert die Bitmaske. Zuständig ist, was wirklich läuft
 //           (auch der Alde-Beobachter am Pin in der Master-Rolle), sonst Fehler 0x0D.

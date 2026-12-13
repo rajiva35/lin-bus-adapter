@@ -130,7 +130,9 @@ class TrumaBridge : public MqttListener {
   bool is_diesel_() const;
 
   // --- RS485 (CS) ---
-  bool apply_rs485_(uint8_t fn, uint8_t value);  // führt einen Wunsch aus (Main-Loop), true = von der Truma-Anwendung angenommen
+  bool apply_rs485_(uint8_t fn, uint16_t value);  // führt einen Wunsch aus (Main-Loop), true = von der Truma-Anwendung angenommen
+  bool rs485_timer_edit_(uint8_t fn, uint16_t value);  // Timer-Wunsch: gestagten Wert ändern bzw. Timer ein-/ausschalten (wie der MQTT-Weg timer/*/set)
+  void rs485_timer_();  // gestagte Timer-Werte als Schnappschuss an die RS485-Schnittstelle
   void rs485_heater_(const esphome::truma_inetbox::StatusFrameHeater *s);
   void rs485_aircon_(const esphome::truma_inetbox::StatusFrameAirconManual *s);
   TrumaRs485 rs485_;

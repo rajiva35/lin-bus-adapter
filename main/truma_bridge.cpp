@@ -219,7 +219,7 @@ void TrumaBridge::loop(uint32_t now_ms) {
   }
   for (auto &m : rx)
     this->process_command_(m.first, m.second);
-  this->rs485_.process([this](uint8_t fn, uint8_t value) { return this->apply_rs485_(fn, value); });  // Wünsche über RS485 (CS)
+  this->rs485_.process([this](uint8_t fn, uint16_t value) { return this->apply_rs485_(fn, value); });  // Wünsche über RS485 (CS)
   if (this->adapter_commands_ != nullptr)
     this->adapter_commands_->dispatch();
 
@@ -473,11 +473,13 @@ void TrumaBridge::register_commands_() {
       if (!this->stage_.loaded) return "timer status not received yet";
       bool r = this->timer_send_();
       if (r) this->timer_active_ = true;
+      this->rs485_timer_();
       return ok(r);
     }
     if (v == "off") {
       bool r = this->app_->get_timer()->action_timer_disable();
       if (r) this->timer_active_ = false;
+      this->rs485_timer_();
       return ok(r);
     }
     return bad("state (ON|OFF)", p);
@@ -611,6 +613,7 @@ void TrumaBridge::publish_stage_() {
   const char *w = this->stage_.water >= 80 ? "boost" : this->stage_.water >= 60 ? "high" : this->stage_.water >= 40 ? "eco" : "off";
   this->pub_("timer/water_temperature", w);
   this->pub_("timer/energy_mix", this->mix_label_(this->stage_.mix));
+  this->rs485_timer_();
 }
 
 // ---------------------------------------------------------------- Status-Callbacks
@@ -767,7 +770,7 @@ void TrumaBridge::rs485_aircon_(const StatusFrameAirconManual *s) {
 }
 
 // Dieselben Wege wie die MQTT-Befehle (Kopplungen wie "Gebläse hebt das Soll auf 5 °C" gelten damit auch hier).
-bool TrumaBridge::apply_rs485_(uint8_t fn, uint8_t v) {
+bool TrumaBridge::apply_rs485_(uint8_t fn, uint16_t v) {
   switch (fn) {
     case truma_rs485::FN_ROOM_TARGET: return this->app_->get_heater()->action_heater_room(v);
     case truma_rs485::FN_FAN: return this->set_fan_index_(v);
@@ -788,8 +791,68 @@ bool TrumaBridge::apply_rs485_(uint8_t fn, uint8_t v) {
     }
     case truma_rs485::FN_AC_TARGET: return this->app_->get_aircon_manual()->action_set_temp(static_cast<float>(v));
     case truma_rs485::FN_AC_LIGHT: return this->app_->get_aircon_manual()->action_set_light(v);
+    case truma_rs485::FN_TIMER_START:
+    case truma_rs485::FN_TIMER_STOP:
+    case truma_rs485::FN_TIMER_ROOM:
+    case truma_rs485::FN_TIMER_FAN:
+    case truma_rs485::FN_TIMER_WATER:
+    case truma_rs485::FN_TIMER_MIX:
+    case truma_rs485::FN_TIMER_ACTIVE: return this->rs485_timer_edit_(fn, v);
     default: return false;
   }
+}
+
+// Wasser-Stufe (RS485-Code 0..3) <-> Solltemperatur der gestagten Werte (0 / 40 / 60 / 80 °C), dieselben Schwellen wie publish_stage_
+static const uint8_t kStageWaterC[4] = {0, 40, 60, 80};
+
+bool TrumaBridge::rs485_timer_edit_(uint8_t fn, uint16_t v) {
+  if (!this->stage_.loaded)
+    return false;  // Timer-Status noch nicht empfangen (wie MQTT)
+  if (fn == truma_rs485::FN_TIMER_ACTIVE) {
+    bool r;
+    if (v == 1) {
+      r = this->timer_send_();
+      if (r)
+        this->timer_active_ = true;
+    } else {
+      r = this->app_->get_timer()->action_timer_disable();
+      if (r)
+        this->timer_active_ = false;
+    }
+    this->rs485_timer_();
+    return r;
+  }
+  auto h = this->app_->get_heater();
+  switch (fn) {
+    case truma_rs485::FN_TIMER_START: this->stage_.start = v; break;
+    case truma_rs485::FN_TIMER_STOP: this->stage_.stop = v; break;
+    case truma_rs485::FN_TIMER_ROOM: this->stage_.room = (uint8_t) v; break;
+    case truma_rs485::FN_TIMER_FAN:
+      this->stage_.mode = v == 1 ? h->fan_mode_heating_mode(false) : v == 2 ? h->fan_mode_heating_mode(true) : HeatingMode::HEATING_MODE_BOOST;
+      break;
+    case truma_rs485::FN_TIMER_WATER: this->stage_.water = kStageWaterC[v & 3]; break;
+    case truma_rs485::FN_TIMER_MIX: this->stage_.mix = (int) v; break;
+    default: return false;
+  }
+  this->stage_user_ms_ = esphome::millis();
+  this->stage_user_touched_ = true;
+  this->publish_stage_();
+  return this->timer_active_ ? this->timer_send_() : true;  // läuft der Timer, geht die Änderung sofort an den CP Plus (wie stage_edit_)
+}
+
+void TrumaBridge::rs485_timer_() {
+  if (!this->stage_.loaded)
+    return;
+  truma_rs485::Timer t;
+  t.active = this->timer_active_;
+  t.start = this->stage_.start;
+  t.stop = this->stage_.stop;
+  t.room = this->stage_.room;
+  const int fan = fan_index(this->stage_.mode);
+  t.fan = fan < 1 ? 1 : (uint8_t) fan;  // die gestagte Betriebsart ist nie "aus" (siehe on_timer_)
+  t.water = this->stage_.water >= 80 ? 3 : this->stage_.water >= 60 ? 2 : this->stage_.water >= 40 ? 1 : 0;
+  t.mix = (uint8_t) this->stage_.mix;
+  this->rs485_.set_timer(t);
 }
 
 // ---------------------------------------------------------------- Bus-/Geräte-Status

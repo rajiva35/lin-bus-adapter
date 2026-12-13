@@ -43,6 +43,15 @@ constexpr uint8_t FN_AC_VENT = 0x21;      // r/w  Klima-Gebläse: 0 low, 1 mid, 
 constexpr uint8_t FN_AC_TARGET = 0x22;    // r/w  Klima-Soll: 0 aus, 16..31 °C
 constexpr uint8_t FN_AC_TEMP = 0x23;      // r    Klima-Ist-Temperatur in 0,1 °C (int16, 0xFFFF = unbekannt)
 constexpr uint8_t FN_AC_LIGHT = 0x24;     // r/w  Klima-Beleuchtung: 0..5
+// Timer der iNet Box (wie die gestagten MQTT-Werte timer/*: Werte vormerken, "aktiv" schickt sie an den CP Plus, bei laufendem Timer gilt jede Änderung sofort).
+// Start und Stopp sind breite Funktionen (11 Bit, rs485_device.h): eine Uhrzeit auf die Minute in einem Schreibzugriff, ohne unsinnige Zwischenzeiten.
+constexpr uint8_t FN_TIMER_START = rs485_wide_fn(0);  // 0xC0 r/w  Timer-Start in Minuten seit 00:00 (0..1439)
+constexpr uint8_t FN_TIMER_STOP = rs485_wide_fn(1);   // 0xC8 r/w  Timer-Stopp in Minuten seit 00:00 (0..1439)
+constexpr uint8_t FN_TIMER_ROOM = 0x30;               // r/w  Timer Raum-Soll: 0 aus, 5..30 °C
+constexpr uint8_t FN_TIMER_FAN = 0x31;                // r/w  Timer Gebläse: 1 eco/night, 2 high/auto, 3 boost (0 gibt es hier nicht)
+constexpr uint8_t FN_TIMER_WATER = 0x32;              // r/w  Timer Warmwasser: 0 aus, 1 eco (40 °C), 2 high (60 °C), 3 boost (80 °C)
+constexpr uint8_t FN_TIMER_MIX = 0x33;                // r/w  Timer Energiemix: 0 gas/diesel, 1 mix_1, 2 mix_2, 3 electric_1, 4 electric_2
+constexpr uint8_t FN_TIMER_ACTIVE = 0x34;             // r/w  Timer aktiv: 1 = die vorgemerkten Werte an den CP Plus schicken, 0 = Timer ausschalten
 
 constexpr uint16_t kUnknown = 0xFFFF;  // Temperatur unbekannt
 
@@ -54,8 +63,10 @@ constexpr uint16_t BIT_AIRCON = 1u << 3;        // der CP Plus meldet eine Klima
 
 bool is_known_fn(uint8_t fn);
 bool is_aircon_fn(uint8_t fn);
+bool is_timer_fn(uint8_t fn);
 bool is_writable_fn(uint8_t fn);
-bool value_valid(uint8_t fn, uint8_t value);  // Wertebereich beim Schreiben (streng, anders als MQTT wird nichts gerundet oder begrenzt)
+bool value_valid(uint8_t fn, uint8_t value);       // Wertebereich beim Schreiben, 8 Bit (streng, anders als MQTT wird nichts gerundet oder begrenzt)
+bool value_valid16(uint8_t fn, uint16_t value);    // dasselbe für die breiten Funktionen (Start/Stopp 0..1439)
 
 // Zustand der Heizung (vom letzten Statusframe), von der Bridge in die RS485-Codes umgerechnet
 struct Heater {
@@ -77,12 +88,22 @@ struct Aircon {
   uint16_t temp = kUnknown;    // 0,1 °C
 };
 
+// Timer der iNet Box (gestagte Werte wie bei MQTT, in RS485-Codes umgerechnet)
+struct Timer {
+  bool active = false;
+  uint16_t start = 0, stop = 0;  // Minuten seit 00:00
+  uint8_t room = 0;              // 0 aus, 5..30
+  uint8_t fan = 1;               // 1..3
+  uint8_t water = 0;             // 0..3
+  uint8_t mix = 0;               // 0..4
+};
+
 }  // namespace truma_rs485
 
 class TrumaRs485 : public Rs485Device {
  public:
   // Führt einen Wunsch aus (Main-Loop): true = von der Truma-Anwendung angenommen.
-  using ApplyFn = std::function<bool(uint8_t fn, uint8_t value)>;
+  using ApplyFn = std::function<bool(uint8_t fn, uint16_t value)>;
 
   // ---- Main-Loop ----
   void set_online(bool online);       // CP Plus verbunden; beim Übergang auf false werden die Werte verworfen
@@ -90,6 +111,7 @@ class TrumaRs485 : public Rs485Device {
   void set_aircon_present(bool present);  // der CP Plus meldet eine Klimaanlage (sonst antworten die Klimafunktionen mit UNKNOWN_FUNCTION)
   void set_heater(const truma_rs485::Heater &h);
   void set_aircon(const truma_rs485::Aircon &a);
+  void set_timer(const truma_rs485::Timer &t);  // Timer-Status vom CP Plus ist da (die gestagten Werte sind geladen); bis dahin antworten die Timer-Funktionen mit OFFLINE
   // Führt die vorgemerkten Wünsche der Reihe nach aus und setzt danach den Schreibstatus. Ohne Wünsche passiert nichts.
   void process(const ApplyFn &apply);
 
@@ -99,16 +121,20 @@ class TrumaRs485 : public Rs485Device {
   uint8_t rs485_write_state() const override;
   uint8_t rs485_read(uint8_t fn, uint16_t *value) override;
   uint8_t rs485_write(uint8_t fn, uint8_t value) override;
+  uint8_t rs485_write16(uint8_t fn, uint16_t value) override;
 
  private:
   struct Req {
-    uint8_t fn, value;
+    uint8_t fn;
+    uint16_t value;
   };
+  uint8_t queue_(uint8_t fn, uint16_t value);  // gemeinsamer Teil von rs485_write/rs485_write16 (Prüfung vorher, Sperre wird hier genommen)
   mutable std::mutex mu_;
   bool online_ = false, fault_ = true, ac_present_ = false;
-  bool heater_valid_ = false, ac_valid_ = false;
+  bool heater_valid_ = false, ac_valid_ = false, timer_valid_ = false;
   truma_rs485::Heater heater_;
   truma_rs485::Aircon ac_;
+  truma_rs485::Timer timer_;
   std::vector<Req> q_;                 // vorgemerkte Wünsche, je Funktion höchstens einer
   uint8_t write_state_ = RS485_WS_IDLE;
   bool batch_failed_ = false;          // im laufenden Auftrag wurde mindestens ein Wunsch nicht angenommen

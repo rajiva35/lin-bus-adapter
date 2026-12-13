@@ -11,7 +11,11 @@ namespace truma_rs485 {
 
 bool is_aircon_fn(uint8_t fn) { return fn >= FN_AC_MODE && fn <= FN_AC_LIGHT; }
 
-bool is_known_fn(uint8_t fn) { return (fn >= FN_ROOM_TARGET && fn <= FN_POWER) || (fn >= FN_AC_MODE && fn <= FN_AC_LIGHT); }
+bool is_timer_fn(uint8_t fn) { return fn == FN_TIMER_START || fn == FN_TIMER_STOP || (fn >= FN_TIMER_ROOM && fn <= FN_TIMER_ACTIVE); }
+
+bool is_known_fn(uint8_t fn) {
+  return (fn >= FN_ROOM_TARGET && fn <= FN_POWER) || (fn >= FN_AC_MODE && fn <= FN_AC_LIGHT) || is_timer_fn(fn);
+}
 
 bool is_writable_fn(uint8_t fn) {
   switch (fn) {
@@ -22,7 +26,14 @@ bool is_writable_fn(uint8_t fn) {
     case FN_AC_MODE:
     case FN_AC_VENT:
     case FN_AC_TARGET:
-    case FN_AC_LIGHT: return true;
+    case FN_AC_LIGHT:
+    case FN_TIMER_START:
+    case FN_TIMER_STOP:
+    case FN_TIMER_ROOM:
+    case FN_TIMER_FAN:
+    case FN_TIMER_WATER:
+    case FN_TIMER_MIX:
+    case FN_TIMER_ACTIVE: return true;
     default: return false;
   }
 }
@@ -37,6 +48,19 @@ bool value_valid(uint8_t fn, uint8_t v) {
     case FN_AC_VENT: return v <= 4;
     case FN_AC_TARGET: return v == 0 || (v >= 16 && v <= 31);
     case FN_AC_LIGHT: return v <= 5;
+    case FN_TIMER_ROOM: return v == 0 || (v >= 5 && v <= 30);
+    case FN_TIMER_FAN: return v >= 1 && v <= 3;
+    case FN_TIMER_WATER: return v <= 3;
+    case FN_TIMER_MIX: return v <= 4;
+    case FN_TIMER_ACTIVE: return v <= 1;
+    default: return false;
+  }
+}
+
+bool value_valid16(uint8_t fn, uint16_t v) {
+  switch (fn) {
+    case FN_TIMER_START:
+    case FN_TIMER_STOP: return v <= 1439;  // 23:59
     default: return false;
   }
 }
@@ -50,6 +74,7 @@ void TrumaRs485::set_online(bool online) {
   if (!online) {  // keine veralteten Werte: der nächste Statusframe nach der Verbindung füllt sie wieder
     heater_valid_ = false;
     ac_valid_ = false;
+    timer_valid_ = false;
   }
   online_ = online;
 }
@@ -74,6 +99,12 @@ void TrumaRs485::set_aircon(const Aircon &a) {
   std::lock_guard<std::mutex> l(mu_);
   ac_ = a;
   ac_valid_ = true;
+}
+
+void TrumaRs485::set_timer(const Timer &t) {
+  std::lock_guard<std::mutex> l(mu_);
+  timer_ = t;
+  timer_valid_ = true;
 }
 
 bool TrumaRs485::rs485_online() const {
@@ -102,6 +133,9 @@ uint8_t TrumaRs485::rs485_read(uint8_t fn, uint16_t *value) {
       return rs485_dev::UNKNOWN_FUNCTION;  // keine Klimaanlage gemeldet
     if (!ac_valid_)
       return rs485_dev::OFFLINE;
+  } else if (is_timer_fn(fn)) {
+    if (!timer_valid_)
+      return rs485_dev::OFFLINE;  // Timer-Status noch nicht empfangen
   } else if (!heater_valid_) {
     return rs485_dev::OFFLINE;
   }
@@ -124,6 +158,13 @@ uint8_t TrumaRs485::rs485_read(uint8_t fn, uint16_t *value) {
     case FN_AC_TARGET: v = ac_.target; break;
     case FN_AC_TEMP: v = ac_.temp; break;
     case FN_AC_LIGHT: v = ac_.light; break;
+    case FN_TIMER_START: v = timer_.start; break;
+    case FN_TIMER_STOP: v = timer_.stop; break;
+    case FN_TIMER_ROOM: v = timer_.room; break;
+    case FN_TIMER_FAN: v = timer_.fan; break;
+    case FN_TIMER_WATER: v = timer_.water; break;
+    case FN_TIMER_MIX: v = timer_.mix; break;
+    case FN_TIMER_ACTIVE: v = timer_.active ? 1 : 0; break;
     default: return rs485_dev::UNKNOWN_FUNCTION;
   }
   *value = v;
@@ -131,15 +172,29 @@ uint8_t TrumaRs485::rs485_read(uint8_t fn, uint16_t *value) {
 }
 
 uint8_t TrumaRs485::rs485_write(uint8_t fn, uint8_t value) {
-  if (!is_known_fn(fn))
+  if (!is_known_fn(fn) || rs485_fn_is_wide(fn))  // breite Funktionen laufen über rs485_write16
     return rs485_dev::UNKNOWN_FUNCTION;
   if (!is_writable_fn(fn) || !value_valid(fn, value))
     return rs485_dev::BAD_PARAM;
+  return queue_(fn, value);
+}
+
+uint8_t TrumaRs485::rs485_write16(uint8_t fn, uint16_t value) {
+  if (!rs485_fn_is_wide(fn) || !is_known_fn(fn))
+    return rs485_dev::UNKNOWN_FUNCTION;
+  if (!value_valid16(fn, value))
+    return rs485_dev::BAD_PARAM;
+  return queue_(fn, value);
+}
+
+uint8_t TrumaRs485::queue_(uint8_t fn, uint16_t value) {
   std::lock_guard<std::mutex> l(mu_);
   if (!online_)
     return rs485_dev::OFFLINE;
   if (is_aircon_fn(fn) && !ac_present_)
     return rs485_dev::UNKNOWN_FUNCTION;
+  if (is_timer_fn(fn) && !timer_valid_)
+    return rs485_dev::OFFLINE;  // der Timer-Status fehlt noch (wie MQTT: "timer status not received yet")
   if (write_state_ != RS485_WS_RUNNING)  // neuer Auftrag: das Ergebnis des vorigen zählt nicht mehr
     batch_failed_ = false;
   bool merged = false;

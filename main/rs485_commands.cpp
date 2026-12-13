@@ -72,7 +72,7 @@ bool ota_reply(std::vector<uint8_t> &r, const Rs485OtaInfo &i) {
   return true;
 }
 
-// Gemeinsamer Rumpf von CM (Master-Geräte) und CS (Slave-Geräte): Zahl = Adresse * 65536 + Funktion * 256 + Wert-Byte.
+// Gemeinsamer Rumpf von CM (Master-Geräte) und CS (Slave-Geräte): Zahl = Adresse * 65536 + Funktion * 256 + Wert-Byte; Funktionen ab 0xC0 sind breit (rs485_device.h).
 bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::function<Rs485Device *(uint8_t)> &find,
                     const std::function<uint16_t()> &mask_fn) {
   if (c.minus || c.value < 0)
@@ -97,7 +97,9 @@ bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::f
     return fail_cm(r, RS485_R_MASTER_UNKNOWN, m, fn);
   if (write) {
     uint8_t res;
-    if (fn >= kRs485FnDeviceFirst)
+    if (rs485_fn_is_wide(fn))  // breite Funktion: 3 Bit Nummer + 11 Bit Wert im Funktions- und Wert-Byte
+      res = dev->rs485_write16(rs485_wide_id(fn), rs485_wide_value(fn, x));
+    else if (fn >= kRs485FnDeviceFirst)
       res = dev->rs485_write(fn, x);
     else if (fn >= kRs485FnOnline && fn <= kRs485FnWriteState)
       res = rs485_dev::BAD_PARAM;  // Meta nur lesbar
@@ -105,7 +107,8 @@ bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::f
       res = rs485_dev::UNKNOWN_FUNCTION;
     return res == rs485_dev::OK ? ok(r) : fail_cm(r, res, m, fn);
   }
-  if (x != 0)  // beim Lesen gibt es keinen Wert
+  // Beim Lesen gibt es keinen Wert: Wert-Byte 0, bei breiten Funktionen auch die oberen 3 Bit im Funktions-Byte (fn ist dann die Funktionskennung).
+  if (x != 0 || (rs485_fn_is_wide(fn) && rs485_wide_id(fn) != fn))
     return fail_cm(r, RS485_R_BAD_PARAM, m, fn);
   uint16_t val = 0;
   uint8_t res = rs485_dev::OK;
