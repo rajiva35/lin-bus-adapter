@@ -1,0 +1,16 @@
+{
+  "name": "LIN-Bus-Adapter",
+  "version": "0.7.8",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "path": "firmware/lin_bus_adapter-full-de.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

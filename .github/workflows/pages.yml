@@ -1,0 +1,73 @@
+name: GitHub Pages (Browser-Flasher)
+
+# Stellt die Flash-Seite aus tools/flasher/ auf GitHub Pages bereit.
+# Firmware kommt AUSSCHLIESSLICH aus dem neuesten GitHub-Release (dieser Workflow baut nichts):
+# Er lädt lin_bus_adapter-full-de.bin / lin_bus_adapter-full-en.bin serverseitig herunter
+# (Release-Assets senden keine CORS-Header, der Browser dürfte sie aus JS nicht laden) und
+# deployt sie zusammen mit index.html + Manifesten. Die Seite flasht also immer das echte Release.
+# Auslöser: neues Release, manuell (workflow_dispatch) oder Änderung an tools/flasher/.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'tools/flasher/**'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: GitHub Pages einrichten
+        uses: actions/configure-pages@v5
+
+      - name: Release-Firmware laden und Site zusammenstellen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p _site/firmware
+          # Die beiden Gesamtimages aus dem NEUESTEN Release laden (Quelle = echtes Release, kein Rebuild).
+          gh release download --repo "${{ github.repository }}" \
+            --pattern 'lin_bus_adapter-full-*.bin' --dir _site/firmware
+          test -f _site/firmware/lin_bus_adapter-full-de.bin
+          test -f _site/firmware/lin_bus_adapter-full-en.bin
+
+          # Manifest-Version auf den Release-Tag (ohne fuehrendes "v") setzen.
+          TAG="$(gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName)"
+          VERSION="${TAG#v}"
+          echo "Release: ${TAG} -> Manifest-Version ${VERSION}"
+          for lang in de en; do
+            jq --arg v "$VERSION" '.version = $v' "tools/flasher/manifest-${lang}.json" > "_site/manifest-${lang}.json"
+          done
+
+          cp tools/flasher/index.html _site/index.html
+          ls -l _site _site/firmware
+          echo "--- manifest-de.json ---"; cat _site/manifest-de.json
+          echo "--- manifest-en.json ---"; cat _site/manifest-en.json
+
+      - name: Site als Pages-Artefakt hochladen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Auf GitHub Pages deployen
+        id: deployment
+        uses: actions/deploy-pages@v4

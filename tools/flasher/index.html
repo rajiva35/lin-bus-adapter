@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LIN-Bus-Adapter — Flash firmware in your browser</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      max-width: 760px;
+      margin: 2rem auto;
+      padding: 0 1rem 3rem;
+      line-height: 1.5;
+      color: #1a1a1a;
+    }
+    h1 { font-size: 1.6rem; }
+    .langbar { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0; }
+    .langbar select { font-size: 1rem; padding: 0.25rem 0.5rem; }
+
+    /* Language switching: <body class="lang-en"> shows .t-en, "lang-de" shows .t-de */
+    body.lang-en .t-de { display: none; }
+    body.lang-de .t-en { display: none; }
+
+    .flashbox {
+      margin: 1.5rem 0;
+      padding: 1.25rem;
+      border: 1px solid #c8c8c8;
+      border-radius: 8px;
+      background: #fafafa;
+      text-align: center;
+    }
+    esp-web-install-button .activate-btn {
+      display: inline-block;
+      padding: 0.6rem 1.4rem;
+      font-size: 1.1rem;
+      color: #fff;
+      background: #1565c0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    esp-web-install-button .activate-btn:hover { background: #0d47a1; }
+    .versionline { margin-top: 0.75rem; color: #555; font-size: 0.95rem; }
+    .warning {
+      margin: 1.5rem 0;
+      padding: 0.75rem 1rem;
+      border-left: 4px solid #e6a817;
+      background: #fdf6e3;
+    }
+    ol li { margin-bottom: 0.5rem; }
+    .fallback { color: #555; font-size: 0.95rem; margin-top: 2rem; }
+    code { background: #eee; padding: 0.1em 0.3em; border-radius: 3px; }
+  </style>
+</head>
+<body class="lang-en">
+
+  <h1>
+    <span class="t-en">LIN-Bus-Adapter — flash the firmware in your browser</span>
+    <span class="t-de">LIN-Bus-Adapter — Firmware im Browser flashen</span>
+  </h1>
+
+  <p>
+    <span class="t-en">Flash the latest released firmware (<span id="fw-version">…</span>)
+    directly from this page — no esptool installation needed. The image is the exact
+    <code>lin_bus_adapter-full-*.bin</code> file from the
+    <a href="https://github.com/rajiva35/lin-bus-adapter/releases/latest">latest GitHub release</a>.</span>
+    <span class="t-de">Die neueste veröffentlichte Firmware (Version <span id="fw-version-de">…</span>)
+    direkt von dieser Seite flashen — ohne installiertes esptool. Das Image ist genau die Datei
+    <code>lin_bus_adapter-full-*.bin</code> aus dem
+    <a href="https://github.com/rajiva35/lin-bus-adapter/releases/latest">neuesten GitHub-Release</a>.</span>
+  </p>
+
+  <div class="langbar">
+    <label for="lang"><span class="t-en">Language (firmware texts):</span><span class="t-de">Sprache (Firmware-Texte):</span></label>
+    <select id="lang">
+      <option value="en" selected>English</option>
+      <option value="de">Deutsch</option>
+    </select>
+  </div>
+
+  <div class="flashbox">
+    <esp-web-install-button id="install" manifest="manifest-en.json">
+      <span slot="activate" class="activate-btn">
+        <span class="t-en">Flash firmware</span>
+        <span class="t-de">Firmware flashen</span>
+      </span>
+      <span slot="unsupported">
+        <span class="t-en">Your browser does not support Web Serial. Please use Chrome or Edge on a desktop computer.</span>
+        <span class="t-de">Ihr Browser unterstützt kein Web Serial. Bitte Chrome oder Edge auf einem Desktop-Computer verwenden.</span>
+      </span>
+      <span slot="not-allowed">
+        <span class="t-en">This page is not allowed to use Web Serial. It must be served over HTTPS in a current Chrome/Edge window.</span>
+        <span class="t-de">Diese Seite darf Web Serial nicht verwenden. Sie muss über HTTPS in einem aktuellen Chrome/Edge-Fenster geöffnet werden.</span>
+      </span>
+    </esp-web-install-button>
+    <div class="versionline">
+      <span class="t-en">Firmware version: <strong class="fwv">…</strong> (from the latest release)</span>
+      <span class="t-de">Firmware-Version: <strong class="fwv">…</strong> (aus dem neuesten Release)</span>
+    </div>
+  </div>
+
+  <h2>
+    <span class="t-en">How to flash</span>
+    <span class="t-de">So geht das Flashen</span>
+  </h2>
+  <ol>
+    <li>
+      <span class="t-en">Connect the adapter to this computer via USB.</span>
+      <span class="t-de">Den Adapter per USB mit diesem Computer verbinden.</span>
+    </li>
+    <li>
+      <span class="t-en">Put the ESP32 into bootloader (flash) mode: on boards with a
+        <code>BOOT</code> button, hold <code>BOOT</code>, tap <code>EN</code>/<code>RESET</code>, release
+        <code>BOOT</code>. On the hardware adapter of this project (no <code>BOOT</code> button),
+        bridge GPIO0 to ground and press reset, then remove the bridge after flashing.</span>
+      <span class="t-de">Den ESP32 in den Bootloader- (Flash-)Modus bringen: Bei Boards mit
+        <code>BOOT</code>-Taster <code>BOOT</code> gedrückt halten, kurz <code>EN</code>/<code>RESET</code>
+        drücken, <code>BOOT</code> loslassen. Beim Hardware-Adapter dieses Projekts (kein
+        <code>BOOT</code>-Taster) GPIO0 mit Masse verbinden und Reset drücken; die Brücke nach dem
+        Flashen wieder entfernen.</span>
+    </li>
+    <li>
+      <span class="t-en">Choose the firmware language above, click <strong>Flash firmware</strong> and
+        select the ESP32's serial port in the browser dialog.</span>
+      <span class="t-de">Oben die Sprache der Firmware wählen, auf <strong>Firmware flashen</strong>
+        klicken und im Dialog des Browsers die serielle Schnittstelle des ESP32 auswählen.</span>
+    </li>
+    <li>
+      <span class="t-en">Wait until flashing finishes, then press <code>EN</code>/<code>RESET</code> so the
+        firmware starts.</span>
+      <span class="t-de">Warten, bis das Flashen fertig ist, dann <code>EN</code>/<code>RESET</code> drücken,
+        damit die Firmware startet.</span>
+    </li>
+  </ol>
+
+  <div class="warning">
+    <span class="t-en"><strong>Note:</strong> This writes the complete image (bootloader, partition table,
+    firmware), exactly like the USB flash in the README. Saved configuration (NVS) is overwritten — the
+    adapter starts in factory state. Later updates work over the air (<code>ota start</code> in the USB
+    console). The firmware language cannot be changed over the air; pick it again here for a language change.</span>
+    <span class="t-de"><strong>Hinweis:</strong> Dies schreibt das Gesamtimage (Bootloader, Partitionstabelle,
+    Firmware), genau wie der USB-Flash in der README. Die gespeicherte Konfiguration (NVS) wird überschrieben —
+    der Adapter startet im Werkszustand. Spätere Updates gehen per OTA (<code>ota start</code> in der
+    USB-Konsole). Die Sprache der Firmware lässt sich nicht per OTA wechseln; dafür hier erneut die andere
+    Sprache wählen.</span>
+  </div>
+
+  <p class="fallback">
+    <span class="t-en">No Chrome/Edge available? Flash with esptool instead — see
+      <a href="https://github.com/rajiva35/lin-bus-adapter#erstinstallation-usb-flash">“Erstinstallation (USB-Flash)” in the README</a>.</span>
+    <span class="t-de">Kein Chrome/Edge verfügbar? Dann mit esptool flashen — siehe
+      <a href="https://github.com/rajiva35/lin-bus-adapter#erstinstallation-usb-flash">„Erstinstallation (USB-Flash)“ in der README</a>.</span>
+  </p>
+
+  <script type="module">
+    const select = document.getElementById('lang');
+    const button = document.getElementById('install');
+
+    function setLanguage(lang) {
+      document.body.className = 'lang-' + lang;
+      document.documentElement.lang = lang;
+      select.value = lang;
+      document.title = lang === 'de'
+        ? 'LIN-Bus-Adapter — Firmware im Browser flashen'
+        : 'LIN-Bus-Adapter — Flash firmware in your browser';
+      const manifest = 'manifest-' + lang + '.json';
+      button.setAttribute('manifest', manifest);
+      try { button.manifest = manifest; } catch (e) { /* attribute above is enough */ }
+
+      // Show the version this page will flash (from the manifest).
+      fetch(manifest)
+        .then(r => r.json())
+        .then(m => document.querySelectorAll('.fwv, #fw-version, #fw-version-de')
+          .forEach(el => { el.textContent = m.version || el.textContent; }))
+        .catch(() => { /* e.g. opened as a local file: keep the placeholder */ });
+    }
+
+    select.addEventListener('change', () => setLanguage(select.value));
+
+    // Default: English. German browsers get German preselected.
+    const browserLang = (navigator.language || '').toLowerCase();
+    setLanguage(browserLang.startsWith('de') ? 'de' : 'en');
+  </script>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+
+</body>
+</html>
