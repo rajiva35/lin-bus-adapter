@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LIN-Bus-Adapter — Flash firmware in your browser</title>
+  <title>LIN-Bus-Adapter — Flash firmware in your browser and configure it</title>
+  <!-- ewt-console (standalone serial console from ESP Web Tools) imports "esptool-js" as a bare specifier -->
+  <script type="importmap">
+    { "imports": { "esptool-js": "https://unpkg.com/esptool-js@0.7.0/bundle.js" } }
+  </script>
   <style>
     body {
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -40,6 +44,25 @@
     }
     esp-web-install-button .activate-btn:hover { background: #0d47a1; }
     .versionline { margin-top: 0.75rem; color: #555; font-size: 0.95rem; }
+    .dialoghint { margin-top: 0.75rem; font-size: 0.95rem; text-align: left; }
+    .btn {
+      display: inline-block;
+      padding: 0.5rem 1.1rem;
+      font-size: 1rem;
+      color: #fff;
+      background: #1565c0;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      margin: 0.25rem 0.25rem 0.25rem 0;
+    }
+    .btn:hover:not(:disabled) { background: #0d47a1; }
+    .btn:disabled { background: #9e9e9e; cursor: default; }
+    .btn.secondary { background: #616161; }
+    .btn.secondary:hover:not(:disabled) { background: #424242; }
+    #console-container:empty { display: none; }
+    ewt-console { display: block; height: 340px; border-radius: 6px; overflow: hidden; margin-top: 0.75rem; }
+    #console-status { color: #555; font-size: 0.95rem; margin-top: 0.5rem; min-height: 1.4em; }
     .warning {
       margin: 1.5rem 0;
       padding: 0.75rem 1rem;
@@ -54,18 +77,18 @@
 <body class="lang-en">
 
   <h1>
-    <span class="t-en">LIN-Bus-Adapter — flash the firmware in your browser</span>
-    <span class="t-de">LIN-Bus-Adapter — Firmware im Browser flashen</span>
+    <span class="t-en">LIN-Bus-Adapter — flash the firmware in your browser and configure it</span>
+    <span class="t-de">LIN-Bus-Adapter — Firmware im Browser flashen (ohne esptool) und konfigurieren</span>
   </h1>
 
   <p>
     <span class="t-en">Flash the latest released firmware (<span id="fw-version">…</span>)
     directly from this page — no esptool installation needed. The image is the exact
-    <code>lin_bus_adapter-full-*.bin</code> file from the
+    <code class="fw-file">lin_bus_adapter-full-en.bin</code> file from the
     <a href="https://github.com/rajiva35/lin-bus-adapter/releases/latest">latest GitHub release</a>.</span>
     <span class="t-de">Die neueste veröffentlichte Firmware (Version <span id="fw-version-de">…</span>)
     direkt von dieser Seite flashen — ohne installiertes esptool. Das Image ist genau die Datei
-    <code>lin_bus_adapter-full-*.bin</code> aus dem
+    <code class="fw-file">lin_bus_adapter-full-en.bin</code> aus dem
     <a href="https://github.com/rajiva35/lin-bus-adapter/releases/latest">neuesten GitHub-Release</a>.</span>
   </p>
 
@@ -96,6 +119,45 @@
       <span class="t-en">Firmware version: <strong class="fwv">…</strong> (from the latest release)</span>
       <span class="t-de">Firmware-Version: <strong class="fwv">…</strong> (aus dem neuesten Release)</span>
     </div>
+    <p class="dialoghint">
+      <span class="t-en"><strong>Note:</strong> The flashing wizard that opens next is provided by
+      ESP Web Tools and its texts are in English (the library has no German translation yet).
+      The firmware flashed is still the one in the language selected above. In the wizard, the
+      important steps are: pick the serial port (<em>Connect</em>), confirm the installation
+      (<em>Install</em>, optionally erase first via <em>Erase device</em>), then wait for
+      <em>Installation complete!</em></span>
+      <span class="t-de"><strong>Hinweis:</strong> Der nächste Flash-Assistent kommt von ESP Web Tools,
+      seine Texte sind englisch (die Bibliothek hat noch keine deutsche Übersetzung). Geflasht wird
+      trotzdem die Firmware in der oben gewählten Sprache. Im Assistenten zählen diese Schritte:
+      serielle Schnittstelle wählen (<em>Connect</em>), Installation bestätigen (<em>Install</em>,
+      vorher ggf. per <em>Erase device</em> löschen), dann auf <em>Installation complete!</em> warten.</span>
+    </p>
+  </div>
+
+  <h2>
+    <span class="t-en">USB console — connect directly, without flashing</span>
+    <span class="t-de">USB-Konsole — direkt verbinden, ohne Flashen</span>
+  </h2>
+  <p>
+    <span class="t-en">Already flashed? Connect straight to the adapter's USB console (115200 baud,
+    same as a terminal program) and configure it here in the browser — e.g. <code>cfg set wifi.ssid …</code>,
+    <code>cfg save</code>, <code>reboot</code>. No flashing happens in this section.</span>
+    <span class="t-de">Schon geflasht? Direkt mit der USB-Konsole des Adapters verbinden (115200 Baud,
+    wie mit einem Terminalprogramm) und hier im Browser konfigurieren — z. B. <code>cfg set wifi.ssid …</code>,
+    <code>cfg save</code>, <code>reboot</code>. In diesem Bereich wird nichts geflasht.</span>
+  </p>
+  <div>
+    <button id="console-connect" class="btn">
+      <span class="t-en">Connect</span><span class="t-de">Verbinden</span>
+    </button>
+    <button id="console-reset" class="btn secondary" disabled>
+      <span class="t-en">Reset adapter</span><span class="t-de">Adapter zurücksetzen</span>
+    </button>
+    <button id="console-disconnect" class="btn secondary" disabled>
+      <span class="t-en">Disconnect</span><span class="t-de">Trennen</span>
+    </button>
+    <div id="console-status"></div>
+    <div id="console-container"></div>
   </div>
 
   <h2>
@@ -160,9 +222,12 @@
       document.documentElement.lang = lang;
       select.value = lang;
       document.title = lang === 'de'
-        ? 'LIN-Bus-Adapter — Firmware im Browser flashen'
-        : 'LIN-Bus-Adapter — Flash firmware in your browser';
+        ? 'LIN-Bus-Adapter — Firmware im Browser flashen (ohne esptool) und konfigurieren'
+        : 'LIN-Bus-Adapter — Flash firmware in your browser and configure it';
       const manifest = 'manifest-' + lang + '.json';
+      // The intro paragraph names the exact file that will be flashed.
+      document.querySelectorAll('.fw-file')
+        .forEach(el => { el.textContent = 'lin_bus_adapter-full-' + lang + '.bin'; });
       button.setAttribute('manifest', manifest);
       try { button.manifest = manifest; } catch (e) { /* attribute above is enough */ }
 
@@ -179,6 +244,91 @@
     // Default: English. German browsers get German preselected.
     const browserLang = (navigator.language || '').toLowerCase();
     setLanguage(browserLang.startsWith('de') ? 'de' : 'en');
+
+    // ---- Standalone USB console (ewt-console from ESP Web Tools, no flashing) ----
+    // No "?module" query here: unpkg's rewrite would bypass the importmap above
+    // (and break on esptool-js's CJS deps). Plain ESM + importmap works.
+    const CONSOLE_MODULE_URL = 'https://unpkg.com/esp-web-tools@10/dist/components/ewt-console.js';
+    const btnConnect = document.getElementById('console-connect');
+    const btnDisconnect = document.getElementById('console-disconnect');
+    const btnReset = document.getElementById('console-reset');
+    const consoleStatus = document.getElementById('console-status');
+    const consoleContainer = document.getElementById('console-container');
+    let serialPort = null;
+    let consoleEl = null;
+
+    const msg = (en, de) => (select.value === 'de' ? de : en);
+    function setConsoleStatus(text) { consoleStatus.textContent = text; }
+    function updateConsoleButtons(connected) {
+      btnConnect.disabled = connected || !('serial' in navigator);
+      btnDisconnect.disabled = !connected;
+      btnReset.disabled = !connected;
+    }
+
+    async function disconnectConsole() {
+      if (consoleEl) {
+        try { await consoleEl.disconnect(); } catch (e) { /* already gone */ }
+        consoleEl.remove();
+        consoleEl = null;
+      }
+      if (serialPort) {
+        try { await serialPort.close(); } catch (e) { /* already closed */ }
+      }
+      updateConsoleButtons(false);
+    }
+
+    btnConnect.addEventListener('click', async () => {
+      try {
+        setConsoleStatus(msg('Connecting…', 'Verbinde…'));
+        if (!customElements.get('ewt-console')) {
+          await import(CONSOLE_MODULE_URL);
+        }
+        serialPort = (await navigator.serial.getPorts())[0]
+          || await navigator.serial.requestPort();
+        serialPort.addEventListener('disconnect', () => {
+          disconnectConsole();
+          setConsoleStatus(msg('Device disconnected.', 'Gerät getrennt.'));
+        }, { once: true });
+        await serialPort.open({ baudRate: 115200 }); // CONFIG_ESP_CONSOLE_UART_BAUDRATE
+        // Do not hold the ESP in reset/bootloader on connect.
+        try { await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) { /* bridge may not support it */ }
+
+        consoleEl = document.createElement('ewt-console');
+        consoleEl.logger = {
+          log: (...args) => console.log(...args),
+          error: (...args) => console.error(...args),
+          debug: (...args) => console.debug(...args),
+        };
+        consoleEl.port = serialPort;
+        consoleEl.allowInput = true;
+        consoleContainer.replaceChildren(consoleEl); // properties must be set before insertion (starts reading)
+
+        updateConsoleButtons(true);
+        setConsoleStatus(msg('Connected — type a command and press Enter (e.g. "status", "help").',
+                               'Verbunden — Befehl eingeben und Enter drücken (z. B. "status", "help").'));
+      } catch (err) {
+        setConsoleStatus(msg('Connect failed: ', 'Verbinden fehlgeschlagen: ') + err.message);
+        updateConsoleButtons(false);
+      }
+    });
+
+    btnDisconnect.addEventListener('click', async () => {
+      await disconnectConsole();
+      setConsoleStatus(msg('Disconnected.', 'Getrennt.'));
+    });
+
+    btnReset.addEventListener('click', async () => {
+      if (consoleEl) {
+        try { await consoleEl.reset(); }
+        catch (err) { setConsoleStatus(msg('Reset failed: ', 'Zurücksetzen fehlgeschlagen: ') + err.message); }
+      }
+    });
+
+    if (!('serial' in navigator)) {
+      setConsoleStatus(msg('Web Serial is not available in this browser — please use Chrome or Edge.',
+                             'Web Serial ist in diesem Browser nicht verfügbar — bitte Chrome oder Edge verwenden.'));
+    }
+    updateConsoleButtons(false);
   </script>
   <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 
