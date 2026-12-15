@@ -73,6 +73,11 @@
 #include "alde_ci.h"
 #include "master_mqtt.h"
 #include "slave_commands.h"
+#include "bt_commands.h"
+#include "bt_devices.h"
+#include "bt_host.h"
+#include "bt_nimble.h"
+#include "mqtt_fanout.h"
 #include "slave_devices.h"
 #include "mqtt_esp.h"
 #include "github_asset.h"
@@ -144,6 +149,21 @@ static bool s_responder_on = false;                 // der Debug-Slave läuft (L
 static SlaveSelection s_slave_boot_sel;            // Auswahl der Slave-Geräte beim Start (slave_registry.h)
 static SlaveCommandContext s_slave_cmd;            // Befehl "slave"
 static bool s_slave_inetbox = false;                 // Slave-Gerät inetbox läuft (LIN-Stack, TrumaBridge); sonst ist die Slave-Rolle passiv
+// --- BT-Devices (dritte Gerätekategorie, bt_registry.h): unabhängig von der LIN-Rolle, in jeder Rolle und neben einem Slave-Gerät
+struct BtRun {
+  const BtDeviceDesc *desc;
+  std::unique_ptr<BtDevice> dev;
+  Rs485Device *rs485;  // nullptr = keine RS485-Schnittstelle
+};
+static BtTable s_bt_table;                     // Geräte dieser Firmware; leer, wenn Bluetooth nicht zum Build gehört
+static BtSelection s_bt_boot_sel;              // Auswahl beim Start
+static std::vector<BtRun> s_bt_devs;           // aktive BT-Devices (vor dem Start der Tasks gefüllt, danach nur gelesen)
+static BtHost *s_bt_host = nullptr;            // nullptr = Bluetooth nicht im Build
+static size_t s_bt_max_conn = 0;               // gleichzeitige Verbindungen (LBA_BT_MAX_CONN, begrenzt vom Stack)
+static BtCommandContext s_bt_cmd;              // Befehl "bt"
+static MasterMqtt *s_bt_mqtt_only = nullptr;   // Slave mit iNet Box: eigene MQTT-Instanz nur für BT-Devices (set_devices_only); sonst nullptr
+static std::vector<Rs485Dev> s_rs485_bt_rw;    // BT-Devices mit Kommandos (#:CA)
+static std::vector<Rs485Dev> s_rs485_bt_ro;    // BT-Devices nur mit Daten (#:Ca)
 static std::vector<CfgKey> s_cfg_keys;             // Schlüsseltabelle: feste Schlüssel + dev.<id> je Master-Gerät
 #if CONFIG_LIN_MASTER_BREAK_TESTER
 static lin::ScheduledFrame *s_hdr = nullptr;  // Break-Test ("lin hdr"), läuft im Master-Task
@@ -568,9 +588,100 @@ static void run_on_net_worker(const std::function<void()> &fn) {
   s_net_job = nullptr;
 }
 
+// ---- BT-Devices ----------------------------------------------------------------------------------------------------------
+static uint32_t bt_now_ms() { return (uint32_t) (esp_timer_get_time() / 1000); }
+
+static BtCfgView bt_cfg_view() {  // aktueller (RAM-)Stand der Konfiguration
+  BtCfgView v;
+  v.enabled = [](const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(bt_enable_key(id)); };
+  v.macs = [](const std::string &id) { return s_cfg != nullptr ? s_cfg->get(bt_mac_key(id)) : std::string(); };
+  return v;
+}
+
+// Tabelle und Grenzen (vor dem Aufbau der Schlüsselliste): ohne Bluetooth im Build bleibt die Tabelle leer, es gibt dann keine BT-Schlüssel.
+static void init_bt_table() {
+  BtLink *link = bt_nimble_link();
+  s_bt_table = link != nullptr ? bt_device_table() : BtTable();
+  s_bt_max_conn = 0;
+  if (link != nullptr) {
+    s_bt_max_conn = CONFIG_LBA_BT_MAX_CONN;
+    if (link->max_connections() < s_bt_max_conn)
+      s_bt_max_conn = link->max_connections();
+  }
+}
+
+// BT-Devices anlegen (vor MQTT und dem RS485-Port, in jeder Rolle): MACs aus der Konfiguration, Host, RS485-Adressen. Den Stack startet der Host erst, wenn ein
+// Gerät aktiv ist (oder bt scan es verlangt).
+static void setup_bt_devices() {
+  BtLink *link = bt_nimble_link();
+  s_bt_boot_sel = resolve_bt_devices(s_bt_table, bt_cfg_view(), s_bt_max_conn);
+  if (link == nullptr)
+    return;
+  s_bt_host = new BtHost(link, bt_now_ms, s_bt_max_conn);
+  for (const BtPick &p : s_bt_boot_sel.picks) {
+    if (!p.enabled)
+      continue;
+    if (!p.active) {
+      ESP_LOGW(TAG, LBA_T_MAIN_BT_NOT_STARTED, p.desc->id, bt_state_text(bt_state(*p.desc, s_bt_boot_sel, s_bt_boot_sel), *p.desc, s_bt_max_conn).c_str());
+      continue;
+    }
+    std::unique_ptr<BtDevice> dev(p.desc->create());
+    dev->configure(p.macs, bt_now_ms);
+    s_bt_host->add(dev.get(), p.desc, p.macs);
+    Rs485Device *r = p.desc->rs485_of != nullptr ? p.desc->rs485_of(dev.get()) : nullptr;
+    if (r != nullptr && p.desc->rs485_id != 0)
+      (p.desc->writable ? s_rs485_bt_rw : s_rs485_bt_ro).push_back({p.desc->rs485_id, r});  // #:CA bzw. #:Ca, vor dem Start des RS485-Ports
+    ESP_LOGI(TAG, LBA_T_MAIN_BT_START, p.desc->id, (unsigned) p.macs.size());
+    s_bt_devs.push_back({p.desc, std::move(dev), r});
+  }
+  if (!s_bt_devs.empty() && !s_bt_host->start())
+    ESP_LOGE(TAG, LBA_T_MAIN_BT_STACK_FAIL);
+}
+
+// MQTT der BT-Devices (Wurzel <base>/bt/<id>, Busfehler <base>/bt/<id>/bus_fault) und ihre Discovery (inaktive Geräte werden in Home Assistant entfernt).
+static void register_bt_mqtt(MasterMqtt *mq, const AdapterDiscoveryConfig &ac) {
+  mq->add_discovery(build_bt_discovery(s_bt_table, s_bt_boot_sel, ac));
+  for (const BtRun &r : s_bt_devs) {
+    if (r.desc->mqtt_of == nullptr)
+      continue;
+    BtDevice *d = r.dev.get();
+    mq->add_device(r.desc->id, r.desc->mqtt_of(d), [d]() { return d->bus_fault(); }, "bt");
+  }
+}
+
+// Quellen des Busfehlers. LIN: Bit 0 Master-Gerät, Bit 1 Slave (inetbox / LIN-Stack), Bit 2 Alde-Beobachter; have = es gibt mindestens einen Teilnehmer.
+static uint8_t lin_fault_bits(bool *have) {
+  const bool have_alde = s_alde_fault_on && s_alde_bus != nullptr;
+  bool h = have_alde;
+  uint8_t b = (have_alde && s_alde_bus->bus_fault()) ? 4 : 0;
+  if (s_active == LinRole::MASTER) {
+    if (s_master != nullptr) {
+      h = true;
+      b |= s_master->bus_fault() ? 1 : 0;
+    }
+  } else if (s_bridge != nullptr) {
+    h = true;
+    b |= s_bridge->bus_fault() ? 2 : 0;
+  }
+  *have = h;
+  return b;
+}
+
+// BT: Bit 0 ein Gerät mit Kommandos (CA) hat einen Fehler, Bit 1 ein Gerät nur mit Daten (Ca); have = es läuft ein BT-Device.
+static uint8_t bt_fault_bits(bool *have) {
+  uint8_t b = 0;
+  for (const BtRun &r : s_bt_devs)
+    if (r.dev->bus_fault())
+      b |= r.desc->writable ? 1 : 2;
+  *have = !s_bt_devs.empty();
+  return b;
+}
+
 static void main_loop_task(void *) {
   uint32_t last_info_ms = 0;
-  int last_bus_fault = -1;  // zuletzt angezeigter globaler Busfehler (-1 = noch nichts)
+  int last_bus_fault = -1;  // zuletzt angezeigter Busfehler der LED (LIN oder BT; -1 = noch nichts)
+  int last_lin_fault = -1;  // zuletzt gemeldetes <base>/lin/bus_fault
+  int last_bt_fault = -1;   // zuletzt gemeldetes <base>/bt/bus_fault
   uint32_t last_net_ms = 0;
   uint32_t last_ota_ms = 0;
   bool boot_confirmed = false;
@@ -598,6 +709,11 @@ static void main_loop_task(void *) {
       s_master_mqtt->loop();  // Master-Betrieb und passive Slave-Rolle
     }
 
+    if (s_bt_host != nullptr)
+      s_bt_host->loop();  // BT-Devices: Ereignisse des Stacks verteilen, Verbindungen, Geräte-tick (in jeder Rolle)
+    if (s_bt_mqtt_only != nullptr)
+      s_bt_mqtt_only->loop();  // Slave mit iNet Box: MQTT der BT-Devices (die TrumaBridge macht den Rest)
+
     if (s_obs_on)
       s_obs.loop((uint32_t) esp_timer_get_time());  // Observer: Bytes auswerten, Frame-Zeilen ausgeben (Zeitbasis wie der Abgriff)
 
@@ -618,19 +734,29 @@ static void main_loop_task(void *) {
       s_set_info("wifi_rssi", rssi == 0 ? "unknown" : std::to_string(rssi));
       s_set_info("uptime", std::to_string((long) (esp_timer_get_time() / 1000000)));
     }
-    // Globaler Busfehler (beide Rollen): LED/Fault-Pin und <base>/lin/bus_fault (ON/OFF), identisch mit RS485 CL. Master: mindestens ein Master-Gerät
-    // meldet einen Fehler (je Gerät <base>/master/<id>/lin/bus_fault); Slave: TrumaBridge::bus_fault() (<base>/slave/truma/lin/bus_fault); dazu in beiden Rollen der
-    // Alde-Beobachter (AldeBusDevice::bus_fault(), <base>/slave/<id>/lin/bus_fault).
+    // Busfehler (beide Rollen). LIN: Master-Gerät (<base>/master/<id>/lin/bus_fault), Slave (<base>/slave/truma/lin/bus_fault) und Alde-Beobachter
+    // (<base>/slave/<id>/lin/bus_fault) ergeben <base>/lin/bus_fault. BT: jedes BT-Device (<base>/bt/<id>/bus_fault) ergibt <base>/bt/bus_fault. Die LED/der
+    // Fault-Pin und RS485 CL zeigen beides (LIN oder BT); welche Quelle, sagt RS485 CL1.
     {
       if (s_active == LinRole::SLAVE && s_bridge != nullptr)  // Setup-Fehler des UART-Treibers oder der LIN-Tasks gelten als Busfehler des Slaves
         s_bridge->set_stack_failed(s_uart == nullptr || s_uart->is_failed() || s_app == nullptr || s_app->is_failed());
-      const bool alde_f = s_alde_fault_on && s_alde_bus != nullptr && s_alde_bus->bus_fault();  // Alde-Beobachter (beide Rollen)
-      const bool f = alde_f || (s_active == LinRole::MASTER ? (s_master != nullptr && s_master->bus_fault()) : (s_bridge != nullptr && s_bridge->bus_fault()));
-      if ((f ? 1 : 0) != last_bus_fault) {
-        last_bus_fault = f ? 1 : 0;
-        show_bus_fault_led(f);
+      bool lin_have = false, bt_have = false;
+      const bool lf = lin_fault_bits(&lin_have) != 0;
+      const bool bf = bt_fault_bits(&bt_have) != 0;
+      if ((lf ? 1 : 0) != last_lin_fault) {
+        last_lin_fault = lf ? 1 : 0;
         if (s_set_info)
-          s_set_info("lin/bus_fault", f ? "ON" : "OFF");
+          s_set_info("lin/bus_fault", lf ? "ON" : "OFF");
+      }
+      if (bt_have && (bf ? 1 : 0) != last_bt_fault) {
+        last_bt_fault = bf ? 1 : 0;
+        if (s_set_info)
+          s_set_info("bt/bus_fault", bf ? "ON" : "OFF");
+      }
+      const bool any = lf || bf;
+      if ((any ? 1 : 0) != last_bus_fault) {
+        last_bus_fault = any ? 1 : 0;
+        show_bus_fault_led(any);
       }
     }
     vTaskDelay(pdMS_TO_TICKS(10));
@@ -863,6 +989,8 @@ extern "C" void app_main(void) {
   s_cfg_keys = config_keys();
   append_master_cfg_keys(&s_cfg_keys, master_device_table());  // dev.<id> je Master-Gerät
   append_slave_cfg_keys(&s_cfg_keys, slave_device_table());    // dev.<id> je Slave-Gerät
+  init_bt_table();
+  append_bt_cfg_keys(&s_cfg_keys, s_bt_table);                 // dev.<id> und <id>.mac je BT-Gerät
   s_cfg = new Config(s_cfg_keys, &s_cfg_store);
   // Höchstens ein Slave-Gerät: wird eines eingeschaltet, schaltet der Hook das bisherige aus.
   s_cfg->add_after_set([](const std::string &name, const std::string &value) {
@@ -876,6 +1004,10 @@ extern "C" void app_main(void) {
   // Einschalten eines Master-Geräts nur, wenn es zu den bereits eingeschalteten passt (gleiche Leitung, keine gemeinsamen Frame-IDs).
   s_cfg->add_guard([](const std::string &name, const std::string &value, std::string *err) {
     return check_master_enable(master_device_table(), name, value, master_enabled, err);
+  });
+  // BT-Devices: eine MAC je Gerät, gültige Liste vor dem Einschalten, Verbindungsplätze (kein Konflikt mit Master-/Slave-Geräten, auch nicht mit dem einen Slave-Gerät)
+  s_cfg->add_guard([](const std::string &name, const std::string &value, std::string *err) {
+    return check_bt_config(s_bt_table, name, value, bt_cfg_view(), s_bt_max_conn, err);
   });
   if (!s_safe_mode) {
     for (const auto &m : s_cfg->load().messages)
@@ -952,6 +1084,8 @@ extern "C" void app_main(void) {
 #else
   cfg.discovery_enabled = false;
 #endif
+  setup_bt_devices();  // BT-Devices in jeder Rolle (auch neben einem Slave-Gerät); füllt s_rs485_bt_rw/_ro vor dem Start des RS485-Ports
+  cfg.bt_bus_fault = !s_bt_devs.empty();
   MqttListener *listener = nullptr;
   if (s_slave_inetbox) {
     static TrumaBridge bridge(s_app, &s_transport, cfg);
@@ -964,6 +1098,21 @@ extern "C" void app_main(void) {
     bridge.setup();
     s_set_info = [](const std::string &k, const std::string &v) { s_bridge->set_info(k, v); };
     listener = &bridge;
+    if (!s_bt_table.empty()) {  // BT-Devices neben der iNet Box: eigene MQTT-Instanz nur für Geräte, beide an derselben Verbindung
+      AdapterDiscoveryConfig bac;
+      bac.base_topic = cfg.base_topic;
+      bac.discovery_prefix = cfg.discovery_prefix;
+      bac.node_id = cfg.node_id;
+      bac.device_name = cfg.device_name;
+      bac.enabled = cfg.discovery_enabled;
+      s_bt_mqtt_only = new MasterMqtt(&s_transport, bac);
+      s_bt_mqtt_only->set_devices_only(true);
+      register_bt_mqtt(s_bt_mqtt_only, bac);
+      static MqttFanout fanout;
+      fanout.add(&bridge);
+      fanout.add(s_bt_mqtt_only);
+      listener = &fanout;
+    }
   } else {
     AdapterDiscoveryConfig ac;  // Adapter-Gerät in Home Assistant, auch im Master-Betrieb und ohne Master-Geräte
     ac.base_topic = cfg.base_topic;
@@ -973,6 +1122,7 @@ extern "C" void app_main(void) {
     ac.enabled = cfg.discovery_enabled;
     ac.ota_mqtt = ota_mqtt;
     ac.bus_fault = true;  // globale Entität "LIN bus fault" (<base>/lin/bus_fault)
+    ac.bt_bus_fault = !s_bt_devs.empty();  // globale Entität "BT bus fault" (<base>/bt/bus_fault), nur mit laufenden BT-Devices
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
     s_master_mqtt->add_discovery(build_master_discovery(master_device_table(), s_master_boot_sel, ac));  // aktive Geräte; inaktive werden entfernt
     for (const auto &m : s_mqtt_devices) {
@@ -1034,6 +1184,7 @@ extern "C" void app_main(void) {
         s_rs485_slaves.push_back({rx->rs485_id, s_alde_bus});  // #:CS
       s_master_mqtt->add_device(rx->id, s_alde_bus, []() { return s_alde_bus->bus_fault(); }, "slave");
     }
+    register_bt_mqtt(s_master_mqtt, ac);  // BT-Devices (<base>/bt/<id>/...)
     if (ota_mqtt)
       s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
@@ -1191,6 +1342,13 @@ extern "C" void app_main(void) {
     return std::string(b);
   };
   register_slave_commands(*s_console, s_slave_cmd);
+  s_bt_cmd.table = &s_bt_table;
+  s_bt_cmd.host = s_bt_host;
+  s_bt_cmd.cfg = bt_cfg_view();
+  s_bt_cmd.boot = &s_bt_boot_sel;
+  s_bt_cmd.max_conn = s_bt_max_conn;
+  s_bt_cmd.sleep_ms = [](uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); };  // die Konsole läuft in einem eigenen Task, die Main-Loop sammelt weiter
+  register_bt_commands(*s_console, s_bt_cmd);
   register_config_commands(*s_console, *s_cfg, [](const std::string &key) -> std::string {
     // Nur ohne Neustart wirksame Schlüssel kommen hierher: wifi.enable und mqtt.* (sofort), master.* (sofort); wifi.ssid/pass(2)
     // gelten erst beim nächsten Einschalten von WLAN und brauchen hier nichts.
@@ -1264,19 +1422,21 @@ extern "C" void app_main(void) {
       if (!clock_hms_from_int(hms, &t)) return RS485_R_BAD_PARAM;
       return clock_reason(s_clock->set_time(t));
     };
-    // Busfehler (CL), beide Rollen: Slave = iNet-Box-Emulation (Kern) und/oder Alde-Beobachter, Master = Master-Geräte und/oder Alde-Beobachter am Pin.
-    // 0xFF (nicht verfügbar) nur, wenn es keinen Teilnehmer mit Busfehler gibt.
+    // Busfehler (CL), beide Rollen: LIN (Slave = iNet-Box-Emulation, Master = Master-Geräte, Alde-Beobachter) und BT (BT-Devices). CL zeigt wie die LED beides.
+    // 0xFF (nicht verfügbar) nur, wenn es keinen Teilnehmer mit Busfehler gibt (weder LIN noch BT).
     env.bus_fault = []() -> uint8_t {
-      const bool have_alde = s_alde_fault_on && s_alde_bus != nullptr;
-      const bool alde_f = have_alde && s_alde_bus->bus_fault();
-      if (s_active == LinRole::MASTER) {
-        if (s_master == nullptr)
-          return have_alde ? (alde_f ? 1 : 0) : 0xFF;
-        return (s_master->bus_fault() || alde_f) ? 1 : 0;
-      }
-      if (s_bridge == nullptr)
-        return have_alde ? (alde_f ? 1 : 0) : 0xFF;
-      return (s_bridge->bus_fault() || alde_f) ? 1 : 0;
+      bool lh = false, bh = false;
+      const uint8_t lb = lin_fault_bits(&lh), bb = bt_fault_bits(&bh);
+      if (!lh && !bh)
+        return 0xFF;
+      return (lb != 0 || bb != 0) ? 1 : 0;
+    };
+    // CL1: Quellen, LIN-Byte Bit 0 Master-Gerät, Bit 1 Slave, Bit 2 Alde-Beobachter; BT-Byte Bit 0 Gerät der Gruppe CA, Bit 1 der Gruppe Ca
+    env.bus_fault_sources = [](uint8_t *lin, uint8_t *bt) -> bool {
+      bool lh = false, bh = false;
+      *lin = lin_fault_bits(&lh);
+      *bt = bt_fault_bits(&bh);
+      return lh || bh;
     };
     // Master-Geräte (CM): nur im Master-Betrieb gibt es welche (s_rs485_devices wird in start_master() gefüllt, bevor der Port startet)
     env.master_find = [](uint8_t id) -> Rs485Device * {
@@ -1304,6 +1464,30 @@ extern "C" void app_main(void) {
         mask = static_cast<uint16_t>(mask | (1u << m.id));
       return mask;
     };
+    // BT-Devices (CA: Kommandos, Ca: nur Daten): s_rs485_bt_rw/_ro werden in setup_bt_devices() gefüllt, bevor der Port startet
+    env.bt_rw_find = [](uint8_t id) -> Rs485Device * {
+      for (const auto &m : s_rs485_bt_rw)
+        if (m.id == id)
+          return m.dev;
+      return nullptr;
+    };
+    env.bt_ro_find = [](uint8_t id) -> Rs485Device * {
+      for (const auto &m : s_rs485_bt_ro)
+        if (m.id == id)
+          return m.dev;
+      return nullptr;
+    };
+    auto mask_of = [](const std::vector<Rs485Dev> &v, bool only_fault) {
+      uint16_t mask = 0;
+      for (const auto &m : v)
+        if (!only_fault || m.dev->rs485_bus_fault())
+          mask = static_cast<uint16_t>(mask | (1u << m.id));
+      return mask;
+    };
+    env.bt_rw_mask = [mask_of]() { return mask_of(s_rs485_bt_rw, false); };
+    env.bt_ro_mask = [mask_of]() { return mask_of(s_rs485_bt_ro, false); };
+    env.bt_rw_fault_mask = [mask_of]() { return mask_of(s_rs485_bt_rw, true); };   // Adresse 0, Funktion 1
+    env.bt_ro_fault_mask = [mask_of]() { return mask_of(s_rs485_bt_ro, true); };
     env.reboot = []() { schedule_reboot(300); };  // #:CR>#: Antwort zuerst senden, dann neu starten
     env.pins = s_pins;                             // #:CP...#
     register_rs485_commands(s_rs485_dispatcher, env);

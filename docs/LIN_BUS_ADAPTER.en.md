@@ -204,7 +204,7 @@ The example shows the iNet Box emulation (`inetbox`). An Alde observer is likewi
 | CS/SLP of the LIN driver | – | 4 (`-1` = off) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | both roles |
 | Fault of the LIN driver (optional) | – | 2 (`-1` = off), inverted | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | both roles (output, LED) |
 
-**Fault pin (LED):** The default is **GPIO 2** (many ESP32 boards have the on-board LED there), **inverted**. The pin is an **output in both roles** and shows the **global bus fault**:
+**Fault pin (LED):** The default is **GPIO 2** (many ESP32 boards have the on-board LED there), **inverted**. The pin is an **output in both roles** and shows **any bus fault**, **LIN or BT**:
 inverted means high = fault (the LED lights only while a fault is reported), without `_INVERTED` low = fault (on GPIO 2 the LED would then light at idle). With
 `LBA_LIN_FAULT_PIN = -1` the indication is off. The firmware does not **read** the pin; a fault signal from hardware cannot be connected to this pin.
 
@@ -212,10 +212,13 @@ Every bus participant has its **own fault flag**, the adapter a **global value**
 
 | Value | MQTT | Meaning |
 |---|---|---|
-| global (adapter) | `<base>/lin/bus_fault` | at least one participant reports a fault; identical to LED/fault pin, `#:CL#` (RS485) and `lin status` |
+| global LIN | `<base>/lin/bus_fault` | at least one **LIN** participant reports a fault (without BT); like `lin status` |
+| global BT | `<base>/bt/bus_fault` | at least one BT device reports a fault ([BT_DEVICES.en.md](BT_DEVICES.en.md)); only present while a BT device runs |
+| **LED/fault pin**, RS485 `#:CL#` | – | **LIN or BT**; the source is told by `#:CL1#` ([RS485.en.md](RS485.en.md)) |
 | master device | `<base>/master/<id>/lin/bus_fault` | this device only (e.g. `dom_rc10`), diagnostic entity in Home Assistant |
 | slave device `inetbox` | `<base>/slave/truma/lin/bus_fault` | this device only, diagnostic entity in Home Assistant |
 | Alde observer | `<base>/slave/<id>/lin/bus_fault` | this device only, diagnostic entity in Home Assistant |
+| BT device | `<base>/bt/<id>/bus_fault` | this device only, diagnostic entity in Home Assistant ([BT_DEVICES.en.md](BT_DEVICES.en.md)) |
 
 * **Master devices:** a fault is set when a sequence of the device ends with `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` or `UART_ERROR`, and cleared by the **next completely successful sequence of the same
   device**. Another device does not clear it. An invalid request (`INVALID`, the bus was not touched) changes nothing. A refrigerator that is not connected or switched off (`TIMEOUT`)

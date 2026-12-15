@@ -41,6 +41,7 @@ struct BridgeConfig {
   std::string truma_device_name = "Truma";     // Gerätename der Truma in HA
   bool discovery_enabled = true;
   bool ota_mqtt = false;  // OTA-Entitäten des Adapters (Buttons, Sensoren), siehe adapter_discovery.h
+  bool bt_bus_fault = false;  // es laufen BT-Devices: Entität "BT bus fault" (<base>/bt/bus_fault) anlegen, sonst entfernen
 };
 
 class TrumaBridge : public MqttListener {

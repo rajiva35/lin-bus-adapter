@@ -24,6 +24,9 @@ struct AdapterDiscoveryConfig {
   // Globale Entität "LIN bus fault" (binary_sensor, <base>/lin/bus_fault, ON/OFF): in beiden Rollen, identisch mit Fault-Pin und RS485 CL.
   // Die Einzelwerte stehen in den Geräten (<base>/master/<id>/lin/bus_fault, <base>/slave/truma/lin/bus_fault).
   bool bus_fault = false;
+  // Globale Entität "BT bus fault" (binary_sensor, <base>/bt/bus_fault, ON/OFF): nur wenn BT-Devices laufen; sonst wird sie mit leerer retained Nachricht entfernt.
+  // Die Einzelwerte stehen in den Geräten (<base>/bt/<id>/bus_fault). Die LED zeigt LIN- oder BT-Fehler, <base>/lin/bus_fault nur LIN-Fehler.
+  bool bt_bus_fault = false;
 };
 
 struct DiscoveryMessage {

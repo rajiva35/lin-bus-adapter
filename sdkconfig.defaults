@@ -30,3 +30,21 @@ CONFIG_SPI_FLASH_SUPPORT_BOYA_CHIP=y
 
 # TLS-Zertifikatsbündel für mqtts:// (Standard in IDF, hier explizit)
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+
+# Bluetooth für die BT-Devices (docs/BT_DEVICES.md): nur BLE, NimBLE-Host, nur Central und Observer (kein Peripheral, kein Broadcaster).
+# Ohne Bluetooth im Build: LBA_BT_ENABLE = n und CONFIG_BT_ENABLED entfernen.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=y
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=n
+
+# IRAM sparen: Der Bluetooth-Controller belegt auf dem ESP32 viel IRAM (docs/BT_DEVICES.md, Abschnitt 9). Der Adapter braucht den WLAN-Durchsatz nicht, der
+# durch die IRAM-Optimierungen des WLAN-Treibers entsteht; der Code kommt dann aus dem Flash. Und der Code wird auf Größe statt auf Debug übersetzt (-Os statt -Og).
+# Reicht das noch nicht: zusätzlich CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y, sonst LBA_BT_ENABLE=n.
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

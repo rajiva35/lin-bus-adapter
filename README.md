@@ -57,6 +57,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 5. **Device einschalten** → Ab Werk ist kein Device aktiv, der Adapter tut am Bus nichts. Welche Devices die Firmware kennt, zeigen `master list` und `slave list`.
    Das gewünschte einschalten: `cfg set dev.<id> on`, `cfg save`, `reboot`. Master-Devices laufen nur in der Rolle Master, Slave-Devices nur in der Rolle Slave
    ([MASTER_DEVICES.md](docs/MASTER_DEVICES.md), [SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md)). Danach liefert der Adapter die Werte per MQTT ([MQTT_SCHNITTSTELLE.md](docs/MQTT_SCHNITTSTELLE.md)).
+   BT-Devices (Bluetooth Low Energy) laufen in jeder Rolle und brauchen zusätzlich die MAC-Adresse des Geräts: `bt scan`, `cfg set <id>.mac …` ([BT_DEVICES.md](docs/BT_DEVICES.md)).
 
 ---
 
@@ -70,6 +71,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
   [MQTT_SCHNITTSTELLE.md](docs/MQTT_SCHNITTSTELLE.md).
 * **Master-Devices:** der Adapter kann alternativ als Master Geräte am CI-Bus ansprechen → [MASTER_DEVICES.md](docs/MASTER_DEVICES.md),
   [LIN_MASTER.md](docs/LIN_MASTER.md). Die Rolle wird per USB-Konsole gewählt und über eine Hardware-Umschaltung (IO27) angezeigt.
+* **BT-Devices:** Geräte über Bluetooth Low Energy ansprechen oder passiv mitlesen, in jeder Rolle und mehrere gleichzeitig → [BT_DEVICES.md](docs/BT_DEVICES.md).
 * **Sniffer:** Der Observer hört nur mit, neben einem Slave-Gerät oder allein mit frei einstellbarer Baudrate, auch am Bus eines anderen Masters. Die Frames erscheinen als INFO im Log ([LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md)).
 * **USB-Debugger:** Konsole für `lin …`-Befehle (Frames senden/lesen, Diagnose, Break-Test), Laufzeit-Konfiguration (`cfg`), Log-Level,
   **Pin-Debugger** (`pin`: freie GPIO-Pins ändern, nicht gespeichert), Werkseinstellungen → [USB_DEBUGGER.md](docs/USB_DEBUGGER.md).
@@ -79,7 +81,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 * **OTA-Updates:** zwei App-Slots, Rollback, Pull-Update von GitHub (auch privates Repository) → [OTA.md](docs/OTA.md).
 
 Alle Dokumente: [docs/](docs/) — Hardware [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md) · Einstellungen [CONFIG.md](docs/CONFIG.md) ·
-Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Devices [MASTER_DEVICES.md](docs/MASTER_DEVICES.md) · Master-Device bauen [MASTER_HOWTO.md](docs/MASTER_HOWTO.md) · Slave-Device bauen [SLAVE_HOWTO.md](docs/SLAVE_HOWTO.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
+Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Devices [MASTER_DEVICES.md](docs/MASTER_DEVICES.md) · Master-Device bauen [MASTER_HOWTO.md](docs/MASTER_HOWTO.md) · Slave-Device bauen [SLAVE_HOWTO.md](docs/SLAVE_HOWTO.md) · BT-Devices [BT_DEVICES.md](docs/BT_DEVICES.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
 
 ---
 

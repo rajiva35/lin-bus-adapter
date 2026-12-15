@@ -34,6 +34,8 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   master_mqtt.*
   master_registry.*, master_devices.*, master_commands.*  registry of the master devices (descriptor, switch `dev.<id>`, compatibility), table of the devices, console command `master`
   slave_registry.*, slave_devices.*, slave_commands.*     registry of the slave devices (descriptor, switch `dev.<id>`, at most one device active), table of the devices (`inetbox`, `alde_3020`, `alde_3030p`, `dbg_slave`; kind `TX_STACK`/`RX_ONLY`/`RESPONDER`), console commands `slave` and `slave resp`
+  bt_types.*, bt_device.h, bt_registry.*, bt_devices.*   BT devices (third category, [BT_DEVICES.en.md](BT_DEVICES.en.md)): MAC, interface `BtDevice`, descriptor, keys, guards, selection, table
+  bt_host.*, bt_nimble.*, bt_commands.*                   BT host (scan, connections, backoff) behind `BtLink`, NimBLE binding (ESP-IDF only), console `bt`
   lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines and frame sink; reader task without a slave device, with a response branch for the debug slave (`lin_responder_rx_start`)
   (components/lin_slave) lin_responder.*             debug slave: detect header (break, sync, PID), fixed responses with checksum, echo check; pure logic (host-tested)
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic

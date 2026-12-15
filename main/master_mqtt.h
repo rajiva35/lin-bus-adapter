@@ -38,12 +38,17 @@ class MasterMqtt : public MqttListener {
   void set_info(const std::string &key, const std::string &value);  // <base>/info/<key>, retained; Schlüssel mit "/" direkt als <base>/<key>
   // Discovery-Nachrichten der Master-Geräte (build_master_discovery: aktive mit Entitäten, inaktive leer = entfernen). Vor dem Start des Netzwerks
   // aufrufen, nicht danach (kein Schutz gegen den MQTT-Task).
+  // Nur Geräte (BT-Devices im Slave-Betrieb mit iNet Box): Der Adapter selbst gehört dort der TrumaBridge (status, Adapter-Discovery, Befehle). Diese Instanz
+  // veröffentlicht dann nur Geräte, deren Discovery und set_info-Werte, und sie stellt kein <base>/status. Beide hängen über MqttFanout an derselben Verbindung.
+  void set_devices_only(bool v) { devices_only_ = v; }
   void add_discovery(const std::vector<DiscoveryMessage> &m) { discovery_.insert(discovery_.end(), m.begin(), m.end()); }
   // Ein aktives Master-Gerät mit MQTT (Wurzel <base>/master/<id>). Wie add_discovery: vor dem Start des Netzwerks aufrufen.
-  // bus_fault (optional): Busfehler dieses Geräts; wird als <base>/master/<id>/lin/bus_fault (ON/OFF, retained, nur bei Änderung) veröffentlicht.
+  // bus_fault (optional): Busfehler dieses Geräts; wird als <base>/master/<id>/lin/bus_fault (ON/OFF, retained, nur bei Änderung) veröffentlicht
+  // (BT-Devices: <base>/bt/<id>/bus_fault).
   // kind: "master" (Standard, Wurzel <base>/master/<id>) oder "slave" (reiner Empfänger der Slave-Rolle, Wurzel <base>/slave/<id>).
+  // kind "bt" (BT-Device, Wurzel <base>/bt/<id>): der Busfehler heißt <base>/bt/<id>/bus_fault (nicht .../lin/bus_fault, es ist kein LIN-Fehler).
   void add_device(const std::string &id, MqttDevice *d, std::function<bool()> bus_fault = nullptr, const char *kind = "master") {
-    devs_.push_back({id, d, cfg_.base_topic + "/" + kind + "/" + id, std::move(bus_fault), -1});
+    devs_.push_back({id, d, cfg_.base_topic + "/" + kind + "/" + id, std::move(bus_fault), -1, std::string(kind) == "bt" ? "bus_fault" : "lin/bus_fault"});
   }
 
  private:
@@ -57,6 +62,7 @@ class MasterMqtt : public MqttListener {
   std::atomic<bool> disconnected_event_{false};
   std::atomic<bool> ha_online_event_{false};
   bool synced_{false};
+  bool devices_only_{false};  // siehe set_devices_only
   std::deque<std::string> sub_pending_;  // noch nicht erfolgreich abonniert (HA-Status, Adapter-Befehle)
   AdapterCommands *commands_{nullptr};
 
@@ -66,6 +72,7 @@ class MasterMqtt : public MqttListener {
     std::string root;  // <base>/master/<id>
     std::function<bool()> bus_fault;
     int last_fault;  // zuletzt gemeldeter Busfehler (-1 = noch nichts)
+    std::string fault_suffix;  // Endstück des Busfehler-Topics unter der Wurzel
   };
   struct Out {
     std::string topic, payload;

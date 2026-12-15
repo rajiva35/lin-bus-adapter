@@ -39,7 +39,8 @@
 //           Status: <Modus> <Pegel> <Pull> 0x0D | <Grund> 0x00 0x00 0x1B. Modus 0 Eingang, 1 Ausgang, 2 unverändert (unbekannt);
 //           Pegel 0/1 am Pin; Pull 0 keiner, 1 Pullup, 2 Pulldown (bei Ausgang und unverändert 0). Gründe 0x0A bis 0x0C (siehe Rs485Reason).
 //           Geschützt: RX/TX von UART0..2 und der Rollen-Pin; CS und Fault sind änderbar (stört die laufende Funktion bis zum Neustart).
-//   #:CL#   Busfehler abfragen (beide Rollen, nur lesen): 0x00 0x0D kein Fehler | 0x01 0x0D Fehler (wie MQTT bus_fault ON). Mit Flag oder Wert: 0x01 0x1B.
+//   #:CL#   Busfehler abfragen (beide Rollen, nur lesen): 0x00 0x0D kein Fehler | 0x01 0x0D Fehler (wie die LED: LIN oder BT). Mit Flag oder anderem Wert: 0x01 0x1B.
+//   #:CL1#  Quellen des Fehlers: <LIN> <BT> 0x0D | <Grund> 0x00 0x1B. LIN: Bit 0 Master-Gerät, Bit 1 Slave, Bit 2 Alde-Beobachter; BT: Bit 0 Gerät der Gruppe CA, Bit 1 der Gruppe Ca.
 //   #:CM[>]n#  Master-Geräte (docs/RS485.md): n = Master*65536 + Funktion*256 + Wert, dezimal (Master 0 = Adapter, Geräte 1..14, feste Adresse je Gerät,
 //           rs485_device.h). Ohne Flag lesen (Wert muss 0 sein): <Master> <Funktion> <Wert hi> <Wert lo> 0x0D; mit ">" schreiben: 0x0D (angenommen,
 //           das Ergebnis steht im Schreibstatus, Funktion 0x03). Fehler: <Grund> <Master> <Funktion> 0x00 0x1B (immer 5 Byte wie der Erfolg, das erste Byte
@@ -48,6 +49,9 @@
 //   #:CS[>]n#  Slave-Geräte (docs/RS485.md): Aufbau, Antwortrahmen und Fehler wie CM, aber eigener Adressraum (SlaveDeviceDesc::rs485_id, 1..14; inetbox 1,
 //           alde_3020 2, alde_3030p 3). Es ist höchstens ein Slave-Gerät aktiv; CS Adresse 0 Funktion 0 liefert die Bitmaske. Zuständig ist, was wirklich läuft
 //           (auch der Alde-Beobachter am Pin in der Master-Rolle), sonst Fehler 0x0D.
+//   #:CA[>]n# / #:Ca[>]n#  BT-Devices (docs/RS485.md): Kodierung wie CM, je Befehl ein eigener Adressraum 1..14. CA = Geräte mit Kommandos, Ca = Geräte, die nur Daten liefern
+//           (Ca weist jedes Schreiben mit 0x01 ab). Lesen liefert einen Rahmen mit Längenbyte: 0x00 <Adresse> <Funktion> <Länge> <Daten ...> 0x0D (Länge 0..32);
+//           Schreiben und Fehler wie CM (0x0D, <Grund> <Adresse> <Funktion> 0x00 0x1B). Adresse 0: Funktion 0 = Bitmaske der aktiven Geräte, Funktion 1 = der Geräte mit Busfehler.
 //   OTA-Status: 0x00 IDLE | 0x01 RECEIVING | 0x02 FINISHING | 0x03 REBOOTING | 0x04 FAILED (wie OtaState)
 //   Prozent:    0..100, 0xFF = unbekannt (Gesamtgröße noch nicht bekannt, z. B. beim Verbindungsaufbau)
 // Fehlergründe (Byte vor 0x1B), siehe Rs485Reason. Sie sind fortlaufend nummeriert, aber 0x0D (= Erfolg) wird übersprungen, und 0x1B (= Fehler) darf nie
@@ -102,6 +106,13 @@ struct Rs485Env {
   std::function<uint8_t(int32_t hms)> clock_write;      // hms 0 = aktuelle ESP-Zeit, sonst HHMMSS; 0 = ok, sonst Rs485Reason
   // Busfehler (CL): 0 = kein Fehler, 1 = Fehler (Slave: Fault-Pin meldet Fehler, Master: Busfehler eines Master-Geräts), 0xFF = nicht verfügbar.
   std::function<uint8_t()> bus_fault;
+  // Quellen des Fehlers (CL1): lin = Bit 0 Master-Gerät, Bit 1 Slave (inetbox / LIN-Stack), Bit 2 Alde-Beobachter; bt = Bit 0 BT-Gerät der Gruppe CA, Bit 1 der Gruppe Ca.
+  // Rückgabe false = nicht verfügbar (Fehler 0x09). Nicht gesetzt = CL1 nicht verfügbar. bus_fault (CL) ist die Summe: 1, wenn irgendeine Quelle (auch BT) meldet.
+  std::function<bool(uint8_t *lin, uint8_t *bt)> bus_fault_sources;
+  // BT-Devices (CA: Kommandos, Ca: nur Daten), gleiche Regeln wie die Master-Geräte, je ein eigener Adressraum. Nicht gesetzt = keine Geräte. fault_mask: Bit n = BT-Busfehler
+  // des Geräts n (CA/Ca Adresse 0 Funktion 1).
+  std::function<Rs485Device *(uint8_t id)> bt_rw_find, bt_ro_find;
+  std::function<uint16_t()> bt_rw_mask, bt_ro_mask, bt_rw_fault_mask, bt_ro_fault_mask;
   // Neustart (CR>). Nicht gesetzt = Fehler 0x09. Die Funktion muss den Neustart verzögern, damit die Antwort noch gesendet wird.
   std::function<void()> reboot;
   // Master-Geräte (CM). Nicht gesetzt = keine Master (jede Adresse außer 0 unbekannt, Bitmaske 0). Die Geräte und der Zeiger müssen für die Laufzeit des

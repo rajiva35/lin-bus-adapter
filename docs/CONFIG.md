@@ -25,13 +25,15 @@ Werte lassen sich auch vorab in `sdkconfig.defaults` bzw. einer `sdkconfig.defau
 | `LBA_LIN_UART_NUM`, `_TX_PIN`, `_RX_PIN` | UART2, 17, 16 | LIN-UART und Pins ([LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md)) |
 | `LBA_LIN_CS_PIN`, `_INVERTED` | 4, nein | CS-/SLP-Pin des LIN-Treibers (`-1` = nicht verbunden). Gilt in **beiden Rollen** |
 | `LBA_LIN_CS_WAKE_MS` | 10 | Wartezeit nach Aktivieren des CS-Pins im Master, bevor die Bus-Prüfung startet |
-| `LBA_LIN_FAULT_PIN`, `_INVERTED` | 2, ja | Fault-Pin (`-1` = aus): **Ausgang** in beiden Rollen, zeigt den globalen Busfehler an (LED). Invertiert: High = Fehler (die LED an GPIO 2 leuchtet nur bei Fehler); nicht invertiert: Low = Fehler. Siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). |
+| `LBA_LIN_FAULT_PIN`, `_INVERTED` | 2, ja | Fault-Pin (`-1` = aus): **Ausgang** in beiden Rollen, zeigt den Busfehler an (LED, LIN oder BT). Invertiert: High = Fehler (die LED an GPIO 2 leuchtet nur bei Fehler); nicht invertiert: Low = Fehler. Siehe [LIN_BUS_ADAPTER.md](LIN_BUS_ADAPTER.md). |
 | `LBA_BOOT_FAIL_LIMIT` | 3 | Start-Schutz: Abstürze in Folge, nach denen der nächste Start die gespeicherte Konfiguration und Rolle ignoriert (Safe Mode, `0` = aus). Siehe [USB_DEBUGGER.md](USB_DEBUGGER.md) |
 | `LBA_BOOT_STABLE_S` | 30 | Sekunden, nach denen ein Start als gelungen gilt und der Fehlstart-Zähler zurückgesetzt wird |
 | `LBA_ROLE_PIN` | 27 | GPIO zur Rollenumschaltung |
 | `LBA_DEFAULT_ROLE_MASTER` | nein | Standardrolle, wenn im NVS keine Rolle gespeichert ist |
 | `LBA_MASTER_PROBE_MS` | 2000 | Bus-Prüfung vor dem Master-Start |
 | `LBA_MASTER_FORCE` | nein | Master auch bei Verkehr auf dem Bus erzwingen (gefährlich) |
+| `LBA_BT_ENABLE` | ja | Bluetooth (NimBLE-Stack) und BT-Devices gehören zum Build ([BT_DEVICES.md](BT_DEVICES.md)); ohne sparen Flash, IRAM und RAM (auch `CONFIG_BT_ENABLED` in `sdkconfig.defaults` entfernen) |
+| `LBA_BT_MAX_CONN` | 3 | gleichzeitige Verbindungen der BT-Devices (1..9, begrenzt durch `CONFIG_BT_NIMBLE_MAX_CONNECTIONS`); passive Geräte brauchen keine |
 | `LBA_ENABLE_CONSOLE`, `LBA_CONSOLE_ECHO` | ja, ja | USB-Konsole einbauen / Echo |
 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` | ja, UART1, 25, 26, 9600, 1000 | RS485 ([RS485.md](RS485.md)) |
 | `LBA_LOG_DEFAULT_LEVEL` | 3 (INFO) | Laufzeit-Log-Level beim Start in der Skala von ESP-IDF (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE). Zur Laufzeit änderbar mit `log level` ([USB_DEBUGGER.md](USB_DEBUGGER.md)) |

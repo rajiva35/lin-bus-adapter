@@ -205,8 +205,7 @@ Das Beispiel zeigt die iNet-Box-Emulation (`inetbox`). Ein Alde-Beobachter häng
 | CS/SLP des LIN-Treibers | – | 4 (`-1` = aus) | `LBA_LIN_CS_PIN` (`_INVERTED`, `LBA_LIN_CS_WAKE_MS`) | beide Rollen |
 | Fault des LIN-Treibers (optional) | – | 2 (`-1` = aus), invertiert | `LBA_LIN_FAULT_PIN` (`_INVERTED`) | beide Rollen (Ausgang, LED) |
 
-**Fault-Pin (LED):** Standard ist **GPIO 2** (dort hängt auf vielen ESP32-Boards die On-Board-LED), **invertiert**. Der Pin ist in **beiden Rollen ein Ausgang** und zeigt den
-**globalen Busfehler** an: Invertiert ist High = Fehler (die LED leuchtet nur, solange ein Fehler gemeldet wird), ohne `_INVERTED` ist Low = Fehler (an GPIO 2 würde die LED dann im
+**Fault-Pin (LED):** Standard ist **GPIO 2** (dort hängt auf vielen ESP32-Boards die On-Board-LED), **invertiert**. Der Pin ist in **beiden Rollen ein Ausgang** und zeigt **jeden Busfehler** an, **LIN oder BT**: Invertiert ist High = Fehler (die LED leuchtet nur, solange ein Fehler gemeldet wird), ohne `_INVERTED` ist Low = Fehler (an GPIO 2 würde die LED dann im
 Ruhezustand leuchten). Mit `LBA_LIN_FAULT_PIN = -1` ist die Anzeige aus. Die Firmware **liest** den Pin nicht; ein Fehlersignal einer Hardware kann an diesem Pin nicht
 angeschlossen werden.
 
@@ -214,10 +213,13 @@ Jeder Busteilnehmer hat sein **eigenes Fehler-Flag**, der Adapter einen **global
 
 | Wert | MQTT | Bedeutung |
 |---|---|---|
-| global (Adapter) | `<base>/lin/bus_fault` | mindestens ein Teilnehmer meldet einen Fehler; identisch mit LED/Fault-Pin, `#:CL#` (RS485) und `lin status` |
+| global LIN | `<base>/lin/bus_fault` | mindestens ein **LIN**-Teilnehmer meldet einen Fehler (ohne BT); wie `lin status` |
+| global BT | `<base>/bt/bus_fault` | mindestens ein BT-Device meldet einen Fehler ([BT_DEVICES.md](BT_DEVICES.md)); nur vorhanden, solange ein BT-Device läuft |
+| **LED/Fault-Pin**, RS485 `#:CL#` | – | **LIN oder BT**; die Quelle sagt `#:CL1#` ([RS485.md](RS485.md)) |
 | Master-Gerät | `<base>/master/<id>/lin/bus_fault` | nur dieses Gerät (z. B. `dom_rc10`), Diagnose-Entität in Home Assistant |
 | Slave-Device `inetbox` | `<base>/slave/truma/lin/bus_fault` | nur dieses Device, Diagnose-Entität in Home Assistant |
 | Alde-Beobachter | `<base>/slave/<id>/lin/bus_fault` | nur dieses Device, Diagnose-Entität in Home Assistant |
+| BT-Device | `<base>/bt/<id>/bus_fault` | nur dieses Device, Diagnose-Entität in Home Assistant ([BT_DEVICES.md](BT_DEVICES.md)) |
 
 * **Master-Geräte:** Ein Fehler wird gesetzt, wenn eine Sequenz des Geräts mit `TIMEOUT`, `CHECKSUM`, `ECHO_ERROR` oder `UART_ERROR` endet, und von der **nächsten vollständig erfolgreichen
   Sequenz desselben Geräts** wieder gelöscht. Ein anderes Gerät löscht ihn nicht. Ein ungültiger Auftrag (`INVALID`, der Bus wurde nicht berührt) ändert nichts. Ein nicht

@@ -72,9 +72,17 @@ bool ota_reply(std::vector<uint8_t> &r, const Rs485OtaInfo &i) {
   return true;
 }
 
-// Gemeinsamer Rumpf von CM (Master-Geräte) und CS (Slave-Geräte): Zahl = Adresse * 65536 + Funktion * 256 + Wert-Byte; Funktionen ab 0xC0 sind breit (rs485_device.h).
+// BT-Devices (CA/Ca): Lesen liefert einen Rahmen mit Längenbyte, Ca nimmt nichts an.
+struct BtMode {
+  bool read_only;                                   // Ca: jedes Schreiben wird mit 0x01 abgewiesen
+  const std::function<uint16_t()> *fault_mask;      // Adresse 0, Funktion 1: Bitmaske der Geräte mit BT-Busfehler (nullptr = Funktion unbekannt)
+};
+
+// Gemeinsamer Rumpf von CM (Master-Geräte), CS (Slave-Geräte) und CA/Ca (BT-Devices): Zahl = Adresse * 65536 + Funktion * 256 + Wert-Byte; Funktionen ab 0xC0 sind
+// breit (rs485_device.h). Mit bt != nullptr (CA/Ca) hat eine Leseantwort einen Rahmen mit Längenbyte: 0x00 <Adresse> <Funktion> <Länge> <Daten ...> 0x0D; Fehler und
+// Schreibantworten bleiben wie bei CM.
 bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::function<Rs485Device *(uint8_t)> &find,
-                    const std::function<uint16_t()> &mask_fn) {
+                    const std::function<uint16_t()> &mask_fn, const BtMode *bt = nullptr) {
   if (c.minus || c.value < 0)
     return fail_cm(r, RS485_R_BAD_PARAM, 0, 0);
   const uint32_t v = static_cast<uint32_t>(c.value);  // höchstens 999999 = 0x0F423F: Adresse 0..15
@@ -82,13 +90,18 @@ bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::f
   if (c.flag == Rs485Flag::LESS)  // reserviert
     return fail_cm(r, RS485_R_BAD_PARAM, m, fn);
   const bool write = c.flag == Rs485Flag::GREATER;
-  if (m == 0) {  // Adapter: Funktion 0 = Bitmaske der aktiven Geräte, nur lesen
+  if (m == 0) {  // Adapter: Funktion 0 = Bitmaske der aktiven Geräte (bei CA/Ca Funktion 1: der Geräte mit Busfehler), nur lesen
     if (write || x != 0)
       return fail_cm(r, RS485_R_BAD_PARAM, m, fn);
-    if (fn != 0)
+    const std::function<uint16_t()> *fm = bt != nullptr ? bt->fault_mask : nullptr;
+    if (fn != 0 && !(fn == 1 && fm != nullptr && *fm))
       return fail_cm(r, RS485_R_FUNC_UNKNOWN, m, fn);
-    const uint16_t mask = mask_fn ? static_cast<uint16_t>(mask_fn() & ~(1u << kRs485AddrReserved)) : 0;
-    r = {0, 0, static_cast<uint8_t>(mask >> 8), static_cast<uint8_t>(mask), RS485_OK};
+    const std::function<uint16_t()> &src = fn == 0 ? mask_fn : *fm;
+    const uint16_t mask = src ? static_cast<uint16_t>(src() & ~(1u << kRs485AddrReserved)) : 0;
+    if (bt != nullptr)
+      r = {RS485_FILL, 0, fn, 2, static_cast<uint8_t>(mask >> 8), static_cast<uint8_t>(mask), RS485_OK};
+    else
+      r = {0, 0, static_cast<uint8_t>(mask >> 8), static_cast<uint8_t>(mask), RS485_OK};
     return true;
   }
   // Adresse 13 gibt es nie: Eine Erfolgsantwort mit Daten begänne mit 0x0D (= RS485_OK), und der Master läse sie als "Erfolg ohne Daten".
@@ -97,7 +110,9 @@ bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::f
     return fail_cm(r, RS485_R_MASTER_UNKNOWN, m, fn);
   if (write) {
     uint8_t res;
-    if (rs485_fn_is_wide(fn))  // breite Funktion: 3 Bit Nummer + 11 Bit Wert im Funktions- und Wert-Byte
+    if (bt != nullptr && bt->read_only)
+      res = rs485_dev::BAD_PARAM;  // Ca: Geräte ohne Einstellungen
+    else if (rs485_fn_is_wide(fn))  // breite Funktion: 3 Bit Nummer + 11 Bit Wert im Funktions- und Wert-Byte
       res = dev->rs485_write16(rs485_wide_id(fn), rs485_wide_value(fn, x));
     else if (fn >= kRs485FnDeviceFirst)
       res = dev->rs485_write(fn, x);
@@ -112,14 +127,32 @@ bool device_command(const Rs485Command &c, std::vector<uint8_t> &r, const std::f
     return fail_cm(r, RS485_R_BAD_PARAM, m, fn);
   uint16_t val = 0;
   uint8_t res = rs485_dev::OK;
+  std::vector<uint8_t> bytes;  // nur CA/Ca: Daten einer Gerätefunktion beliebiger Länge
   switch (fn) {
     case kRs485FnOnline: val = dev->rs485_online() ? 1 : 0; break;
     case kRs485FnBusFault: val = dev->rs485_bus_fault() ? 1 : 0; break;
     case kRs485FnWriteState: val = dev->rs485_write_state(); break;
-    default: res = fn >= kRs485FnDeviceFirst ? dev->rs485_read(fn, &val) : rs485_dev::UNKNOWN_FUNCTION; break;
+    default:
+      if (fn < kRs485FnDeviceFirst)
+        res = rs485_dev::UNKNOWN_FUNCTION;
+      else if (bt != nullptr)
+        res = dev->rs485_read_bytes(fn, &bytes);
+      else
+        res = dev->rs485_read(fn, &val);
+      break;
   }
   if (res != rs485_dev::OK)
     return fail_cm(r, res, m, fn);
+  if (bt != nullptr) {
+    if (fn < kRs485FnDeviceFirst)
+      bytes = {static_cast<uint8_t>(val >> 8), static_cast<uint8_t>(val)};
+    if (bytes.size() > kRs485MaxData)
+      return fail_cm(r, RS485_R_INTERNAL, m, fn);  // das Gerät liefert mehr, als der Rahmen trägt
+    r = {RS485_FILL, m, fn, static_cast<uint8_t>(bytes.size())};
+    r.insert(r.end(), bytes.begin(), bytes.end());
+    r.push_back(RS485_OK);
+    return true;
+  }
   r = {m, fn, static_cast<uint8_t>(val >> 8), static_cast<uint8_t>(val), RS485_OK};
   return true;
 }
@@ -183,8 +216,15 @@ void register_rs485_commands(Rs485Dispatcher &d, Rs485Env env) {
   d.add("CL", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
     if (!env.bus_fault)
       return fail(r, RS485_R_NOT_AVAILABLE);
-    if (c.flag != Rs485Flag::NONE || c.value != 0 || c.minus)  // nur #:CL#
+    if (c.flag != Rs485Flag::NONE || c.minus || (c.value != 0 && c.value != 1))  // nur #:CL# und #:CL1#
       return fail(r, RS485_R_BAD_PARAM);
+    if (c.value == 1) {  // CL1: Quellen des Fehlers, <LIN> <BT> 0x0D (Fehler gleich lang: <Grund> 0x00 0x1B)
+      uint8_t lin = 0, bt = 0;
+      if (!env.bus_fault_sources || !env.bus_fault_sources(&lin, &bt))
+        return fail_co(r, RS485_R_NOT_AVAILABLE);
+      r = {static_cast<uint8_t>(lin & 0x07), bt, RS485_OK};  // LIN-Byte nur 3 Bit: als erstes Byte darf es nie 0x0D oder 0x1B sein
+      return true;
+    }
     const uint8_t f = env.bus_fault();
     return f > 1 ? fail(r, RS485_R_NOT_AVAILABLE) : (r = {f, RS485_OK}, true);
   });
@@ -204,6 +244,15 @@ void register_rs485_commands(Rs485Dispatcher &d, Rs485Env env) {
   // ---- CM: Master-Geräte, CS: Slave-Geräte (gleicher Aufbau, getrennte Adressräume) ----
   d.add("CM", [env](const Rs485Command &c, std::vector<uint8_t> &r) { return device_command(c, r, env.master_find, env.master_mask); });
   d.add("CS", [env](const Rs485Command &c, std::vector<uint8_t> &r) { return device_command(c, r, env.slave_find, env.slave_mask); });
+  // BT-Devices: CA = Geräte, die Kommandos annehmen; Ca = Geräte, die nur Daten liefern. Je ein eigener Adressraum 1..14, Antwort mit Längenbyte (docs/RS485.md).
+  d.add("CA", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
+    const BtMode m{false, &env.bt_rw_fault_mask};
+    return device_command(c, r, env.bt_rw_find, env.bt_rw_mask, &m);
+  });
+  d.add("Ca", [env](const Rs485Command &c, std::vector<uint8_t> &r) {
+    const BtMode m{true, &env.bt_ro_fault_mask};
+    return device_command(c, r, env.bt_ro_find, env.bt_ro_mask, &m);
+  });
 
   // ---- CP: Pin-Debugger (nichts wird gespeichert) ----
   d.add("CP", [env](const Rs485Command &c, std::vector<uint8_t> &r) {

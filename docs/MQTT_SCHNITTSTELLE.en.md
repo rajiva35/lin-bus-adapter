@@ -68,7 +68,8 @@ The heater, timer and clock entities are only published once the CP Plus has del
 | `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | read | Only with `ota.mqtt`: state (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), progress 0..100 (5 % steps), failure reason/refusal. |
 | `<base>/info/wifi_rssi` | number, dBm | Wi-Fi reception. |
 | `<base>/info/uptime` | number, seconds | Uptime. |
-| `<base>/lin/bus_fault` | `ON`/`OFF` | **Global bus fault (both roles):** at least one bus participant reports a fault. Identical to the fault pin (LED) and RS485 `#:CL#`. Cause: `<base>/master/<id>/lin/bus_fault` (master device) or `<base>/slave/truma/lin/bus_fault` (slave device `inetbox`), plus `<base>/slave/<id>/lin/bus_fault` of the Alde observer (in both roles while it runs). If there is no such participant (for example a passive slave), the value stays `OFF` and `#:CL#` reports "not available". HA entity "LIN bus fault" on the adapter device. |
+| `<base>/lin/bus_fault` | `ON`/`OFF` | **Global LIN bus fault (both roles):** at least one **LIN** bus participant reports a fault. The fault pin (LED) and RS485 `#:CL#`, in contrast, show LIN **or** BT (BT: `<base>/bt/bus_fault`). Cause: `<base>/master/<id>/lin/bus_fault` (master device) or `<base>/slave/truma/lin/bus_fault` (slave device `inetbox`), plus `<base>/slave/<id>/lin/bus_fault` of the Alde observer (in both roles while it runs). If there is no such participant (for example a passive slave), the value stays `OFF` and `#:CL#` reports "not available". HA entity "LIN bus fault" on the adapter device. |
+| `<base>/bt/bus_fault` | `ON`/`OFF` | **Global BT bus fault (both roles):** at least one BT device reports a fault (`<base>/bt/<id>/bus_fault`). Only present while a BT device runs; otherwise the HA entity "BT bus fault" on the adapter device is removed. See [BT_DEVICES.en.md](BT_DEVICES.en.md). |
 
 Error texts in `command_result`:
 
@@ -654,3 +655,10 @@ the observer. The names are `Glycol temperature`, `Hot water temperature`, `Heat
 | No entities, `availability` = `online` | Wrong model switched on (the same frame ID has different content on the 3020 HE and the 3030 Plus) or the values are outside the limits. `slave.observer on` shows the frames in the log. |
 | No entities, `availability` missing | No valid frames arrive: check wiring, LIN transceiver and line (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` shows what arrives. After 30 s `lin/bus_fault` goes `ON`. |
 | `availability` = `offline` | No valid frame for 30 s: control panel disconnected or bus silent. The values stay in `state`, the value entities are unavailable in Home Assistant. At the same time `lin/bus_fault` goes `ON` (also shortly after the start if no frame ever came). |
+
+## 12. BT devices (`bt/<id>/…`)
+
+Each **active** BT device with an MQTT interface provides its values under `<base>/bt/<id>/…` (`<id>` is the identifier of the device; it becomes active with `dev.<id>` and `<id>.mac`, see [BT_DEVICES.en.md](BT_DEVICES.en.md)).
+This holds **in every role**, also in slave operation with `inetbox`. In Home Assistant it appears as its own device `<node_id>_<id>`, linked to the adapter. The rules and the topics `state`, `availability`, `<n>/set` and `command_result`
+are those of the master area (section 10, with `bt/<id>` instead of `master/<id>`); the bus fault is called **`bt/<id>/bus_fault`** here (not `lin/bus_fault`), `ON`/`OFF`, retained, only on change. The values of a device
+are described with the device. The same functions exist over RS485 (`#:CA…#` and `#:Ca…#`, [RS485.en.md](RS485.en.md)).

@@ -81,7 +81,7 @@ void MasterMqtt::loop() {
   if (!transport_->connected())
     return;
   if (!synced_) {
-    if (!transport_->publish(cfg_.base_topic + "/status", "online", 1, true))
+    if (!devices_only_ && !transport_->publish(cfg_.base_topic + "/status", "online", 1, true))
       return;  // später erneut
     synced_ = true;
   }
@@ -122,7 +122,7 @@ void MasterMqtt::loop() {
       if (d.bus_fault) {  // Busfehler des Geräts: nur bei Änderung, nach (erneutem) Verbinden immer
         const int f = d.bus_fault() ? 1 : 0;
         if (dev_full_ || f != d.last_fault)
-          o.push_back({"lin/bus_fault", f ? "ON" : "OFF", true});
+          o.push_back({d.fault_suffix, f ? "ON" : "OFF", true});
         d.last_fault = f;
       }
       for (MqttOut &m : o) {

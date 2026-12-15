@@ -99,6 +99,12 @@ std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConf
   out.push_back(sensor(cfg, "info/uptime", "Uptime", "s", "duration"));
   if (cfg.bus_fault)
     out.push_back(binary_sensor(cfg, "lin/bus_fault", "LIN bus fault", "problem"));
+  {  // BT: nur mit laufenden BT-Devices; sonst die Entität entfernen, falls sie früher angelegt wurde
+    DiscoveryMessage bt = binary_sensor(cfg, "bt/bus_fault", "BT bus fault", "problem");
+    if (!cfg.bt_bus_fault)
+      bt.payload.clear();
+    out.push_back(std::move(bt));
+  }
 
   // OTA über MQTT: nur mit ota.mqtt. Ohne: leere retained Nachricht entfernt Entitäten, die früher angelegt wurden (sonst bliebe ein
   // toter Button in Home Assistant stehen, der nichts mehr auslöst).

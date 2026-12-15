@@ -25,13 +25,15 @@ Values can also be placed beforehand in `sdkconfig.defaults` or a `sdkconfig.def
 | `LBA_LIN_UART_NUM`, `_TX_PIN`, `_RX_PIN` | UART2, 17, 16 | LIN UART and pins ([LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md)) |
 | `LBA_LIN_CS_PIN`, `_INVERTED` | 4, no | CS/SLP pin of the LIN driver (`-1` = not connected). Applies in **both roles** |
 | `LBA_LIN_CS_WAKE_MS` | 10 | wait after activating the CS pin in the master before the bus check starts |
-| `LBA_LIN_FAULT_PIN`, `_INVERTED` | 2, yes | fault pin (`-1` = off): **output** in both roles, shows the global bus fault (LED). Inverted: high = fault (the LED on GPIO 2 lights only on a fault); not inverted: low = fault. See [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). |
+| `LBA_LIN_FAULT_PIN`, `_INVERTED` | 2, yes | fault pin (`-1` = off): **output** in both roles, shows the bus fault (LED, LIN or BT). Inverted: high = fault (the LED on GPIO 2 lights only on a fault); not inverted: low = fault. See [LIN_BUS_ADAPTER.en.md](LIN_BUS_ADAPTER.en.md). |
 | `LBA_BOOT_FAIL_LIMIT` | 3 | start protection: crashes in a row after which the next start ignores the saved configuration and role (safe mode, `0` = off). See [USB_DEBUGGER.en.md](USB_DEBUGGER.en.md) |
 | `LBA_BOOT_STABLE_S` | 30 | seconds after which a start counts as successful and the failed-start counter is reset |
 | `LBA_ROLE_PIN` | 27 | GPIO for role switching |
 | `LBA_DEFAULT_ROLE_MASTER` | no | default role if no role is stored in NVS |
 | `LBA_MASTER_PROBE_MS` | 2000 | bus check before the master starts |
 | `LBA_MASTER_FORCE` | no | force the master even with traffic on the bus (dangerous) |
+| `LBA_BT_ENABLE` | yes | Bluetooth (NimBLE stack) and BT devices are part of the build ([BT_DEVICES.en.md](BT_DEVICES.en.md)); without it you save flash, IRAM and RAM (also remove `CONFIG_BT_ENABLED` from `sdkconfig.defaults`) |
+| `LBA_BT_MAX_CONN` | 3 | simultaneous connections of the BT devices (1..9, limited by `CONFIG_BT_NIMBLE_MAX_CONNECTIONS`); passive devices need none |
 | `LBA_ENABLE_CONSOLE`, `LBA_CONSOLE_ECHO` | yes, yes | include the USB console / echo |
 | `LBA_ENABLE_RS485`, `LBA_RS485_UART_NUM`/`_TX_PIN`/`_RX_PIN`/`_BAUD`/`_CMD_TIMEOUT_MS` | yes, UART1, 25, 26, 9600, 1000 | RS485 ([RS485.en.md](RS485.en.md)) |
 | `LBA_LOG_DEFAULT_LEVEL` | 3 (INFO) | runtime log level at startup in the ESP-IDF scale (0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG, 5 VERBOSE). Changeable at runtime with `log level` ([USB_DEBUGGER.en.md](USB_DEBUGGER.en.md)) |

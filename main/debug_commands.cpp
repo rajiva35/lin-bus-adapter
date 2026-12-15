@@ -972,7 +972,7 @@ void register_debug_commands(DebugContext &ctx) {
                         (c->requested != c->active ? LBA_T_ROLE_MISMATCH : ""));
       return;
     }
-    LinRole r;
+    LinRole r = c->requested;  // nur nach erfolgreichem role_parse benutzt; die Vorbelegung vermeidet maybe-uninitialized unter -Os
     if (a.size() != 2 || lower(a[0]) != "set" || !role_parse(a[1], &r)) {
       c->console->print(LBA_T_ROLE_USAGE);
       return;

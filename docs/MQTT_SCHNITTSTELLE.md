@@ -70,7 +70,8 @@ Die Heizungs-, Timer- und Uhr-Entities werden erst veröffentlicht, wenn der CP 
 | `<base>/info/ota`, `info/ota_progress`, `info/ota_message` | lesen | Nur mit `ota.mqtt`: Zustand (`idle`, `receiving`, `finishing`, `rebooting`, `failed`), Fortschritt 0..100 (5-%-Schritte), Fehlergrund/Ablehnung. |
 | `<base>/info/wifi_rssi` | Zahl, dBm | WLAN-Empfang. |
 | `<base>/info/uptime` | Zahl, Sekunden | Laufzeit. |
-| `<base>/lin/bus_fault` | `ON`/`OFF` | **Globaler Busfehler (beide Rollen):** mindestens ein Busteilnehmer meldet einen Fehler. Identisch mit dem Fault-Pin (LED) und RS485 `#:CL#`. Auslöser: `<base>/master/<id>/lin/bus_fault` (Master-Gerät) bzw. `<base>/slave/truma/lin/bus_fault` (Slave-Device `inetbox`), dazu `<base>/slave/<id>/lin/bus_fault` des Alde-Beobachters (in beiden Rollen, solange er läuft). Gibt es keinen solchen Teilnehmer (zum Beispiel passiver Slave), bleibt der Wert `OFF` und `#:CL#` meldet „nicht verfügbar“. HA-Entität „LIN bus fault“ am Adapter-Gerät. |
+| `<base>/lin/bus_fault` | `ON`/`OFF` | **Globaler LIN-Busfehler (beide Rollen):** mindestens ein **LIN**-Busteilnehmer meldet einen Fehler. Der Fault-Pin (LED) und RS485 `#:CL#` zeigen dagegen LIN **oder** BT (BT: `<base>/bt/bus_fault`). Auslöser: `<base>/master/<id>/lin/bus_fault` (Master-Gerät) bzw. `<base>/slave/truma/lin/bus_fault` (Slave-Device `inetbox`), dazu `<base>/slave/<id>/lin/bus_fault` des Alde-Beobachters (in beiden Rollen, solange er läuft). Gibt es keinen solchen Teilnehmer (zum Beispiel passiver Slave), bleibt der Wert `OFF` und `#:CL#` meldet „nicht verfügbar“. HA-Entität „LIN bus fault“ am Adapter-Gerät. |
+| `<base>/bt/bus_fault` | `ON`/`OFF` | **Globaler BT-Busfehler (beide Rollen):** mindestens ein BT-Device meldet einen Fehler (`<base>/bt/<id>/bus_fault`). Nur vorhanden, solange ein BT-Device läuft; die HA-Entität „BT bus fault“ am Adapter-Gerät wird sonst entfernt. Siehe [BT_DEVICES.md](BT_DEVICES.md). |
 
 Fehlertexte in `command_result`:
 
@@ -667,3 +668,10 @@ Die Namen sind `Glycol temperature`, `Hot water temperature`, `Heat command`, `H
 | Keine Entities, `availability` = `online` | Falsches Modell eingeschaltet (dieselbe Frame-ID hat bei der 3020 HE und der 3030 Plus einen anderen Inhalt) oder die Werte liegen außerhalb der Grenzen. `slave.observer on` zeigt die Frames im Log. |
 | Keine Entities, `availability` fehlt | Es kommen keine gültigen Frames an: Verkabelung, LIN-Baustein und Leitung prüfen (3020 HE: 9600 8N2, 3030 Plus: 9600 8N1, enhanced). `slave.observer on` zeigt, was ankommt. Nach 30 s geht `lin/bus_fault` auf `ON`. |
 | `availability` = `offline` | Seit 30 s kein gültiger Frame: Bedienteil getrennt oder Bus still. Die Werte bleiben in `state` stehen, die Werte-Entities sind in Home Assistant nicht verfügbar. Gleichzeitig geht `lin/bus_fault` auf `ON` (auch kurz nach dem Start, wenn noch nie ein Frame kam). |
+
+## 12. BT-Devices (`bt/<id>/…`)
+
+Jedes **aktive** BT-Device mit MQTT-Schnittstelle stellt seine Werte unter `<base>/bt/<id>/…` bereit (`<id>` ist die Kennung des Geräts; aktiv wird es mit `dev.<id>` und `<id>.mac`, siehe [BT_DEVICES.md](BT_DEVICES.md)).
+Das gilt **in jeder Rolle**, auch im Slave-Betrieb mit `inetbox`. In Home Assistant erscheint es als eigenes Gerät `<node_id>_<id>`, verbunden mit dem Adapter. Die Regeln und die Topics `state`, `availability`, `<n>/set` und `command_result`
+sind die des Master-Bereichs (Abschnitt 10, mit `bt/<id>` statt `master/<id>`); der Busfehler heißt hier **`bt/<id>/bus_fault`** (nicht `lin/bus_fault`), `ON`/`OFF`, retained, nur bei Änderung. Die Werte eines Geräts
+stehen bei dem Gerät. Dieselben Funktionen gibt es über RS485 (`#:CA…#` und `#:Ca…#`, [RS485.md](RS485.md)).

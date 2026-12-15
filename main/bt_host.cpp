@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
+#include "bt_host.h"
+
+#include <algorithm>
+
+namespace lin_bus_adapter {
+
+BtAddr BtHost::Conn::peer() const { return p_->addr; }
+bool BtHost::Conn::write(uint16_t handle, const uint8_t *data, size_t len, bool with_response) {
+  return p_->state == PeerState::CONNECTED && h_->link_->write(p_->addr, handle, data, len, with_response);
+}
+bool BtHost::Conn::subscribe(uint16_t cccd_handle) { return p_->state == PeerState::CONNECTED && h_->link_->subscribe(p_->addr, cccd_handle); }
+
+BtHost::BtHost(BtLink *link, std::function<uint32_t()> now_ms, size_t max_conn) : link_(link), now_(std::move(now_ms)), max_conn_(max_conn) {
+  if (link_ != nullptr) {
+    link_->set_events(this);
+    if (link_->max_connections() < max_conn_)
+      max_conn_ = link_->max_connections();  // der Stack hält nicht mehr, als er kann
+  }
+}
+
+void BtHost::add(BtDevice *dev, const BtDeviceDesc *desc, const std::vector<BtAddr> &macs) {
+  const size_t idx = entries_.size();
+  entries_.push_back({dev, desc});
+  for (const BtAddr &m : macs) {
+    Peer p;
+    p.entry = idx;
+    p.addr = m;
+    p.state = desc->kind == BtKind::CONNECT ? PeerState::IDLE : PeerState::LISTEN;
+    peers_.push_back(std::move(p));
+    peers_.back().conn = std::make_unique<Conn>(this, &peers_.back());
+    watch_.push_back(m);
+  }
+}
+
+bool BtHost::start() {
+  std::lock_guard<std::mutex> l(start_mu_);  // zwei Aufrufer (Main-Loop und Konsole) starten den Stack nie doppelt
+  if (started_)
+    return true;
+  if (link_ == nullptr || !link_->start()) {
+    failed_ = true;
+    return false;
+  }
+  started_ = true;
+  failed_ = false;
+  return true;
+}
+
+bool BtHost::watched_locked(const BtAddr &a) const {
+  for (const BtAddr &w : watch_)
+    if (w == a)
+      return true;
+  return false;
+}
+
+void BtHost::on_advert(const BtAdvert &a) {
+  std::lock_guard<std::mutex> l(mu_);
+  if (!collect_ && !watched_locked(a.addr))
+    return;
+  if (adverts_.size() >= kMaxAdverts) {
+    dropped_++;
+    return;
+  }
+  adverts_.push_back(a);
+}
+
+void BtHost::on_connect_result(const BtAddr &peer, bool ok) {
+  std::lock_guard<std::mutex> l(mu_);
+  if (ctrl_.size() >= kMaxCtrl)
+    return;  // Überlauf: der Aufbau-Timeout des Hosts fängt ein verlorenes Ergebnis ab
+  Ctrl c;
+  c.kind = ok ? Ctrl::CONNECT_OK : Ctrl::CONNECT_FAIL;
+  c.peer = peer;
+  ctrl_.push_back(std::move(c));
+}
+
+void BtHost::on_disconnected(const BtAddr &peer) {
+  std::lock_guard<std::mutex> l(mu_);
+  if (ctrl_.size() >= kMaxCtrl)
+    return;
+  Ctrl c;
+  c.kind = Ctrl::DISCONNECTED;
+  c.peer = peer;
+  ctrl_.push_back(std::move(c));
+}
+
+void BtHost::on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len) {
+  std::lock_guard<std::mutex> l(mu_);
+  if (ctrl_.size() >= kMaxCtrl)
+    return;
+  Ctrl c;
+  c.kind = Ctrl::NOTIFY;
+  c.peer = peer;
+  c.handle = handle;
+  c.data.assign(data, data + len);
+  ctrl_.push_back(std::move(c));
+}
+
+BtHost::Peer *BtHost::peer_of(const BtAddr &a) {
+  for (Peer &p : peers_)
+    if (p.addr == a)
+      return &p;
+  return nullptr;
+}
+
+void BtHost::fail_peer(Peer *p, uint32_t now) {
+  p->state = PeerState::BACKOFF;
+  p->next_try_ms = now + p->backoff_ms;
+  p->backoff_ms = std::min<uint32_t>(p->backoff_ms * 2, kMaxBackoffMs);
+}
+
+void BtHost::handle_ctrl(const Ctrl &c, uint32_t now) {
+  Peer *p = peer_of(c.peer);
+  if (p == nullptr)
+    return;
+  BtDevice *dev = entries_[p->entry].dev;
+  switch (c.kind) {
+    case Ctrl::CONNECT_OK:
+      if (p->state != PeerState::CONNECTING)
+        return;  // Ergebnis eines schon abgebrochenen Aufbaus
+      p->state = PeerState::CONNECTED;
+      p->since_ms = now;
+      dev->on_connected(p->conn.get());
+      break;
+    case Ctrl::CONNECT_FAIL:
+      if (p->state == PeerState::CONNECTING)
+        fail_peer(p, now);
+      break;
+    case Ctrl::DISCONNECTED:
+      if (p->state == PeerState::CONNECTED) {
+        const bool good = static_cast<uint32_t>(now - p->since_ms) >= kGoodConnectionMs;
+        if (good)
+          p->backoff_ms = kInitialBackoffMs;
+        dev->on_disconnected(p->addr);
+        fail_peer(p, now);
+        if (good)
+          p->next_try_ms = now + kInitialBackoffMs;
+      } else if (p->state == PeerState::CONNECTING) {
+        fail_peer(p, now);
+      }
+      break;
+    case Ctrl::NOTIFY:
+      if (p->state == PeerState::CONNECTED)
+        dev->on_notify(p->addr, c.handle, c.data.data(), c.data.size());
+      break;
+  }
+}
+
+void BtHost::handle_advert(const BtAdvert &a, uint32_t now) {
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    if (collect_) {
+      auto it = std::find_if(scan_.begin(), scan_.end(), [&](const ScanEntry &e) { return e.addr == a.addr; });
+      if (it == scan_.end() && scan_.size() < kMaxScan) {
+        scan_.push_back(ScanEntry{});
+        it = scan_.end() - 1;
+        it->addr = a.addr;
+      }
+      if (it != scan_.end()) {
+        it->rssi = a.rssi;
+        it->count++;
+        it->connectable = it->connectable || a.connectable;
+        const std::string n = bt_ad_name(a.data);  // das Werbepaket oder die Scan-Antwort trägt den Namen, nicht jedes beides
+        if (!n.empty())
+          it->name = n;
+      }
+    }
+  }
+  for (Peer &p : peers_) {
+    if (!(p.addr == a.addr))
+      continue;
+    p.addr.type = a.addr.type;  // für den Verbindungsaufbau
+    p.rssi = a.rssi;
+    p.seen_ms = now;
+    p.seen = true;
+    entries_[p.entry].dev->on_advert(a);
+  }
+}
+
+void BtHost::schedule(uint32_t now) {
+  size_t busy = 0;
+  bool connecting = false;
+  for (Peer &p : peers_) {
+    if (p.state == PeerState::CONNECTING) {
+      busy++;
+      connecting = true;
+      if (static_cast<uint32_t>(now - p.since_ms) >= kConnectTimeoutMs) {  // der Stack meldet sich nicht
+        link_->disconnect(p.addr);
+        fail_peer(&p, now);
+        busy--;
+        connecting = false;
+      }
+    } else if (p.state == PeerState::CONNECTED) {
+      busy++;
+    }
+  }
+  if (connecting || peers_.empty() || busy >= max_conn_)
+    return;  // nur ein Aufbau gleichzeitig, und nie mehr Verbindungen als Plätze
+  for (size_t i = 0; i < peers_.size(); i++) {
+    Peer &p = peers_[(rr_ + i) % peers_.size()];
+    if (p.state != PeerState::IDLE && p.state != PeerState::BACKOFF)
+      continue;
+    if (p.state == PeerState::BACKOFF && static_cast<int32_t>(now - p.next_try_ms) < 0)
+      continue;
+    if (!p.seen || static_cast<uint32_t>(now - p.seen_ms) > kSeenMaxAgeMs)
+      continue;  // das Gerät wirbt nicht (ausgeschaltet, außer Reichweite oder schon verbunden)
+    p.state = PeerState::CONNECTING;
+    p.since_ms = now;
+    if (!link_->connect(p.addr))
+      fail_peer(&p, now);
+    rr_ = (rr_ + i + 1) % peers_.size();
+    return;
+  }
+}
+
+void BtHost::snapshot(uint32_t now) {
+  std::vector<PeerInfo> v;
+  for (const Peer &p : peers_) {
+    PeerInfo i;
+    i.dev_id = entries_[p.entry].desc->id;
+    i.addr = p.addr;
+    i.state = p.state;
+    i.seen = p.seen;
+    i.rssi = p.rssi;
+    i.seen_ago_ms = p.seen ? static_cast<uint32_t>(now - p.seen_ms) : 0;
+    i.retry_in_ms = (p.state == PeerState::BACKOFF && static_cast<int32_t>(p.next_try_ms - now) > 0) ? p.next_try_ms - now : 0;
+    v.push_back(i);
+  }
+  std::lock_guard<std::mutex> l(mu_);
+  info_ = std::move(v);
+}
+
+void BtHost::loop() {
+  if (!started_)
+    return;
+  const uint32_t now = now_();
+  std::deque<Ctrl> ctrl;
+  std::deque<BtAdvert> ads;
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    ctrl.swap(ctrl_);
+    ads.swap(adverts_);
+    if (collect_ && static_cast<int32_t>(now - scan_deadline_) >= 0)
+      collect_ = false;
+  }
+  for (const Ctrl &c : ctrl)
+    handle_ctrl(c, now);
+  for (const BtAdvert &a : ads)
+    handle_advert(a, now);
+  schedule(now);
+  if (!ticked_ || static_cast<uint32_t>(now - last_tick_) >= kTickMs) {
+    ticked_ = true;
+    last_tick_ = now;
+    for (Entry &e : entries_)
+      e.dev->tick(now);
+  }
+  snapshot(now);
+}
+
+bool BtHost::scan_begin(uint32_t duration_ms) {
+  if (!start())
+    return false;
+  std::lock_guard<std::mutex> l(mu_);
+  scan_.clear();
+  collect_ = true;
+  scan_deadline_ = now_() + duration_ms;
+  return true;
+}
+
+bool BtHost::scan_running() const {
+  std::lock_guard<std::mutex> l(mu_);
+  return collect_;
+}
+
+std::vector<BtHost::ScanEntry> BtHost::scan_results() const {
+  std::vector<ScanEntry> v;
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    v = scan_;
+  }
+  std::stable_sort(v.begin(), v.end(), [](const ScanEntry &a, const ScanEntry &b) { return a.rssi > b.rssi; });
+  return v;
+}
+
+std::vector<BtHost::PeerInfo> BtHost::peers() const {
+  std::lock_guard<std::mutex> l(mu_);
+  return info_;
+}
+
+uint32_t BtHost::dropped_adverts() const {
+  std::lock_guard<std::mutex> l(mu_);
+  return dropped_;
+}
+
+}  // namespace lin_bus_adapter

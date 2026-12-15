@@ -116,6 +116,24 @@ menu "LIN-Bus-Adapter (lba)"
             default y
     endmenu
 
+    menu "Bluetooth (BT devices)"
+        config LBA_BT_ENABLE
+            bool "Bluetooth (BLE) for BT devices"
+            default y
+            help
+                Includes the NimBLE stack and the BT devices (docs/BT_DEVICES.md). The stack only starts when a BT device is switched on
+                or "bt scan" is used. Switch this off (and CONFIG_BT_ENABLED in sdkconfig.defaults) to save flash and IRAM/RAM.
+
+        config LBA_BT_MAX_CONN
+            int "Simultaneous BT connections"
+            depends on LBA_BT_ENABLE
+            range 1 9
+            default 3
+            help
+                How many BT devices of the connecting kind (one connection per MAC address) run at the same time. Passive devices
+                (advertisement readers) do not count. The value is limited by CONFIG_BT_NIMBLE_MAX_CONNECTIONS in sdkconfig.defaults.
+    endmenu
+
     menu "Start protection"
         config LBA_BOOT_FAIL_LIMIT
             int "Failed starts in a row until the saved configuration is ignored (0 = off)"

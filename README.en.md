@@ -57,6 +57,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 5. **Switch on a device** → No device is active from the factory; the adapter does nothing on the bus. `master list` and `slave list` show which devices the firmware knows.
    Switch on the one you want: `cfg set dev.<id> on`, `cfg save`, `reboot`. Master devices run only in the master role, slave devices only in the slave role
    ([MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md), [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md)). The adapter then provides the values via MQTT ([MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md)).
+   BT devices (Bluetooth Low Energy) run in every role and additionally need the MAC address of the device: `bt scan`, `cfg set <id>.mac …` ([BT_DEVICES.en.md](docs/BT_DEVICES.en.md)).
 
 ---
 
@@ -70,6 +71,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
   [MQTT_SCHNITTSTELLE.en.md](docs/MQTT_SCHNITTSTELLE.en.md).
 * **Master devices:** the adapter can alternatively act as master to address devices on the CI bus → [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md),
   [LIN_MASTER.en.md](docs/LIN_MASTER.en.md). The role is selected via the USB console and signalled to the hardware via a switch pin (IO27).
+* **BT devices:** talk to devices over Bluetooth Low Energy or listen passively, in every role and several at once → [BT_DEVICES.en.md](docs/BT_DEVICES.en.md).
 * **Sniffer:** the observer only listens, next to a slave device or alone with a freely adjustable baud rate, including on the bus of another master. The frames appear as INFO in the log ([LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md)).
 * **USB debugger:** console for `lin …` commands (send/read frames, diagnostics, break test), runtime configuration (`cfg`), log level, **pin debugger** (`pin`: change free GPIO pins, not saved), factory reset →
   [USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md).
@@ -79,7 +81,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 * **OTA updates:** two app slots, rollback, pull update from GitHub (also a private repository) → [OTA.en.md](docs/OTA.en.md).
 
 All documents: [docs/](docs/) — hardware [LIN_BUS_ADAPTER.en.md](docs/LIN_BUS_ADAPTER.en.md) · settings [CONFIG.en.md](docs/CONFIG.en.md) ·
-development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · master devices [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md) · building a master device [MASTER_HOWTO.en.md](docs/MASTER_HOWTO.en.md) · building a slave device [SLAVE_HOWTO.en.md](docs/SLAVE_HOWTO.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
+development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · master devices [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md) · building a master device [MASTER_HOWTO.en.md](docs/MASTER_HOWTO.en.md) · building a slave device [SLAVE_HOWTO.en.md](docs/SLAVE_HOWTO.en.md) · BT devices [BT_DEVICES.en.md](docs/BT_DEVICES.en.md) · porting [PORTIERUNG.en.md](docs/PORTIERUNG.en.md).
 
 ---
 

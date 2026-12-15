@@ -15,7 +15,9 @@
 // 0xC0..0xFF sind **breite Funktionen** (rs485_read/rs485_write16, Wert 11 Bit, siehe unten).
 // Die Handler laufen im RS485-Task: kurz und nicht blockierend. Lesen liefert den Stand der letzten Abfrage bzw. der zuletzt gesehenen Frames und löst nie Busverkehr aus.
 // Threads: wie bei MqttDevice, der gemeinsame Zustand liegt im Gerät hinter seiner Sperre.
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace lin_bus_adapter {
 
@@ -30,6 +32,7 @@ constexpr uint8_t kRs485SlaveMax = kRs485MasterMax;
 constexpr uint8_t kRs485FnOnline = 0x01;       // 0 offline, 1 online
 constexpr uint8_t kRs485FnBusFault = 0x02;     // 0/1 (wie <base>/master/<id>/lin/bus_fault bzw. <base>/slave/<id>/lin/bus_fault)
 constexpr uint8_t kRs485FnWriteState = 0x03;   // Rs485WriteState
+constexpr size_t kRs485MaxData = 32;  // längste Antwort von CA/Ca in Datenbytes (rs485_read_bytes)
 constexpr uint8_t kRs485FnDeviceFirst = 0x10;  // ab hier gerätespezifisch (0x04..0x0F sind frei, aber unbekannt: Fehler "Funktion unbekannt")
 
 // Breite Funktionen: Die Zahl des Befehls trägt Adresse (4 Bit), Funktion und Wert in 16 Bit (Adresse * 65536 + 16 Bit, höchstens 999999). Das Funktions-Byte
@@ -70,6 +73,15 @@ class Rs485Device {
   virtual uint8_t rs485_read(uint8_t fn, uint16_t *value) = 0;
   // Schreiben nimmt den Wunsch nur an (Ergebnis später über rs485_write_state); wie ein MQTT-Befehl, auch die Zusammenfassung mehrerer Wünsche.
   virtual uint8_t rs485_write(uint8_t fn, uint8_t value) = 0;
+  // Lesen mit beliebig langer Antwort (nur die Befehle CA und Ca der BT-Devices, docs/RS485.md): liefert die Daten der Funktion als Bytes (höchstens
+  // kRs485MaxData). Meta-Funktionen und alle Geräte mit 16-Bit-Werten brauchen nichts zu tun: die Vorgabe packt rs485_read in zwei Bytes (hi, lo).
+  virtual uint8_t rs485_read_bytes(uint8_t fn, std::vector<uint8_t> *out) {
+    uint16_t v = 0;
+    const uint8_t res = rs485_read(fn, &v);
+    if (res == rs485_dev::OK)
+      *out = {static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v)};
+    return res;
+  }
   // Breite Funktionen (fn = Funktionskennung 0xC0, 0xC8, ... 0xF8; Wert 0..2047). Lesen läuft über rs485_read mit derselben Kennung. Ein Gerät ohne breite
   // Funktionen muss nichts tun: die Vorgabe antwortet "Funktion unbekannt".
   virtual uint8_t rs485_write16(uint8_t fn, uint16_t value) {
