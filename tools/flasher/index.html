@@ -61,7 +61,10 @@
     .btn.secondary { background: #616161; }
     .btn.secondary:hover:not(:disabled) { background: #424242; }
     #console-container:empty { display: none; }
-    ewt-console { display: block; height: 340px; border-radius: 6px; overflow: hidden; margin-top: 0.75rem; }
+    /* Keep the component's own flex-column layout (:host { display:flex }): the log area
+       must be able to shrink and scroll (overflow:auto inside), with the input row pinned
+       at the bottom. display:block + overflow:hidden here would clip the log instead. */
+    ewt-console { display: flex; flex-direction: column; height: 340px; border-radius: 6px; margin-top: 0.75rem; }
     #console-status { color: #555; font-size: 0.95rem; margin-top: 0.5rem; min-height: 1.4em; }
     .warning {
       margin: 1.5rem 0;
@@ -77,12 +80,12 @@
 <body class="lang-en">
 
   <h1>
-    <span class="t-en">LIN-Bus-Adapter — flash the firmware in your browser and configure it</span>
-    <span class="t-de">LIN-Bus-Adapter — Firmware im Browser flashen (ohne esptool) und konfigurieren</span>
+    <span class="t-en">LIN-Bus-Adapter — flash the firmware and configure it</span>
+    <span class="t-de">LIN-Bus-Adapter — Firmware flashen (ohne esptool) und konfigurieren</span>
   </h1>
 
   <p>
-    <span class="t-en">Flash the latest released firmware (<span id="fw-version">…</span>)
+    <span class="t-en">Flash the latest released firmware (version <span id="fw-version">…</span>)
     directly from this page — no esptool installation needed. The image is the exact
     <code class="fw-file">lin_bus_adapter-full-en.bin</code> file from the
     <a href="https://github.com/rajiva35/lin-bus-adapter/releases/latest">latest GitHub release</a>.</span>
@@ -140,10 +143,10 @@
   </h2>
   <p>
     <span class="t-en">Already flashed? Connect straight to the adapter's USB console (115200 baud,
-    same as a terminal program) and configure it here in the browser — e.g. <code>cfg set wifi.ssid …</code>,
+    same as a terminal program) and configure it right here — e.g. <code>cfg set wifi.ssid …</code>,
     <code>cfg save</code>, <code>reboot</code>. No flashing happens in this section.</span>
     <span class="t-de">Schon geflasht? Direkt mit der USB-Konsole des Adapters verbinden (115200 Baud,
-    wie mit einem Terminalprogramm) und hier im Browser konfigurieren — z. B. <code>cfg set wifi.ssid …</code>,
+    wie mit einem Terminalprogramm) und direkt hier konfigurieren — z. B. <code>cfg set wifi.ssid …</code>,
     <code>cfg save</code>, <code>reboot</code>. In diesem Bereich wird nichts geflasht.</span>
   </p>
   <div>
@@ -283,8 +286,10 @@
         if (!customElements.get('ewt-console')) {
           await import(CONSOLE_MODULE_URL);
         }
-        serialPort = (await navigator.serial.getPorts())[0]
-          || await navigator.serial.requestPort();
+        // Always let the user pick the port (same dialog as for flashing):
+        // reusing getPorts()[0] would silently take an arbitrary device when
+        // several USB serial adapters are connected/granted.
+        serialPort = await navigator.serial.requestPort();
         serialPort.addEventListener('disconnect', () => {
           disconnectConsole();
           setConsoleStatus(msg('Device disconnected.', 'Gerät getrennt.'));
@@ -302,6 +307,25 @@
         consoleEl.port = serialPort;
         consoleEl.allowInput = true;
         consoleContainer.replaceChildren(consoleEl); // properties must be set before insertion (starts reading)
+
+        // Scroll behaviour: let the log area shrink inside the flex host (so its
+        // overflow:auto actually scrolls and shows a scrollbar), jump to the
+        // newest line after sending a command, and keep the input focused.
+        const logDiv = consoleEl.shadowRoot?.querySelector('.log');
+        const inputEl = consoleEl.shadowRoot?.querySelector('input');
+        if (logDiv) {
+          logDiv.style.minHeight = '0';
+          // Capture phase: the component stops propagation in its own Enter handler.
+          consoleEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              setTimeout(() => {
+                logDiv.scrollTop = logDiv.scrollHeight;
+                inputEl?.focus();
+              }, 50);
+            }
+          }, true);
+        }
+        inputEl?.focus();
 
         updateConsoleButtons(true);
         setConsoleStatus(msg('Connected — type a command and press Enter (e.g. "status", "help").',
