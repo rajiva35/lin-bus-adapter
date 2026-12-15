@@ -51,8 +51,8 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 ## Quick start
 
 1. **Hardware** → [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md) (ESP32-WROOM + TJA1021) and wiring
-2. **Flash the firmware** → [First installation (USB flash)](#first-installation-usb-flash)
-3. **Set up Wi-Fi and MQTT** → in the USB console `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md))
+2. **Flash the firmware** → without esptool, directly in the browser with the [web flasher](https://rajiva35.github.io/lin-bus-adapter/) ([instructions](tools/flasher/README.en.md)), or as before via [first installation (USB flash)](#first-installation-usb-flash) with esptool
+3. **Set up Wi-Fi and MQTT** → in the USB console — or, without a terminal program, in the browser console of the [web flasher](https://rajiva35.github.io/lin-bus-adapter/) — `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.en.md](docs/USB_DEBUGGER.en.md))
 4. **Choose the role** → `role set master` (the adapter drives devices on the bus) or `role set slave` (the adapter emulates a device or only listens to a bus while another participant is the master), then `reboot`
 5. **Switch on a device** → No device is active from the factory; the adapter does nothing on the bus. `master list` and `slave list` show which devices the firmware knows.
    Switch on the one you want: `cfg set dev.<id> on`, `cfg save`, `reboot`. Master devices run only in the master role, slave devices only in the slave role

@@ -51,8 +51,8 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 ## Schnellstart
 
 1. **Hardware** → [LIN-Bus-Adapter-Modul](docs/LIN_BUS_ADAPTER.md) (ESP32-WROOM + TJA1021) und Verkabelung
-2. **Firmware flashen** → [Erstinstallation (USB-Flash)](#erstinstallation-usb-flash)
-3. **WLAN und MQTT einrichten** → in der USB-Konsole `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.md](docs/USB_DEBUGGER.md))
+2. **Firmware flashen** → ohne esptool direkt im Browser mit dem [Web-Flasher](https://rajiva35.github.io/lin-bus-adapter/) ([Anleitung](tools/flasher/README.md)), oder wie bisher per [Erstinstallation (USB-Flash)](#erstinstallation-usb-flash) mit esptool
+3. **WLAN und MQTT einrichten** → in der USB-Konsole — oder, ohne Terminalprogramm, in der Browser-Konsole des [Web-Flasher](https://rajiva35.github.io/lin-bus-adapter/) — `cfg set wifi.ssid …`, `cfg set wifi.pass …`, `cfg set mqtt.uri …`, `cfg set wifi.enable on`, `cfg save` ([USB_DEBUGGER.md](docs/USB_DEBUGGER.md))
 4. **Rolle wählen** → `role set master` (der Adapter steuert Geräte am Bus an) oder `role set slave` (der Adapter bildet ein Gerät nach oder liest einen Bus nur mit, ein anderer Teilnehmer ist Master), danach `reboot`
 5. **Device einschalten** → Ab Werk ist kein Device aktiv, der Adapter tut am Bus nichts. Welche Devices die Firmware kennt, zeigen `master list` und `slave list`.
    Das gewünschte einschalten: `cfg set dev.<id> on`, `cfg save`, `reboot`. Master-Devices laufen nur in der Rolle Master, Slave-Devices nur in der Rolle Slave
