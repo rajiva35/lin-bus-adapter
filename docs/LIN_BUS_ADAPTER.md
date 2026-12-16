@@ -7,7 +7,7 @@
 
 Dieses Dokument beschreibt den Aufbau des Hardware-Adapters, der einen ESP32 über den LIN-Bus mit LIN-Bus-fähigen Geräten verbindet und die Steuerung per MQTT oder
 RS485 im Wohnmobil ermöglicht. Der LIN-Bus-Adapter ist Teil der DIY smart Camper Steuerung (<https://camper.biber-mania.eu/?control>), und das RS485-Interface wird
-z. B. von dieser Selbstbausteuerung genutzt. Falls du dir den Aufbau nicht selbst zutraust, nimm gerne Kontakt mit mir auf, da findet sich eine Lösung.
+z. B. von dieser Selbstbausteuerung genutzt. Falls du dir den Aufbau nicht selbst zutraust, nimm gerne Kontakt mit mir auf, z.B. über die [Telegram Supportgruppe](<https://telegram.me/SmartCamperControl>), da findet sich eine Lösung.
 
 Die Seite beschreibt außerdem die Schnittstellen und die beiden Rollen am LIN-Bus. Die Einzelthemen stehen in eigenen Dokumenten:
 

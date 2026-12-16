@@ -7,7 +7,7 @@
 
 This document describes the assembly of the hardware adapter that connects an ESP32 via the LIN bus to LIN-capable devices and enables control via MQTT or RS485 in a
 motorhome. The LIN bus adapter is part of the DIY smart camper control (<https://camper.biber-mania.eu/?control>), and the RS485 interface is used e.g. by this
-self-built control. If you do not trust yourself to build it, feel free to contact me, we will find a solution.
+self-built control. If you do not trust yourself to build it, feel free to contact me, for example via the [Telegram support group](<https://telegram.me/SmartCamperControl>), and we will find a solution.
 
 The page also describes the interfaces and the two roles on the LIN bus. Individual topics have their own documents:
 
