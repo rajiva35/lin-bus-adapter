@@ -1,0 +1,25 @@
+# Locks issues ten days after they are closed, so a closed issue does not turn into a chat.
+# A new problem gets a new issue, which links the old one.
+name: lock
+on:
+  schedule:
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: write
+concurrency:
+  group: lock-threads
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dessant/lock-threads@v6
+        with:
+          issue-inactive-days: 10
+          pr-inactive-days: 30
+          issue-comment: >
+            This issue is closed and now locked. If something still does not work, please open a new issue.
+           pr-comment: >
+            This pull request is closed and now locked. Please open a new issue or pull request for follow-ups.
+         process-only: issues, prs
