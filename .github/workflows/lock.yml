@@ -20,6 +20,6 @@ jobs:
           pr-inactive-days: 30
           issue-comment: >
             This issue is closed and now locked. If something still does not work, please open a new issue.
-           pr-comment: >
+          pr-comment: >
             This pull request is closed and now locked. Please open a new issue or pull request for follow-ups.
-         process-only: issues, prs
+          process-only: issues, prs

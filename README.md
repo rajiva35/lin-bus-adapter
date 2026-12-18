@@ -33,10 +33,8 @@
 
 Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapter ist aus fünf Gründen entstanden:
 
-1. **Hardware und Software aus einem Guss.** Fast alle Projekte, die ich gefunden habe, sind reine Software. Doch Software allein hilft wenig, wenn der ESP32 und die übrige Elektronik auf eine
-   frei verdrahtete Bastellösung hinauslaufen. Wer baut sich so etwas in ein Fahrzeug ein, und wie zuverlässig bleibt eine fliegende Verdrahtung auf Dauer?
-   Dieses Projekt verbindet die Firmware mit einer **soliden Hardwarelösung**: einer Adapterbox in einem ordentlichen Gehäuse, die alle Anschlüsse nach außen führt
-   (siehe [LIN-Bus-Adapter-Modul](docs/LIN_BUS_ADAPTER.md)).
+1. **Hardware und Software aus einem Guss.** Fast alle Projekte, die ich gefunden habe, sind reine Software. Doch Software allein hilft wenig, wenn der ESP32 und die übrige Elektronik auf eine frei verdrahtete Bastellösung hinauslaufen. Wer baut sich so etwas in ein Fahrzeug ein, und wie zuverlässig bleibt eine fliegende Verdrahtung (z.B. mit einem T151) auf Dauer?
+   Dieses Projekt verbindet die Firmware mit einer **soliden Hardwarelösung**: einer Adapterbox in einem ordentlichen Gehäuse, die alle Anschlüsse nach außen führt (siehe [LIN-Bus-Adapter-Modul](docs/LIN_BUS_ADAPTER.md)). Selbstverständlich lässt sich der Adapter auch in eigenen oder anderen ESP Projekten einsetzen. Alle Anschlüsse sind vollständig dokumentiert.
 2. **Slave und Master in einem Gerät.** Die meisten Projekte beschränken sich auf die Slave-Seite, also die Nachbildung eines Bus-Teilnehmers. Der LIN-Bus (CI-Bus) kann aber viel mehr,
    besonders im Master-Modus. Der Adapter beherrscht **beide Rollen**, gewählt einfach per Konfiguration über die USB-Schnittstelle.
 3. **Ein Werkzeug für die Protokollanalyse.** Der Adapter ist mehr als eine Box, die externe Geräte steuert. Der **USB-Debugger** für Master und Slave macht ihn zum Arbeitswerkzeug für Entwickler:

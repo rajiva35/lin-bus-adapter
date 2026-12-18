@@ -34,9 +34,9 @@
 There are already projects around the LIN bus (CI bus) in motorhomes. This adapter came about for five reasons:
 
 1. **Hardware and software as one.** Almost all projects I found are software only. But software alone does not help much if the ESP32 and the rest of the electronics end up as a
-   freely wired hobby build. Who wants to install that in a vehicle, and how reliable does loose wiring stay in the long run?
+   freely wired hobby build. Who wants to install that in a vehicle, and how reliable does loose wiring (e.g., using a T151) stay in the long run?
    This project combines the firmware with a **solid hardware solution**: an adapter box in a proper enclosure that brings all connections to the outside
-   (see [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md)).
+   (see [LIN bus adapter module](docs/LIN_BUS_ADAPTER.en.md)). Naturally, this adapter can also be used for your own projects or other ESP-based endeavors. All connections are fully documented.
 2. **Slave and master in one device.** Most projects are limited to the slave side, i.e. the emulation of a bus participant. The LIN bus (CI bus) can do much more,
    especially in master mode. The adapter handles **both roles**, selected simply by configuration over the USB interface.
 3. **A tool for protocol analysis.** The adapter is more than a box that controls external devices. The **USB debugger** for master and slave makes it a working tool for developers:
