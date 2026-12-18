@@ -43,8 +43,7 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
    it can **record the bus** (sniffer) and, as a freely controllable master, put **your own frames** on the bus.
 4. **Open to the community.** The concept invites extensions. The [master howto](docs/MASTER_HOWTO.en.md) and the [slave howto](docs/SLAVE_HOWTO.en.md) show step by step how to get to your own master or slave device,
    and the project is published under the GPL-3.0.
-5. **No Wi-Fi in the vehicle.** The **RS485 interface** allows operation entirely without radio, e.g. on a smart camper controller or a Teltonika router. Wi-Fi is then needed only for OTA updates
-   and can be switched on and off over RS485 for that purpose.
+5. **No Wi-Fi in the vehicle.** The **RS485 interface** allows operation entirely without radio, e.g. on a [smart camper controller](https://www.youtube.com/playlist?list=PLrGgUeY3h1xnA26SwvqqZK6iFlogwYIBd) or a Teltonika router. Wi-Fi is then needed only for OTA updates and can be switched on and off over RS485 for that purpose.
 
 ---
 

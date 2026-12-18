@@ -41,7 +41,7 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
    Er kann den Bus **mitschneiden** (Sniffer) und als frei steuerbarer Master **eigene Frames** auf den Bus legen.
 4. **Offen für die Community.** Das Konzept lädt zum Erweitern ein. Das [Master-HowTo](docs/MASTER_HOWTO.md) und das [Slave-HowTo](docs/SLAVE_HOWTO.md) zeigen Schritt für Schritt, wie man zu einem eigenen Master- oder Slave-Device kommt,
    und das Projekt steht unter der GPL-3.0.
-5. **Ohne WLAN im Fahrzeug.** Die **RS485-Schnittstelle** erlaubt den Betrieb ganz ohne Funk, z. B. an einer smarten Campersteuerung oder einem Teltonika-Router. WLAN wird nur noch für OTA-Updates gebraucht
+5. **Ohne WLAN im Fahrzeug.** Die **RS485-Schnittstelle** erlaubt den Betrieb ganz ohne Funk, z. B. an [einer smarten Campersteuerung](https://www.youtube.com/playlist?list=PLrGgUeY3h1xnA26SwvqqZK6iFlogwYIBd) oder einem Teltonika-Router. WLAN wird nur noch für OTA-Updates gebraucht
    und lässt sich dafür über RS485 ein- und ausschalten.
 
 ---
