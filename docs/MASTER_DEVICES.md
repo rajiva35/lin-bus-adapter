@@ -5,6 +5,17 @@
 Im Master-Betrieb können mehrere **Master-Devices** (z. B. ein Dometic-Kühlschrank) gleichzeitig am selben LIN-Bus laufen. Dieses Dokument beschreibt,
 wie sie in der Firmware verwaltet werden. Wie man ein neues Gerät baut: [MASTER_HOWTO.md](MASTER_HOWTO.md).
 
+Die Master-Devices der Firmware im Überblick (`master list` zeigt dieselbe Tabelle live):
+
+| Kennung (`dev.<id>`) | Name | LIN-Leitung | Frame-IDs | Topic-Bereich |
+|---|---|---|---|---|
+| `dom_rc10` | Dometic RC 10 | 19200 8N1, enhanced, Break 13.5 Bit | 0x0B 0x0C | `<base>/master/dom_rc10/…` |
+| `alde_3020` | Alde Compact 3020 | 19200 8N1, enhanced, Break 13.5 Bit | 0x1A 0x1B | `<base>/master/alde_3020/…` |
+| `alde_3030p` | Alde Compact 3030 Plus | 19200 8N1, enhanced, Break 13.5 Bit | 0x1A 0x1B | `<base>/master/alde_3030p/…` |
+| `thet_t2000` | Thetford T2000 | 19200 8N1, enhanced, Break 13.5 Bit | 0x00 0x0B 0x0C | `<base>/master/thet_t2000/…` |
+| `thet_n4000` | Thetford N4000 | 19200 8N1, enhanced, Break 13.5 Bit | 0x00 0x0B 0x0C | `<base>/master/thet_n4000/…` |
+| `dom_rm10` | Dometic RM 10 | 19200 8N1, enhanced, Break 13.5 Bit | 0x0B 0x0C | `<base>/master/dom_rm10/…` |
+
 ## 1. Grundsatz
 
 * Ein Master-Device ist **fester Teil der Firmware**. Alles Gerätespezifische steht als `constexpr` im Quelltext des Geräts: Name, Version, die LIN-Leitung
@@ -28,21 +39,7 @@ Beispiel:
 dom_rc10  Dometic RC 10  v0.1.0
   Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
   Zustand: aus
-alde_3020  Alde Compact 3020  v0.1.0
-  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x1A 0x1B
-  Zustand: aus
-alde_3030p  Alde Compact 3030 Plus  v0.1.0
-  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x1A 0x1B
-  Zustand: aus
-thet_t2000  Thetford T2000  v0.1.0
-  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x00 0x0B 0x0C
-  Zustand: aus
-thet_n4000  Thetford N4000  v0.1.0
-  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x00 0x0B 0x0C
-  Zustand: aus
-dom_rm10  Dometic RM 10  v0.1.0
-  Leitung: 19200 8N1, enhanced, Break 13.5 Bit | Frame-IDs: 0x0B 0x0C
-  Zustand: aus
+...
 ```
 
 Zustände: `aus` · `aktiv` · `aktiv, nach Neustart aus` · `an, nach Neustart aktiv` · `an, nicht gestartet (Adapter läuft nicht als Master)` ·

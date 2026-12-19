@@ -5,6 +5,17 @@
 In master operation several **master devices** (e.g. a Dometic fridge) can run on the same LIN bus at the same time. This document describes how the firmware manages them.
 How to build a new device: [MASTER_HOWTO.en.md](MASTER_HOWTO.en.md).
 
+The master devices of the firmware at a glance (`master list` shows the same table live):
+
+| Id (`dev.<id>`) | Name | LIN line | Frame-IDs | Topic area |
+|---|---|---|---|---|
+| `dom_rc10` | Dometic RC 10 | 19200 8N1, enhanced, break 13.5 bit | 0x0B 0x0C | `<base>/master/dom_rc10/…` |
+| `alde_3020` | Alde Compact 3020 | 19200 8N1, enhanced, break 13.5 bit | 0x1A 0x1B | `<base>/master/alde_3020/…` |
+| `alde_3030p` | Alde Compact 3030 Plus | 19200 8N1, enhanced, break 13.5 bit | 0x1A 0x1B | `<base>/master/alde_3030p/…` |
+| `thet_t2000` | Thetford T2000 | 19200 8N1, enhanced, break 13.5 bit | 0x00 0x0B 0x0C | `<base>/master/thet_t2000/…` |
+| `thet_n4000` | Thetford N4000 | 19200 8N1, enhanced, break 13.5 bit | 0x00 0x0B 0x0C | `<base>/master/thet_n4000/…` |
+| `dom_rm10` | Dometic RM 10 | 19200 8N1, enhanced, break 13.5 bit | 0x0B 0x0C | `<base>/master/dom_rm10/…` |
+
 ## 1. Principle
 
 * A master device is a **fixed part of the firmware**. Everything device-specific is a `constexpr` in the device's source: name, version, the LIN line
@@ -28,21 +39,7 @@ Example:
 dom_rc10  Dometic RC 10  v0.1.0
   line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x0B 0x0C
   state: off
-alde_3020  Alde Compact 3020  v0.1.0
-  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x1A 0x1B
-  state: off
-alde_3030p  Alde Compact 3030 Plus  v0.1.0
-  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x1A 0x1B
-  state: off
-thet_t2000  Thetford T2000  v0.1.0
-  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x00 0x0B 0x0C
-  state: off
-thet_n4000  Thetford N4000  v0.1.0
-  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x00 0x0B 0x0C
-  state: off
-dom_rm10  Dometic RM 10  v0.1.0
-  line: 19200 8N1, enhanced, break 13.5 bit | frame IDs: 0x0B 0x0C
-  state: off
+...
 ```
 
 States: `off` · `active` · `active, off after reboot` · `on, active after reboot` · `on, not started (adapter does not run as master)` ·
