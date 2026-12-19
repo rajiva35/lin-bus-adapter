@@ -58,6 +58,9 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
    BT-Devices (Bluetooth Low Energy) laufen in jeder Rolle und brauchen zusätzlich die MAC-Adresse des Geräts: `bt scan`, `cfg set <id>.mac …` ([BT_DEVICES.md](docs/BT_DEVICES.md)).
 
 ---
+<p style="text-align: center;">
+  <img src="docs/images/overview_de.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
 
 ## Funktionen
 

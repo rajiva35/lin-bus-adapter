@@ -59,6 +59,9 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
    BT devices (Bluetooth Low Energy) run in every role and additionally need the MAC address of the device: `bt scan`, `cfg set <id>.mac …` ([BT_DEVICES.en.md](docs/BT_DEVICES.en.md)).
 
 ---
+<p style="text-align: center;">
+  <img src="docs/images/overview_en.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
 
 ## Features
 
