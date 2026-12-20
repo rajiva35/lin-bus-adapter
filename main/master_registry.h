@@ -126,5 +126,12 @@ std::string master_state_text(const MasterStateInfo &s);
 // Discovery aller Geräte der Tabelle: aktive Geräte mit ihren Entitäten, inaktive mit LEEREN retained Nachrichten (entfernt früher
 // angelegte Entitäten, wie bei ota.mqtt). cfg.enabled == false: keine Nachrichten.
 std::vector<DiscoveryMessage> build_master_discovery(const MasterTable &t, const MasterSelection &sel, const AdapterDiscoveryConfig &cfg);
+// Wie build_master_discovery, gibt die Nachrichten aber einzeln an sink: höchstens ein Gerät (seine Nachrichten) liegt zugleich im Speicher, und die
+// Nutzlast inaktiver Geräte ist schon leer, wenn sie ankommt.
+// Gibt je Gerät mit Discovery einen Erzeuger an sink: active = das Gerät läuft (seine Nachrichten haben Inhalt), sonst sind es Entfernen-Nachrichten (leere
+// Nutzlast). Der Erzeuger liefert nichts, wenn cfg.enabled aus ist.
+void for_each_master_discovery_group(const MasterTable &t, const MasterSelection &sel, const std::function<void(bool active, DiscoveryGen gen)> &sink);
+void for_each_master_discovery(const MasterTable &t, const MasterSelection &sel, const AdapterDiscoveryConfig &cfg,
+                               const std::function<void(DiscoveryMessage &&)> &sink);
 
 }  // namespace lin_bus_adapter

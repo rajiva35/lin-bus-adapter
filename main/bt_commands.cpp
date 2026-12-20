@@ -54,6 +54,11 @@ std::string device_text(const BtCommandContext &c, const BtDeviceDesc &d, bool d
   if (detail) {
     snprintf(b, sizeof(b), LBA_T_BT_LIST_KEY, bt_enable_key(d.id).c_str());
     out += std::string("\n") + b;
+    for (size_t i = 0; i < d.n_settings; i++) {  // Einstellungen des Geräts mit aktuellem (RAM-)Wert
+      const std::string key = bt_setting_key(d.id, d.settings[i].suffix);
+      snprintf(b, sizeof(b), LBA_T_BT_LIST_SETTING, key.c_str(), c.cfg.number ? c.cfg.number(key) : d.settings[i].def);
+      out += std::string("\n") + b;
+    }
     if (c.host != nullptr && (st == BtState::ACTIVE || st == BtState::ACTIVE_OFF_AFTER_REBOOT)) {
       for (const BtHost::PeerInfo &p : c.host->peers()) {
         if (p.dev_id != d.id)
@@ -69,7 +74,56 @@ std::string device_text(const BtCommandContext &c, const BtDeviceDesc &d, bool d
   return out;
 }
 
+const char *stack_text(const BtCommandContext &c) {
+  return c.host == nullptr ? LBA_T_BT_STACK_NOT_BUILT : c.host->failed() ? LBA_T_BT_STACK_FAILED : c.host->stopped() ? LBA_T_BT_STACK_STOPPED : c.host->started() ? LBA_T_BT_STACK_RUNNING : LBA_T_BT_STACK_IDLE;
+}
+
+// Hinweis hinter einer Scan-Zeile, wenn die Adresse schon einem Gerät zugeordnet ist (<id>.mac): macht neue Geräte leichter erkennbar.
+std::string configured_marker(const BtCommandContext &c, const BtAddr &addr) {
+  if (c.table == nullptr || !c.cfg.macs)
+    return std::string();
+  const std::string want = bt_addr_str(addr);
+  char b[96];
+  for (const BtDeviceDesc *d : *c.table) {
+    std::vector<BtAddr> list;
+    if (bt_addr_list_parse(c.cfg.macs(d->id), kBtMaxMacs, &list) != BtListErr::OK)
+      continue;
+    for (size_t i = 0; i < list.size(); i++) {
+      if (bt_addr_str(list[i]) != want)
+        continue;
+      snprintf(b, sizeof(b), LBA_T_BT_SCAN_CONFIGURED, d->id, (unsigned) (i + 1));
+      std::string s = b;
+      if (c.cfg.enabled && !c.cfg.enabled(d->id)) {
+        snprintf(b, sizeof(b), LBA_T_BT_SCAN_CONFIGURED_OFF, bt_enable_key(d->id).c_str());
+        s += b;
+      }
+      return s;
+    }
+  }
+  return std::string();
+}
+
 }  // namespace
+
+std::string bt_status_text(const BtCommandContext &c) {
+  if (c.host == nullptr || c.table == nullptr)
+    return std::string();
+  std::string devs;
+  if (c.boot != nullptr) {
+    char b[96];
+    for (const BtPick &p : c.boot->picks) {
+      if (!p.active || p.desc == nullptr)
+        continue;
+      snprintf(b, sizeof(b), LBA_T_ST_BT_DEV, p.desc->id, (unsigned) p.macs.size());
+      devs += (devs.empty() ? "" : ", ") + std::string(b);
+    }
+  }
+  if (devs.empty())
+    devs = LBA_T_ST_BT_NO_DEVICES;
+  char b[300];
+  snprintf(b, sizeof(b), LBA_T_ST_BT, stack_text(c), devs.c_str(), (unsigned) (c.boot != nullptr ? c.boot->slots_used : 0), (unsigned) c.max_conn);
+  return b;
+}
 
 void register_bt_commands(Console &console, BtCommandContext &ctx) {
   Console *con = &console;
@@ -91,7 +145,7 @@ void register_bt_commands(Console &console, BtCommandContext &ctx) {
         con->print(b);
         return;
       }
-      const char *stack = c->host == nullptr ? LBA_T_BT_STACK_NOT_BUILT : c->host->failed() ? LBA_T_BT_STACK_FAILED : c->host->started() ? LBA_T_BT_STACK_RUNNING : LBA_T_BT_STACK_IDLE;
+      const char *stack = stack_text(*c);
       snprintf(b, sizeof(b), LBA_T_BT_LIST_HEAD, (unsigned) (c->boot != nullptr ? c->boot->slots_used : 0), (unsigned) c->max_conn, stack);
       con->print(b);
       for (const BtDeviceDesc *d : *c->table)
@@ -113,7 +167,7 @@ void register_bt_commands(Console &console, BtCommandContext &ctx) {
         }
       }
       if (!c->host->scan_begin((uint32_t) secs * 1000u)) {
-        con->print(LBA_T_BT_SCAN_FAIL);
+        con->print(c->host->stopped() ? LBA_T_BT_STOPPED_RESTART : LBA_T_BT_SCAN_FAIL);
         return;
       }
       snprintf(b, sizeof(b), LBA_T_BT_SCAN_START, (unsigned) secs);
@@ -126,7 +180,7 @@ void register_bt_commands(Console &console, BtCommandContext &ctx) {
       } else {
         for (const BtHost::ScanEntry &e : r) {
           snprintf(b, sizeof(b), LBA_T_BT_SCAN_LINE, bt_addr_str(e.addr).c_str(), (int) e.rssi, e.name.empty() ? "-" : e.name.c_str(), e.connectable ? LBA_T_BT_SCAN_CONNECTABLE : "");
-          con->print(b);
+          con->print(std::string(b) + configured_marker(*c, e.addr));
         }
         snprintf(b, sizeof(b), LBA_T_BT_SCAN_DONE, (unsigned) r.size());
         con->print(b);

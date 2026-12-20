@@ -21,10 +21,10 @@ struct TaskSpec {
 };
 
 // Eigene Tasks in main/. Die Erzeugung (xTaskCreatePinnedToCore) benutzt diese Werte, "status" zeigt dieselben.
-constexpr TaskSpec kTaskConsole{"console", 8192};
-constexpr TaskSpec kTaskRs485{"rs485", 6144};
-constexpr TaskSpec kTaskNetWorker{"lba_netw", 8192};
-constexpr TaskSpec kTaskMain{"lba_main", 8192};
+constexpr TaskSpec kTaskConsole{"console", 6144};  // gemessen (Master-Rolle, WLAN+MQTT+BT): höchstens 2,9 KB belegt
+constexpr TaskSpec kTaskRs485{"rs485", 4096};  // gemessen (Master-Rolle): höchstens 0,75 KB belegt; Slave-Rolle mit iNet Box noch nicht gemessen
+constexpr TaskSpec kTaskNetWorker{"lba_netw", 6144};  // gemessen: höchstens 2,4 KB belegt
+constexpr TaskSpec kTaskMain{"lba_main", 6144};  // gemessen (Master-Rolle): höchstens 2,8 KB belegt; Slave-Rolle mit iNet Box noch nicht gemessen
 constexpr TaskSpec kTaskOta{"ota_pull", 10240};  // läuft nur während eines Updates
 constexpr TaskSpec kTaskLinObsRx{"lin_obs_rx", 3072};  // Lese-Task des Observers ohne Slave-Gerät (lin_observer_port.cpp)
 constexpr TaskSpec kTaskLinEdgeRx{"lin_edge_rx", 3072};  // Flanken-Task des Alde-Beobachter-Eingangs in der Master-Rolle (lin_edge_port.cpp)
@@ -36,13 +36,15 @@ inline const char *log_level_name(int l) {
   static const char *const names[] = {"none", "error", "warn", "info", "debug", "verbose"};
   return l >= 0 && l <= 5 ? names[l] : "?";
 }
-inline std::string format_log_status(int level, int max_level, int default_level) {
+inline std::string format_log_status(int level, int max_level, int default_level, int saved_level = -1) {
   std::string s = LBA_T_SI_LOG_PREFIX;
   s += level > 0 ? LBA_T_SI_LOG_ON : LBA_T_SI_LOG_OFF;
   s += std::string(" | ") + LBA_T_SI_LOG_LEVEL + log_level_name(level);
   if (max_level >= 0)
     s += std::string(" | ") + LBA_T_SI_LOG_MAX + log_level_name(max_level);
   s += std::string(" | ") + LBA_T_SI_LOG_START + log_level_name(default_level);
+  if (saved_level >= 0)
+    s += std::string(" | ") + LBA_T_SI_LOG_SAVED + log_level_name(saved_level);
   if (level <= 0)
     s += std::string(" | ") + LBA_T_SI_LOG_HINT;
   return s;

@@ -31,7 +31,7 @@ void TrumaBridge::disc_push_(const std::string &component, const std::string &ke
         this->cfg_.discovery_prefix + "/" + component + "/" + this->disc_node_() + "/" + object_id(key) + "/config",
         json, 1, true};
   this->discovery_.push_back(m);
-  if (this->synced_)
+  if (this->synced_ && !this->disc_marker_)  // läuft die Discovery noch (Platzhalter in tx_), sendet der Zähler die neue Nachricht am Ende mit
     this->queue_(m);
 }
 

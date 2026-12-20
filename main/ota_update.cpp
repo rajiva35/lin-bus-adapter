@@ -181,6 +181,9 @@ struct PullArg {
 };
 }  // namespace
 
+static std::function<void()> s_prepare_hook;
+void ota_set_prepare_hook(std::function<void()> hook) { s_prepare_hook = std::move(hook); }
+
 static void pull_task(void *arg) {
   PullArg *pa = static_cast<PullArg *>(arg);
   std::string url = pa->url;
@@ -195,6 +198,9 @@ static void pull_task(void *arg) {
     vTaskDelete(nullptr);
     return;
   }
+
+  if (s_prepare_hook)
+    s_prepare_hook();  // z. B. Bluetooth beenden: die TLS-Puffer brauchen den Heap
 
   if (resolver) {  // URL erst jetzt bestimmen (z. B. GitHub-API); blockiert, aber nur dieser Task
     std::string why;

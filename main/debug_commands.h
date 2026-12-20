@@ -29,6 +29,9 @@ struct SystemOps {
   // Laufzeit-Log-Level in der Skala von ESP-IDF: 0 none, 1 error, 2 warn, 3 info, 4 debug, 5 verbose.
   // tag leer = alle Komponenten (Netzwerk-Stack bleibt bei INFO), sonst nur dieser Tag.
   std::function<void(int, const std::string &)> set_log_level;
+  std::function<std::string()> bt_status;   // Zeile "Bluetooth: ..." für status; leer = Bluetooth gehört nicht zum Build
+  std::function<void(int)> save_log_level;  // "log level save": Level für Softwareneustarts sichern, -1 = Sicherung löschen (nicht gesetzt: Befehl nicht verfügbar)
+  std::function<int()> saved_log_level;     // gesicherter Level (0..5) oder -1; nicht gesetzt = keine Angabe in "status"
   std::function<int()> get_log_level;  // aktueller Laufzeit-Level (ESP-IDF-Skala); nicht gesetzt = keine Log-Zeile in "status"
   std::function<uint32_t()> free_heap;
   std::function<uint32_t()> uptime_s;
@@ -40,6 +43,7 @@ struct SystemOps {
   std::function<bool(NetStatus *)> net_status;            // false = Netzwerk-Teil nicht vorhanden
   std::function<bool()> config_dirty;                     // ungespeicherte cfg-Änderungen vorhanden
   std::function<std::vector<TaskStackInfo>()> task_stacks;  // freier Stack aller eigenen Tasks
+  std::function<std::string()> debug_info;                // weitere Zeilen, nur bei Log-Stufe debug (z. B. MQTT-Outbox, Discovery-Größe); leer = keine
   // OTA-Update per Konsole (Befehl "ota"). Alle drei müssen gesetzt sein, sonst gibt es den Befehl nicht.
   std::function<std::string()> ota_status;  // Klartext des Zustands
   std::function<OtaTrigger()> ota_start;

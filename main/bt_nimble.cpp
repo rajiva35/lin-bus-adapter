@@ -15,6 +15,8 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
+#include "heap_mark.h"
+#include "lba_text.h"
 #include "host/ble_gap.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
@@ -53,6 +55,7 @@ class Nimble : public BtLink {
  public:
   void set_events(BtLinkEvents *e) override { events_ = e; }
   bool start() override;
+  void stop() override;
   bool connect(const BtAddr &peer) override;
   void disconnect(const BtAddr &peer) override;
   bool write(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len, bool with_response) override;
@@ -80,6 +83,7 @@ class Nimble : public BtLink {
 
   BtLinkEvents *events_ = nullptr;
   uint8_t own_addr_type_ = BLE_OWN_ADDR_PUBLIC;
+  std::atomic<bool> started_{false}, stopped_{false};  // start() lief / stop() lief; nach stop() startet der Stack nicht wieder
   std::atomic<bool> synced_{false};  // gesetzt im Host-Task (on_sync), gelesen in der Main-Loop
 
   std::mutex mu_;  // schützt die Verbindungsliste (Host-Task schreibt, Main-Loop liest)
@@ -94,8 +98,11 @@ class Nimble : public BtLink {
 };
 
 bool Nimble::start() {
-  if (synced_)
+  if (stopped_)
+    return false;
+  if (started_ || synced_)
     return true;
+  LBA_HEAP_MARK(TAG, LBA_T_HEAP_BT_BEFORE);
   if (nimble_port_init() != ESP_OK) {  // initialisiert auch den Controller (BLE-Modus)
     ESP_LOGE(TAG, "nimble_port_init failed");
     return false;
@@ -103,7 +110,32 @@ bool Nimble::start() {
   ble_hs_cfg.reset_cb = on_reset_;
   ble_hs_cfg.sync_cb = on_sync_;
   nimble_port_freertos_init(host_task_);
+  started_ = true;
   return true;  // der Scan beginnt in on_sync, sobald der Host bereit ist
+}
+
+// Stack beenden (vor einem OTA-Abruf). Reihenfolge wie im NimBLE-Beispiel von ESP-IDF: Host anhalten, dann Port und Controller abbauen.
+// Die Aufrufe sind aus der Erinnerung geschrieben und nie gebaut oder am Gerät ausgeführt (siehe HANDOVER): Rückgabewerte werden geloggt, bei einem
+// Fehler bleibt der Zustand „aus“ trotzdem gemerkt, damit der Host nicht erneut in den Stack greift.
+void Nimble::stop() {
+  if (!started_)
+    return;
+  synced_ = false;  // ab jetzt weisen connect/write/subscribe ab
+  (void) ble_gap_disc_cancel();  // Fehler (z. B. kein Scan aktiv) sind hier ohne Bedeutung
+  const int rc = nimble_port_stop();
+  if (rc != 0) {
+    ESP_LOGW(TAG, "nimble_port_stop failed: %d", rc);
+  } else {
+    const esp_err_t e = nimble_port_deinit();
+    if (e != ESP_OK)
+      ESP_LOGW(TAG, "nimble_port_deinit failed: %d", (int) e);
+  }
+  started_ = false;
+  stopped_ = true;
+  for (Conn &c : conns_)
+    c.used = false;
+  connecting_ = false;
+  ESP_LOGI(TAG, "Bluetooth stopped");
 }
 
 void Nimble::on_sync() {
@@ -115,6 +147,7 @@ void Nimble::on_sync() {
     return;
   }
   synced_ = true;
+  LBA_HEAP_MARK(TAG, LBA_T_HEAP_BT_AFTER);
   start_scan();
   ESP_LOGI(TAG, "Bluetooth ready, passive scan");
 }

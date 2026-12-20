@@ -57,7 +57,9 @@ std::string line(const Config &c, const CfgKey &k) {
 std::string list_line(const Config &c, const CfgKey &k) {
   std::string s = line(c, k);
   if (std::string(k.name).compare(0, 4, "dev.") == 0) {
-    if (k.scope == CFG_MASTER)
+    if (k.tag != nullptr)
+      s += k.tag;
+    else if (k.scope == CFG_MASTER)
       s += LBA_T_CC_DEV_MASTER;
     else if (k.scope == CFG_SLAVE)
       s += LBA_T_CC_DEV_SLAVE;

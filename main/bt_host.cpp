@@ -39,6 +39,8 @@ void BtHost::add(BtDevice *dev, const BtDeviceDesc *desc, const std::vector<BtAd
 
 bool BtHost::start() {
   std::lock_guard<std::mutex> l(start_mu_);  // zwei Aufrufer (Main-Loop und Konsole) starten den Stack nie doppelt
+  if (stopped_)
+    return false;  // nach shutdown() bleibt Bluetooth bis zum Neustart aus
   if (started_)
     return true;
   if (link_ == nullptr || !link_->start()) {
@@ -47,6 +49,47 @@ bool BtHost::start() {
   }
   started_ = true;
   failed_ = false;
+  return true;
+}
+
+bool BtHost::shutdown() {
+  std::lock_guard<std::mutex> sl(start_mu_);
+  if (stopped_)
+    return false;
+  stopped_ = true;
+  const bool was_running = started_.exchange(false);  // ab jetzt tut loop() nichts mehr
+  if (!was_running)
+    return false;
+  if (link_ != nullptr)
+    link_->stop();  // danach kommen keine Ereignisse mehr
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    adverts_.clear();
+    ctrl_.clear();
+    collect_ = false;
+    info_.clear();
+  }
+  const uint32_t now = now_();
+  for (Peer &p : peers_) {  // alle Verbindungen sind weg: die Geräte erfahren es, damit ihre Frist (Busfehler) läuft
+    if (p.state == PeerState::CONNECTED)
+      entries_[p.entry].dev->on_disconnected(p.addr);
+    p.state = p.state == PeerState::LISTEN ? PeerState::LISTEN : PeerState::IDLE;
+    p.seen = false;
+    p.next_try_ms = now;
+  }
+  stop_req_ = false;
+  return true;
+}
+
+bool BtHost::request_shutdown() {
+  std::lock_guard<std::mutex> sl(start_mu_);
+  if (stopped_)
+    return false;
+  if (!started_) {  // nichts zu beenden, aber ein Start (bt scan) während des OTA-Abrufs würde den Heap wieder belegen
+    stopped_ = true;
+    return false;
+  }
+  stop_req_ = true;
   return true;
 }
 
@@ -218,7 +261,8 @@ void BtHost::schedule(uint32_t now) {
 }
 
 void BtHost::snapshot(uint32_t now) {
-  std::vector<PeerInfo> v;
+  std::vector<PeerInfo> &v = info_work_;  // wiederverwendet: nach dem ersten Durchlauf keine Heap-Zugriffe mehr (Kennungen sind kurze Strings)
+  v.clear();
   for (const Peer &p : peers_) {
     PeerInfo i;
     i.dev_id = entries_[p.entry].desc->id;
@@ -231,26 +275,38 @@ void BtHost::snapshot(uint32_t now) {
     v.push_back(i);
   }
   std::lock_guard<std::mutex> l(mu_);
-  info_ = std::move(v);
+  info_.swap(v);
 }
 
 void BtHost::loop() {
-  if (!started_)
+  if (stop_req_)
+    shutdown();
+  if (!started_) {
+    if (stopped_) {  // Stack ist aus (OTA): die Geräte laufen weiter, damit ihre Frist den BT-Busfehler meldet
+      const uint32_t t = now_();
+      if (!ticked_ || static_cast<uint32_t>(t - last_tick_) >= kTickMs) {
+        ticked_ = true;
+        last_tick_ = t;
+        for (Entry &e : entries_)
+          e.dev->tick(t);
+      }
+    }
     return;
+  }
   const uint32_t now = now_();
-  std::deque<Ctrl> ctrl;
-  std::deque<BtAdvert> ads;
   {
     std::lock_guard<std::mutex> l(mu_);
-    ctrl.swap(ctrl_);
-    ads.swap(adverts_);
+    ctrl_work_.swap(ctrl_);  // beide Seiten sind dauerhaft angelegte Puffer: Tauschen allokiert nichts
+    adverts_work_.swap(adverts_);
     if (collect_ && static_cast<int32_t>(now - scan_deadline_) >= 0)
       collect_ = false;
   }
-  for (const Ctrl &c : ctrl)
+  for (const Ctrl &c : ctrl_work_)
     handle_ctrl(c, now);
-  for (const BtAdvert &a : ads)
+  for (const BtAdvert &a : adverts_work_)
     handle_advert(a, now);
+  ctrl_work_.clear();
+  adverts_work_.clear();
   schedule(now);
   if (!ticked_ || static_cast<uint32_t>(now - last_tick_) >= kTickMs) {
     ticked_ = true;

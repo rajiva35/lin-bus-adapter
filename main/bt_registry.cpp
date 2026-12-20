@@ -48,17 +48,40 @@ bool bt_table_valid(const BtTable &t, const MasterTable *masters, const SlaveTab
       return fail("rs485_id and rs485_of belong together");
     if (d->rs485_id != 0 && !(d->writable ? seen_rw : seen_ro).insert(d->rs485_id).second)
       return fail("duplicate rs485_id (CA and Ca each have their own address space)");
+    if ((d->settings != nullptr) != (d->n_settings != 0))
+      return fail("settings and n_settings belong together");
+    std::set<std::string> suffixes;
+    for (size_t i = 0; i < d->n_settings; i++) {
+      const BtSetting &s = d->settings[i];
+      if (s.suffix == nullptr || *s.suffix == '\0' || s.apply == nullptr || s.help == nullptr)
+        return fail("setting incomplete (suffix, apply, help)");
+      if (!(s.min <= s.def && s.def <= s.max))
+        return fail("setting: def must lie within min..max");
+      if (std::string(d->id).size() + 1 + std::string(s.suffix).size() > 15)
+        return fail("setting key longer than 15 characters (NVS limit)");
+      if (std::string(s.suffix) == "mac" || !suffixes.insert(s.suffix).second)
+        return fail("setting suffix duplicate or reserved (mac)");
+    }
   }
   return true;
 }
 
 void append_bt_cfg_keys(std::vector<CfgKey> *keys, const BtTable &t) {
-  static std::deque<std::string> names;  // deque: die Adressen bleiben beim Anhängen gültig (CfgKey::name zeigt hinein)
+  static std::deque<std::string> names;  // deque: die Adressen bleiben beim Anhängen gültig (CfgKey::name und def zeigen hinein)
   for (const BtDeviceDesc *d : t) {
+    // Hinweis hinter dem Schalter in "cfg list": ein BT-Gerät ist weder Master- noch Slave-Gerät, sondern passiv (liest Werbepakete) oder aktiv (verbindet sich)
+    const char *tag = d->kind == BtKind::CONNECT ? LBA_T_CC_DEV_BT_ACTIVE : LBA_T_CC_DEV_BT_PASSIVE;
     names.push_back(bt_enable_key(d->id));
-    keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, CFG_BOTH, "0", 0, 1, nullptr, true, LBA_T_CFG_H_BT_DEV_ENABLE, nullptr});
+    keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, CFG_BOTH, "0", 0, 1, nullptr, true, LBA_T_CFG_H_BT_DEV_ENABLE, nullptr, nullptr, false, tag});
     names.push_back(bt_mac_key(d->id));
     keys->push_back(CfgKey{names.back().c_str(), CfgType::STR, CFG_BOTH, "", 17, kBtMaxMacs * 18.0 - 1, nullptr, true, LBA_T_CFG_H_BT_MAC, bt_mac_list_check});
+    for (size_t i = 0; i < d->n_settings; i++) {
+      const BtSetting &s = d->settings[i];
+      names.push_back(bt_setting_key(d->id, s.suffix));
+      const char *name = names.back().c_str();
+      names.push_back(std::to_string(s.def));
+      keys->push_back(CfgKey{name, CfgType::INT, CFG_BOTH, names.back().c_str(), (double) s.min, (double) s.max, nullptr, true, s.help, nullptr});
+    }
   }
 }
 
@@ -207,22 +230,45 @@ std::string bt_state_text(BtState s, const BtDeviceDesc &d, size_t max_conn) {
   return std::string();
 }
 
-std::vector<DiscoveryMessage> build_bt_discovery(const BtTable &t, const BtSelection &sel, const AdapterDiscoveryConfig &cfg) {
-  std::vector<DiscoveryMessage> out;
+void for_each_bt_discovery_group(const BtTable &t, const BtSelection &sel, const std::function<void(bool, DiscoveryGen)> &sink) {
+  for (const BtDeviceDesc *d : t) {
+    if (d->discovery == nullptr)
+      continue;
+    const BtPick *pick = sel.find(d->id);
+    const bool active = pick != nullptr && pick->active;
+    auto fn = d->discovery;
+    std::vector<BtAddr> macs = active ? pick->macs : std::vector<BtAddr>();
+    sink(active, [fn, macs](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
+      if (cfg.enabled)
+        fn(cfg, macs, out);
+    });
+  }
+}
+
+void for_each_bt_discovery(const BtTable &t, const BtSelection &sel, const AdapterDiscoveryConfig &cfg, const std::function<void(DiscoveryMessage &&)> &sink) {
   if (!cfg.enabled)
-    return out;
+    return;
   for (const BtDeviceDesc *d : t) {
     if (d->discovery == nullptr)
       continue;
     std::vector<DiscoveryMessage> msgs;
-    d->discovery(cfg, &msgs);
-    const bool active = sel.active(d->id);
+    const BtPick *pick = sel.find(d->id);
+    const bool active = pick != nullptr && pick->active;
+    static const std::vector<BtAddr> kNone;
+    d->discovery(cfg, active ? pick->macs : kNone, &msgs);
     for (auto &m : msgs) {
       if (!active)
-        m.payload.clear();  // inaktiv: Entität in Home Assistant entfernen (leere retained Nachricht)
-      out.push_back(std::move(m));
+        std::string().swap(m.payload);  // inaktiv: Entität in Home Assistant entfernen (leere retained Nachricht); auch die Kapazität freigeben
+      sink(std::move(m));
+      std::string().swap(m.topic);  // schon weitergegeben: den Rest der Gerätegruppe nicht festhalten, bis alle Nachrichten durch sind
+      std::string().swap(m.payload);
     }
   }
+}
+
+std::vector<DiscoveryMessage> build_bt_discovery(const BtTable &t, const BtSelection &sel, const AdapterDiscoveryConfig &cfg) {
+  std::vector<DiscoveryMessage> out;
+  for_each_bt_discovery(t, sel, cfg, [&out](DiscoveryMessage &&m) { out.push_back(std::move(m)); });
   return out;
 }
 

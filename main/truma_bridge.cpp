@@ -175,6 +175,8 @@ void TrumaBridge::pub_num_(const std::string &rel, float v) {
 
 void TrumaBridge::resync_() {
   this->tx_.clear();
+  this->disc_marker_ = false;
+  this->disc_cursor_ = 0;
   this->synced_ = true;
   for (auto &c : this->commands_)
     this->queue_(Msg{Msg::SUBSCRIBE, c.first, "", 1, false});
@@ -185,17 +187,38 @@ void TrumaBridge::resync_() {
     this->queue_(Msg{Msg::SUBSCRIBE, this->cfg_.discovery_prefix + "/status", "", 1, false});
   this->queue_(Msg{Msg::PUBLISH, this->ta_("status"), "online", 1, true});
   if (this->cfg_.discovery_enabled)
-    for (auto &m : this->discovery_)
-      this->queue_(m);
+    this->queue_discovery_();
   for (auto &s : this->adapter_state_)
     this->queue_(Msg{Msg::PUBLISH, this->ta_(s.first), s.second, 0, true});
   for (auto &s : this->state_)
     this->queue_(Msg{Msg::PUBLISH, this->t_(s.first), s.second, 0, true});
 }
 
+void TrumaBridge::queue_discovery_() {
+  this->disc_cursor_ = 0;  // von vorn; läuft schon ein Platzhalter, beginnt er neu
+  if (!this->disc_marker_) {
+    this->disc_marker_ = true;
+    this->queue_(Msg{Msg::DISCOVERY, "", "", 0, false});
+  }
+}
+
 void TrumaBridge::drain_tx_() {
   for (int i = 0; i < TX_PER_LOOP && !this->tx_.empty() && this->transport_->connected(); i++) {
     const Msg &m = this->tx_.front();
+    if (m.kind == Msg::DISCOVERY) {
+      if (this->disc_cursor_ >= this->discovery_.size()) {  // alle gesendet
+        this->tx_.pop_front();
+        this->disc_marker_ = false;
+        this->disc_cursor_ = 0;
+        continue;
+      }
+      const Msg &d = this->discovery_[this->disc_cursor_];
+      const bool ok = d.kind == Msg::PUBLISH ? this->transport_->publish(d.topic, d.payload, d.qos, d.retain) : this->transport_->subscribe(d.topic, d.qos);
+      if (!ok)
+        break;  // später erneut (der Zähler bleibt stehen)
+      this->disc_cursor_++;
+      continue;
+    }
     bool ok = m.kind == Msg::PUBLISH ? this->transport_->publish(m.topic, m.payload, m.qos, m.retain)
                                      : this->transport_->subscribe(m.topic, m.qos);
     if (!ok)
@@ -208,17 +231,19 @@ void TrumaBridge::loop(uint32_t now_ms) {
   if (this->disconnected_event_.exchange(false)) {
     this->synced_ = false;
     this->tx_.clear();
+    this->disc_marker_ = false;
+    this->disc_cursor_ = 0;
   }
   if (this->connected_event_.exchange(false))
     this->resync_();
 
-  std::deque<std::pair<std::string, std::string>> rx;
   {
     std::lock_guard<std::mutex> lock(this->rx_mutex_);
-    rx.swap(this->rx_);
+    this->rx_work_.swap(this->rx_);
   }
-  for (auto &m : rx)
+  for (auto &m : this->rx_work_)
     this->process_command_(m.first, m.second);
+  this->rx_work_.clear();
   this->rs485_.process([this](uint8_t fn, uint16_t value) { return this->apply_rs485_(fn, value); });  // Wünsche über RS485 (CS)
   if (this->adapter_commands_ != nullptr)
     this->adapter_commands_->dispatch();
@@ -266,8 +291,7 @@ void TrumaBridge::process_command_(const std::string &full_topic, const std::str
   if (this->cfg_.discovery_enabled && full_topic == this->cfg_.discovery_prefix + "/status") {
     // Home Assistant ist (neu) gestartet: Discovery erneut senden.
     if (lower(payload) == "online" && this->synced_)
-      for (auto &m : this->discovery_)
-        this->queue_(m);
+      this->queue_discovery_();
     return;
   }
   auto it = this->commands_.find(full_topic);

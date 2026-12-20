@@ -7,6 +7,7 @@
 // Home-Assistant-Discovery des Adapter-Geräts (<base>/info/...). Rollenunabhängig: wird im Slave-Betrieb von der TrumaBridge
 // und im Master-Betrieb von MasterMqtt verwendet, damit der Adapter in Home Assistant immer erscheint, auch ohne
 // angeschlossene Geräte (Truma-Entitäten gibt es nur im Slave-Betrieb, Entitäten der Master-Geräte kommen mit den Geräten).
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,11 @@ inline std::string ota_start_topic(const std::string &base) { return base + "/ot
 inline std::string ota_cancel_topic(const std::string &base) { return base + "/ota/cancel"; }
 
 // Alle Discovery-Nachrichten des Adapter-Geräts (leer, wenn cfg.enabled == false). Publish: QoS 1, retained.
+// Erzeugt die Discovery-Nachrichten einer Quelle (Adapter, ein Master-Gerät, ein BT-Device) bei Bedarf. Der Aufruf liefert bei gleicher Konfiguration
+// immer dieselben Nachrichten. MasterMqtt ruft sie nach jedem Verbinden auf und gibt das Ergebnis gleich wieder frei, statt alle Texte dauerhaft im RAM
+// zu halten (der Heap ist mit Bluetooth, WLAN und MQTT knapp).
+using DiscoveryGen = std::function<void(const AdapterDiscoveryConfig &, std::vector<DiscoveryMessage> *)>;
+
 std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConfig &cfg);
 
 }  // namespace lin_bus_adapter

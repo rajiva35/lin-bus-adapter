@@ -931,17 +931,27 @@ void register_debug_commands(DebugContext &ctx) {
 
   con.add("status", LBA_T_ST_HELP, [c](const std::vector<std::string> &) {
     char b[255];  // längster Text: Safe-Mode-Zeile auf Deutsch (rund 185 Byte)
+    // Messwerte für Entwickler (Heap, Task-Stacks, MQTT-Outbox) erscheinen erst bei Log-Stufe debug oder höher; Info zeigt, was ein Nutzer braucht.
+    const bool dbg = c->ops.get_log_level && c->ops.get_log_level() >= 4;
     snprintf(b, sizeof(b), LBA_T_ST_LINE1, role_name(c->requested), role_name(c->active),
-             c->ops.uptime_s ? (unsigned) c->ops.uptime_s() : 0u, c->ops.free_heap ? (unsigned) c->ops.free_heap() : 0u);
+             c->ops.uptime_s ? (unsigned) c->ops.uptime_s() : 0u);
     std::string out = b;
-    if (c->ops.min_free_heap || c->ops.largest_free_block) {
+    if (dbg && (c->ops.free_heap || c->ops.min_free_heap || c->ops.largest_free_block)) {
       out += "\nHeap:";
+      const char *sep = "";
+      if (c->ops.free_heap) {
+        snprintf(b, sizeof(b), LBA_T_ST_HEAP_FREE, (unsigned) c->ops.free_heap());
+        out += b;
+        sep = ",";
+      }
       if (c->ops.min_free_heap) {
         snprintf(b, sizeof(b), LBA_T_ST_HEAP_MIN, (unsigned) c->ops.min_free_heap());
+        out += sep;
         out += b;
+        sep = ",";
       }
       if (c->ops.largest_free_block) {
-        snprintf(b, sizeof(b), LBA_T_ST_HEAP_BLOCK, c->ops.min_free_heap ? "," : "", (unsigned) c->ops.largest_free_block());
+        snprintf(b, sizeof(b), LBA_T_ST_HEAP_BLOCK, sep, (unsigned) c->ops.largest_free_block());
         out += b;
       }
     }
@@ -953,16 +963,26 @@ void register_debug_commands(DebugContext &ctx) {
     NetStatus ns;
     if (c->ops.net_status && c->ops.net_status(&ns))
       out += "\n" + format_net_status(ns);
+    if (c->ops.bt_status) {  // Bluetooth (läuft der Stack, welche Geräte sind aktiv)
+      const std::string bt = c->ops.bt_status();
+      if (!bt.empty())
+        out += "\n" + bt;
+    }
     if (c->ops.get_log_level)
-      out += "\n" + format_log_status(c->ops.get_log_level(), c->max_log_level, c->default_log_level);
+      out += "\n" + format_log_status(c->ops.get_log_level(), c->max_log_level, c->default_log_level, c->ops.saved_log_level ? c->ops.saved_log_level() : -1);
     if (c->safe_mode) {
       snprintf(b, sizeof(b), LBA_T_ST_SAFE_MODE, c->safe_mode_starts);
       out += b;
     }
     if (c->ops.config_dirty && c->ops.config_dirty())
       out += LBA_T_ST_CFG_DIRTY;
-    if (c->ops.task_stacks)
+    if (dbg && c->ops.task_stacks)
       out += "\n" + format_task_stacks(c->ops.task_stacks());
+    if (dbg && c->ops.debug_info) {
+      const std::string extra = c->ops.debug_info();
+      if (!extra.empty())
+        out += "\n" + extra;
+    }
     c->console->print(out);
   });
 
@@ -1024,8 +1044,20 @@ void register_debug_commands(DebugContext &ctx) {
       c->ops.reboot();
   });
 
-  con.add("log", "log on|off | log level none|error|warn|info|debug|verbose [lin|truma|all|<tag>]", [c](const std::vector<std::string> &a) {
-    if (a.size() == 1 && (lower(a[0]) == "on" || lower(a[0]) == "off")) {
+  con.add("log", "log on|off | log level none|error|warn|info|debug|verbose [lin|truma|all|<tag>] | log level save [off]", [c](const std::vector<std::string> &a) {
+    if ((a.size() == 2 || (a.size() == 3 && lower(a[2]) == "off")) && lower(a[0]) == "level" && lower(a[1]) == "save") {
+      // gesichert wird der aktuelle Gesamt-Level (nicht die Einstellung einzelner Tags); er gilt nach jedem Softwareneustart (auch Absturz), nicht nach dem Ausschalten
+      if (!c->ops.save_log_level || !c->ops.get_log_level) {
+        c->console->print(LBA_T_LOG_USAGE);
+      } else if (a.size() == 3) {
+        c->ops.save_log_level(-1);
+        c->console->print(LBA_T_LOG_SAVE_OFF);
+      } else {
+        const int lvl = c->ops.get_log_level();
+        c->ops.save_log_level(lvl);
+        c->console->print(std::string(LBA_T_LOG_SAVED) + log_level_name(lvl) + LBA_T_LOG_SAVED_NOTE);
+      }
+    } else if (a.size() == 1 && (lower(a[0]) == "on" || lower(a[0]) == "off")) {
       const bool on = lower(a[0]) == "on";
       if (c->ops.set_log_level)
         c->ops.set_log_level(on ? c->default_log_level : 0, "");

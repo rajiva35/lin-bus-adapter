@@ -16,6 +16,7 @@
 #include "esp_netif_sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "heap_mark.h"
 #include "sdkconfig.h"
 #include "lba_text.h"
 
@@ -78,6 +79,7 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
     auto *ev = (ip_event_got_ip_t *) data;
     snprintf(s_ip, sizeof(s_ip), IPSTR, IP2STR(&ev->ip_info.ip));
     ESP_LOGI(TAG, LBA_T_WIFI_CONNECTED, s_ip);
+    LBA_HEAP_MARK(TAG, LBA_T_HEAP_WIFI_UP);
     s_fail_count = 0;
     s_connected = true;
     if (!s_sntp_started && s_sntp_allowed) {

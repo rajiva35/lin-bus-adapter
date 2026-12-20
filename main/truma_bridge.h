@@ -85,7 +85,7 @@ class TrumaBridge : public MqttListener {
 
  protected:
   struct Msg {
-    enum Kind { PUBLISH, SUBSCRIBE } kind = PUBLISH;
+    enum Kind { PUBLISH, SUBSCRIBE, DISCOVERY } kind = PUBLISH;  // DISCOVERY: Platzhalter in tx_, "ab hier alle Nachrichten aus discovery_ senden" (ohne Kopie)
     std::string topic;
     std::string payload;
     int qos = 0;
@@ -178,6 +178,15 @@ class TrumaBridge : public MqttListener {
   void disc_climate_(const ClimateDef &c);
   void disc_push_(const std::string &component, const std::string &key, const std::string &json);
   void build_adapter_discovery_();
+ public:
+  // Für "status" (Debug): Anzahl und Bytes (Topic + Nutzlast) der dauerhaft gehaltenen Nachrichten (Discovery und Befehls-Topics).
+  void discovery_stats(size_t *count, size_t *bytes) const {
+    for (const Msg &m : this->discovery_) {
+      ++*count;
+      *bytes += m.topic.size() + m.payload.size();
+    }
+  }
+ private:
   void build_common_discovery_();
   std::string disc_node_() const { return this->cfg_.node_id + "_truma"; }  // Truma-Gerät; das Adapter-Gerät steht in adapter_discovery.cpp
   void build_heater_discovery_();
@@ -190,6 +199,11 @@ class TrumaBridge : public MqttListener {
   std::map<std::string, std::string> state_;          // letzter bekannter Wert je Truma-Topic (für Resync)
   std::map<std::string, std::string> adapter_state_;  // dito für Adapter-Topics (<base>/...)
   std::deque<Msg> tx_;
+  // Discovery wird nicht mehr nach jedem Verbinden noch einmal in tx_ kopiert (bis zu 38 KB zusätzlich), sondern über einen Zähler direkt aus discovery_ gesendet:
+  // ein Platzhalter (Msg::DISCOVERY) in tx_ hält die Reihenfolge zu den übrigen Nachrichten.
+  size_t disc_cursor_{0};
+  bool disc_marker_{false};  // ein Platzhalter steht in tx_
+  void queue_discovery_();
   std::vector<Msg> discovery_;
   std::map<std::string, Handler> commands_;  // Schlüssel: kompletter Topic
 
@@ -200,6 +214,7 @@ class TrumaBridge : public MqttListener {
 
   std::mutex rx_mutex_;
   std::deque<std::pair<std::string, std::string>> rx_;
+  std::deque<std::pair<std::string, std::string>> rx_work_;  // Arbeitspuffer von loop(): Tauschen statt jedes Mal ein neues deque (spart Heap-Zugriffe)
 
   ClockControl *clock_{nullptr};
   AdapterCommands *adapter_commands_{nullptr};

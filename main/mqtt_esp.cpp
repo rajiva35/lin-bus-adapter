@@ -9,6 +9,8 @@
 
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "heap_mark.h"
 #include "mqtt_backoff.h"
 #include "sdkconfig.h"
 #include "lba_text.h"
@@ -56,9 +58,9 @@ void EspMqttTransport::open_locked_() {
   cfg.session.last_will.qos = 1;
   cfg.session.last_will.retain = 1;
   cfg.network.reconnect_timeout_ms = 5000;
-  // Die größte Discovery-Nachricht (Climate) ist ~1 KB.
-  cfg.buffer.size = 2048;
-  cfg.buffer.out_size = 2048;
+  // Puffergrößen und Begründung: mqtt_transport.h (kMqttInBufferBytes, kMqttOutBufferBytes)
+  cfg.buffer.size = (int) kMqttInBufferBytes;
+  cfg.buffer.out_size = (int) kMqttOutBufferBytes;
 
   this->client_ = esp_mqtt_client_init(&cfg);
   if (this->client_ == nullptr) {
@@ -117,8 +119,27 @@ bool EspMqttTransport::publish(const std::string &topic, const std::string &payl
   std::unique_lock<std::mutex> lock(this->mu_, std::try_to_lock);  // stop() läuft gerade: später erneut versuchen
   if (!lock.owns_lock() || !this->connected_ || this->client_ == nullptr)
     return false;
-  // enqueue: blockiert nicht (Versand im MQTT-Task); store=true -> auch QoS 0 geht durch den Outbox-Puffer.
-  int id = esp_mqtt_client_enqueue(this->client_, topic.c_str(), payload.data(), (int) payload.size(), qos,
+  // Heap-Wächter: bei knappem Speicher nichts mehr in die Outbox stellen (Meldung nur beim Wechsel, nicht bei jedem Aufruf).
+  const uint32_t free_heap = esp_get_free_heap_size();
+  if (free_heap < kMqttMinFreeHeapBytes) {
+    this->heap_deferred_++;
+    if (!this->heap_low_.exchange(true))
+      ESP_LOGW(TAG, LBA_T_MQTT_HEAP_LOW, (unsigned) free_heap, (unsigned) kMqttMinFreeHeapBytes);
+    return false;
+  }
+  if (this->heap_low_.exchange(false))
+    ESP_LOGI(TAG, LBA_T_MQTT_HEAP_OK, (unsigned) free_heap);
+  // Begrenzung der noch nicht bestätigten Nachrichten (Outbox, liegt im Heap): erst wieder annehmen, wenn die Gegenstelle bestätigt hat.
+  const int outbox = esp_mqtt_client_get_outbox_size(this->client_);
+  if (outbox > this->outbox_peak_)
+    this->outbox_peak_ = outbox;
+  if (outbox >= kMqttOutboxLimitBytes) {
+    this->outbox_deferred_++;
+    return false;
+  }
+  // enqueue: blockiert nicht (Versand im MQTT-Task). QoS 0 wird zu QoS 1 (mqtt_effective_qos in mqtt_transport.h): esp-mqtt sendet wartende QoS-0-Nachrichten nur
+  // eine je Sekunde, bei 13 Werten alle 10 s entstand eine Warteschlange von rund 20 s und Einträge verfielen nach 30 s.
+  int id = esp_mqtt_client_enqueue(this->client_, topic.c_str(), payload.data(), (int) payload.size(), mqtt_effective_qos(qos),
                                    retain ? 1 : 0, true);
   return id >= 0;
 }
@@ -136,6 +157,7 @@ void EspMqttTransport::event_handler_(void *arg, esp_event_base_t, int32_t id, v
   switch ((esp_mqtt_event_id_t) id) {
     case MQTT_EVENT_CONNECTED:
       ESP_LOGI(TAG, LBA_T_MQTT_CONNECTED);
+      LBA_HEAP_MARK(TAG, LBA_T_HEAP_MQTT_UP);
       self->refused_count_ = 0;
       self->connected_ = true;
       self->listener_->on_mqtt_connected();

@@ -16,13 +16,17 @@ Sensoren mitlesen. Sie laufen **in jeder Rolle** (Master oder Slave), auch neben
 | RS485 | `CM` | `CS` | `CA` (mit Kommandos) und `Ca` (nur Daten) |
 | Busfehler | `<base>/master/<id>/lin/bus_fault` | `<base>/slave/<id>/lin/bus_fault` | `<base>/bt/<id>/bus_fault` |
 
-Welche BT-Devices die Firmware kennt, zeigt `bt list`. Jedes Gerät hat ein eigenes Kapitel mit seinen Werten, Funktionen und Einstellungen.
+Welche BT-Devices die Firmware kennt, zeigt `bt list`. Jedes Gerät hat ein eigenes Kapitel mit seinen Werten, Funktionen und Einstellungen:
+
+| Gerät | Kennung | Art | RS485 | Kapitel |
+|---|---|---|---|---|
+| Ruuvi-Sensoren (bis 8) | `ruuvi` | passiv | `Ca` 1 | [BT_RUUVI.md](BT_RUUVI.md) |
 
 ## 1. BT-Device einschalten
 
 Ein BT-Device braucht die **MAC-Adresse** des Geräts, das es ansprechen soll (`AA:BB:CC:DD:EE:FF`). Die Reihenfolge ist wichtig: Ohne gültige MAC lehnt `cfg set dev.<id> on` ab.
 
-1. **MAC finden:** `bt scan` sucht 8 s lang nach BLE-Geräten in der Umgebung (`bt scan 20` länger, 1..30 s) und zeigt MAC, Signalstärke, Namen und ob das Gerät verbindbar ist.
+1. **MAC finden:** `bt scan` sucht 8 s lang nach BLE-Geräten in der Umgebung (`bt scan 20` länger, 1..30 s) und zeigt MAC, Signalstärke, Namen und ob das Gerät verbindbar ist. Adressen, die schon einem Gerät zugeordnet sind (`<id>.mac`), tragen den Hinweis `eingerichtet: ruuvi 1` (Gerät und Platz, bei ausgeschaltetem Gerät zusätzlich `(dev.ruuvi aus)`): Geräte ohne Hinweis sind neu.
    Ein Gerät, das gerade anderswo verbunden ist (zum Beispiel mit einer Handy-App), **wirbt nicht** und erscheint deshalb nicht: die App vorher trennen. Das stärkste Signal steht oben.
 2. **MAC setzen:** `cfg set <id>.mac AA:BB:CC:DD:EE:FF`
 3. **Einschalten:** `cfg set dev.<id> on`, danach `cfg save` und `reboot`.
@@ -64,6 +68,7 @@ Ein BT-Device einzuschalten schaltet nie ein anderes Gerät aus, und umgekehrt.
 |---|---|---|
 | `dev.<id>` | on/off | BT-Device ein/aus, in jeder Rolle (wirkt nach `reboot`) |
 | `<id>.mac` | Text | MAC-Adresse des Geräts. Geräte, die mehrere gleiche Geräte bedienen (zum Beispiel mehrere Sensoren), nehmen mehrere MACs, mit Komma getrennt (höchstens 8); wie viele, steht beim Gerät |
+| `<id>.<name>` | Zahl | Einstellung eines Geräts (wirkt nach `reboot`), zum Beispiel `ruuvi.interval` (Sekunden zwischen neuen Werten je Sensor, 1..3600, Standard 10); `bt list <id>` zeigt sie mit dem aktuellen Wert |
 
 `cfg set` prüft: MAC-Format (Groß- oder Kleinbuchstaben), keine MAC doppelt (auch nicht in einer Liste), nicht mehr MACs als das Gerät nimmt, keine MAC, die ein anderes BT-Device hat, vor dem
 Einschalten eine gültige MAC, eine MAC nicht leeren, solange das Gerät eingeschaltet ist, und die Verbindungsplätze. Weitere Einstellungen eines Geräts stehen bei dem Gerät.
@@ -76,6 +81,8 @@ bt list                alle BT-Devices: Art, RS485-Adresse, MAC, Zustand
 bt list <id>           ein Gerät, dazu je MAC: Verbindung, Signal, letztes Werbepaket
 bt scan [Sekunden]     BLE-Geräte in der Umgebung suchen (Vorgabe 8 s, 1..30)
 ```
+
+`cfg list` kennzeichnet BT-Geräte hinter dem Schalter: `(BT-Gerät, passiv: liest Werbepakete)` oder `(BT-Gerät, verbindet sich)`; `status` zeigt eine Zeile `Bluetooth: …` mit dem Zustand des Stacks, den aktiven Geräten und den belegten Verbindungsplätzen.
 
 Zustände in `bt list`: `aus` · `aktiv` · `aktiv, nach Neustart aus` · `an, nach Neustart aktiv` · `an, nicht gestartet (keine MAC-Adresse: <id>.mac setzen)` ·
 `an, nicht gestartet (kein freier Verbindungsplatz, Grenze N)`. Verbindungszustände je MAC: `hört zu` (passiv), `wartet auf das Werbepaket des Geräts`, `verbindet`, `verbunden`,

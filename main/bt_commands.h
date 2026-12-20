@@ -26,4 +26,7 @@ struct BtCommandContext {
 
 void register_bt_commands(Console &console, BtCommandContext &ctx);
 
+// Zeile für "status": Zustand des Bluetooth-Stacks, aktive Geräte (mit Zahl der MACs) und belegte Verbindungsplätze. Leer, wenn Bluetooth nicht zum Build gehört.
+std::string bt_status_text(const BtCommandContext &ctx);
+
 }  // namespace lin_bus_adapter

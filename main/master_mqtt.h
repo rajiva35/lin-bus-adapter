@@ -17,6 +17,7 @@
 
 #include "adapter_commands.h"
 #include "adapter_discovery.h"
+#include "discovery_store.h"
 #include "master_device_mqtt.h"
 #include "mqtt_transport.h"
 
@@ -41,7 +42,27 @@ class MasterMqtt : public MqttListener {
   // Nur Geräte (BT-Devices im Slave-Betrieb mit iNet Box): Der Adapter selbst gehört dort der TrumaBridge (status, Adapter-Discovery, Befehle). Diese Instanz
   // veröffentlicht dann nur Geräte, deren Discovery und set_info-Werte, und sie stellt kein <base>/status. Beide hängen über MqttFanout an derselben Verbindung.
   void set_devices_only(bool v) { devices_only_ = v; }
-  void add_discovery(const std::vector<DiscoveryMessage> &m) { discovery_.insert(discovery_.end(), m.begin(), m.end()); }
+  // Für "status" (Debug): Anzahl und Bytes (Topic + Nutzlast) der dauerhaft gehaltenen Discovery-Nachrichten.
+  void discovery_stats(size_t *count, size_t *bytes, size_t *sources = nullptr) const {
+    *count += discovery_.count();
+    *bytes += discovery_.text_bytes();
+    if (sources != nullptr)
+      *sources += sources_.size();
+  }
+  // Die Nachrichten werden kompakt gespeichert (DiscoveryStore); der Aufrufer kann seine Quelle danach freigeben. Einzeln eingefügte Nachrichten
+  // (add_discovery_message, z. B. aus for_each_master_discovery) mit finish_discovery() abschließen.
+  void add_discovery(const std::vector<DiscoveryMessage> &m) {
+    discovery_.add(m);
+    discovery_.finish();
+  }
+  void add_discovery_message(const DiscoveryMessage &m) { discovery_.add(m); }  // einzeln (anderer Name: add_discovery({...}) bleibt eindeutig)
+  void finish_discovery() { discovery_.finish(); }
+  // Quelle von Discovery-Nachrichten, die nicht dauerhaft gehalten, sondern nach jedem Verbinden (und nach dem HA-Neustart) erzeugt wird: gen läuft hier einmal,
+  // die Nachrichten ohne Nutzlast (Entfernen) bleiben kompakt gespeichert, der Rest wird verworfen und später wieder erzeugt. Gleiche Regeln wie add_discovery
+  // (vor dem Start des Netzwerks aufrufen). Hat gen keine Nachricht mit Inhalt, wird sie nicht behalten.
+  void add_discovery_source(DiscoveryGen gen);
+  // active == false: ein Gerät, das nicht läuft: gen wird nur jetzt aufgerufen, aus den Nachrichten bleiben die Entfernen-Nachrichten (leere Nutzlast).
+  void add_discovery_group(bool active, DiscoveryGen gen);
   // Ein aktives Master-Gerät mit MQTT (Wurzel <base>/master/<id>). Wie add_discovery: vor dem Start des Netzwerks aufrufen.
   // bus_fault (optional): Busfehler dieses Geräts; wird als <base>/master/<id>/lin/bus_fault (ON/OFF, retained, nur bei Änderung) veröffentlicht
   // (BT-Devices: <base>/bt/<id>/bus_fault).
@@ -54,8 +75,18 @@ class MasterMqtt : public MqttListener {
  private:
   MqttTransport *transport_;
   AdapterDiscoveryConfig cfg_;
-  std::vector<DiscoveryMessage> discovery_;
-  std::deque<size_t> disc_pending_;  // Indizes in discovery_, noch nicht erfolgreich veröffentlicht
+  DiscoveryStore discovery_;  // dauerhaft gehalten: Entfernen-Nachrichten (nur Topics) und feste Listen (add_discovery)
+  std::vector<DiscoveryGen> sources_;  // werden beim Senden aufgerufen, ihr Ergebnis gilt nur für eine Gruppe
+  // Senden nach dem Verbinden: erst jede Quelle (eine Gruppe nach der anderen), dann der dauerhafte Speicher. Eine Gruppe liegt nur so lange im RAM, bis
+  // sie ganz gesendet ist.
+  enum class DiscPhase { DONE, SOURCES, STORE };
+  DiscPhase disc_phase_{DiscPhase::DONE};
+  size_t disc_src_{0};    // Quelle, die gerade gesendet wird
+  size_t disc_msg_{0};    // nächste Nachricht in disc_cur_ bzw. im Speicher
+  std::vector<DiscoveryMessage> disc_cur_;  // Nachrichten der aktuellen Quelle (nur die mit Inhalt)
+  bool disc_cur_valid_{false};
+  void reset_discovery_(DiscPhase phase);
+  bool send_discovery_();  // true: fertig (oder nichts zu senden); false: Sender nimmt nichts mehr an, später erneut
   std::map<std::string, std::string> info_;
   std::map<std::string, std::string> pending_;  // noch nicht erfolgreich veröffentlicht
   std::atomic<bool> connected_event_{false};
@@ -87,6 +118,7 @@ class MasterMqtt : public MqttListener {
     std::string payload;
   };
   std::deque<Rx> dev_rx_;  // eingetroffene Geräte-Befehle, nicht retained
+  std::deque<Rx> rx_work_;  // Arbeitspuffer der Main-Loop (Tauschen statt jedes Mal ein neues deque: ein leeres deque belegt schon Heap)
   std::deque<Out> dev_out_;  // noch nicht erfolgreich veröffentlicht (nur Main-Loop)
   bool dev_full_{true};      // nächste Abfrage der Geräte liefert alle retained Werte (nach dem Verbinden)
   static constexpr size_t kMaxDevRx = 16;

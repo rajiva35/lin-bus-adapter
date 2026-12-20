@@ -31,6 +31,7 @@
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_idf_version.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
@@ -59,6 +60,7 @@
 #include "config_nvs.h"
 #include "console_port.h"
 #include "debug_commands.h"
+#include "log_persist.h"
 #include "lin_master.h"
 #include "lin_scheduled.h"
 #include "master_commands.h"
@@ -201,6 +203,15 @@ static Rs485Port *s_rs485 = nullptr;
 // Die Konsole (log level …) und der Standard (LBA_LOG_DEFAULT_LEVEL) verwenden dieselben Zahlen.
 // Davon getrennt ist LBA_LIN_CORE_LOG_LEVEL (ESPHome-Skala, Übersetzungszeit): welche Meldungen der LIN-Kern überhaupt enthält.
 // tag leer = alle Komponenten, der Netzwerk-Stack bleibt bei INFO. Sonst nur dieser Tag.
+// IDF-Komponenten, die bei debug/verbose das Log fluten und nichts zur Fehlersuche beitragen (phy_comm meldet alle 100 ms „not implemented“, nvs und
+// event jede Einstellung/jeden Handler). Sie bleiben bei INFO, solange niemand einen Tag ausdrücklich setzt (log level debug <tag>).
+static const char *const kQuietTags[] = {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls", "mbedtls", "phy_init",
+                                         "esp_netif_lwip", "phy_comm", "nvs", "event", "esp_netif_objects", "wifi_init_default", "efuse"};
+static void quiet_noisy_tags() {
+  for (const char *t : kQuietTags)
+    esp_log_level_set(t, ESP_LOG_INFO);
+}
+
 static void apply_log_level(int l, const std::string &tag) {
   const esp_log_level_t lvl = (esp_log_level_t) (l < 0 ? 0 : (l > 5 ? 5 : l));
   if (!tag.empty()) {
@@ -208,11 +219,8 @@ static void apply_log_level(int l, const std::string &tag) {
     return;
   }
   esp_log_level_set("*", lvl);
-  if (lvl > ESP_LOG_INFO) {
-    for (const char *t : {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls", "mbedtls",
-                          "phy_init", "esp_netif_lwip"})
-      esp_log_level_set(t, ESP_LOG_INFO);
-  }
+  if (lvl > ESP_LOG_INFO)
+    quiet_noisy_tags();
 }
 
 // ---------------------------------------------------------------- Master
@@ -595,6 +603,7 @@ static BtCfgView bt_cfg_view() {  // aktueller (RAM-)Stand der Konfiguration
   BtCfgView v;
   v.enabled = [](const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(bt_enable_key(id)); };
   v.macs = [](const std::string &id) { return s_cfg != nullptr ? s_cfg->get(bt_mac_key(id)) : std::string(); };
+  v.number = [](const std::string &key) { return s_cfg != nullptr ? s_cfg->get_int(key) : 0L; };
   return v;
 }
 
@@ -627,6 +636,10 @@ static void setup_bt_devices() {
     }
     std::unique_ptr<BtDevice> dev(p.desc->create());
     dev->configure(p.macs, bt_now_ms);
+    for (size_t i = 0; i < p.desc->n_settings; i++) {  // Einstellungen des Geräts (z. B. ruuvi.interval)
+      const BtSetting &st = p.desc->settings[i];
+      st.apply(dev.get(), s_cfg != nullptr ? s_cfg->get_int(bt_setting_key(p.desc->id, st.suffix)) : st.def);
+    }
     s_bt_host->add(dev.get(), p.desc, p.macs);
     Rs485Device *r = p.desc->rs485_of != nullptr ? p.desc->rs485_of(dev.get()) : nullptr;
     if (r != nullptr && p.desc->rs485_id != 0)
@@ -640,7 +653,9 @@ static void setup_bt_devices() {
 
 // MQTT der BT-Devices (Wurzel <base>/bt/<id>, Busfehler <base>/bt/<id>/bus_fault) und ihre Discovery (inaktive Geräte werden in Home Assistant entfernt).
 static void register_bt_mqtt(MasterMqtt *mq, const AdapterDiscoveryConfig &ac) {
-  mq->add_discovery(build_bt_discovery(s_bt_table, s_bt_boot_sel, ac));
+  // aktive BT-Devices: Nachrichten erst beim Senden erzeugen; inaktive: nur die Entfernen-Nachrichten bleiben gespeichert
+  if (ac.enabled)
+    for_each_bt_discovery_group(s_bt_table, s_bt_boot_sel, [mq](bool active, DiscoveryGen g) { mq->add_discovery_group(active, std::move(g)); });
   for (const BtRun &r : s_bt_devs) {
     if (r.desc->mqtt_of == nullptr)
       continue;
@@ -959,13 +974,34 @@ static void ota_mqtt_poll() {
   first = false;
 }
 
-extern "C" void app_main(void) {
-  apply_log_level(CONFIG_LBA_LOG_DEFAULT_LEVEL, "");
-  if (CONFIG_LBA_LIN_CORE_LOG_LEVEL > 3) {  // Netzwerk-Stack nicht mit VERBOSE fluten
-    for (const char *t : {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls",
-                          "mbedtls", "phy_init", "esp_netif_lwip"})
-      esp_log_level_set(t, ESP_LOG_INFO);
+// Gesicherter Log-Level (log level save): RTC-Speicher ohne Initialisierung, bleibt bei Softwareneustart, Absturz und Watchdog erhalten, nicht beim Einschalten.
+static RTC_NOINIT_ATTR LogSave s_saved_log;
+
+static bool restart_keeps_rtc() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_SW:
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+      return true;
+    default:  // Einschalten, Brown-out, Reset-Taste/EN, Deep Sleep: Inhalt unbekannt
+      return false;
   }
+}
+
+extern "C" void app_main(void) {
+  int restored_level = -1;
+  if (restart_keeps_rtc())
+    restored_level = log_save_get(s_saved_log);
+  else
+    log_save_clear(&s_saved_log);
+  apply_log_level(restored_level >= 0 ? restored_level : CONFIG_LBA_LOG_DEFAULT_LEVEL, "");
+  if (CONFIG_LBA_LIN_CORE_LOG_LEVEL > 3)  // Netzwerk-Stack nicht mit VERBOSE fluten
+    quiet_noisy_tags();
+
+  if (restored_level >= 0)
+    ESP_LOGI(TAG, LBA_T_MAIN_LOG_RESTORED, log_level_name(restored_level));
 
   esp_err_t err = nvs_flash_init();
   if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -1124,7 +1160,9 @@ extern "C" void app_main(void) {
     ac.bus_fault = true;  // globale Entität "LIN bus fault" (<base>/lin/bus_fault)
     ac.bt_bus_fault = !s_bt_devs.empty();  // globale Entität "BT bus fault" (<base>/bt/bus_fault), nur mit laufenden BT-Devices
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
-    s_master_mqtt->add_discovery(build_master_discovery(master_device_table(), s_master_boot_sel, ac));  // aktive Geräte; inaktive werden entfernt
+    // aktive Geräte: Nachrichten erst beim Senden erzeugen; inaktive: nur die Entfernen-Nachrichten bleiben gespeichert
+    if (ac.enabled)
+      for_each_master_discovery_group(master_device_table(), s_master_boot_sel, [](bool active, DiscoveryGen g) { s_master_mqtt->add_discovery_group(active, std::move(g)); });
     for (const auto &m : s_mqtt_devices) {
       lin::MasterDevice *md = m.dev;
       s_master_mqtt->add_device(m.id, m.mqtt, [md]() { return md->bus_fault(); });
@@ -1281,6 +1319,9 @@ extern "C" void app_main(void) {
     return true;
   };
   s_debug.ops.set_log_level = [](int l, const std::string &tag) { apply_log_level(l, tag); };
+  s_debug.ops.save_log_level = [](int l) { log_save_set(&s_saved_log, l); };  // -1 löscht
+  s_debug.ops.bt_status = []() { return bt_status_text(s_bt_cmd); };
+  s_debug.ops.saved_log_level = []() { return log_save_get(s_saved_log); };
   // Aktueller Laufzeit-Level für "status": ein Tag, den niemand einzeln setzt, liefert den allgemeinen Level ("log level" ohne Tag setzt ihn).
   s_debug.ops.get_log_level = []() { return (int) esp_log_level_get("lba_log_probe"); };
 #ifdef CONFIG_LOG_MAXIMUM_LEVEL
@@ -1312,6 +1353,20 @@ extern "C" void app_main(void) {
   s_debug.ops.ota_cancel = []() { return ota_trigger_cancel(ota_control_ops()); };
   s_debug.ops.config_dirty = []() { return s_cfg != nullptr && s_cfg->any_dirty(); };
   s_debug.ops.task_stacks = []() { return collect_task_stacks(); };
+  s_debug.ops.debug_info = []() -> std::string {  // nur bei Log-Stufe debug: wie viel RAM die MQTT-Seite hält und wie voll die Outbox wurde
+    size_t n = 0, bytes = 0, groups = 0;
+    if (s_bridge != nullptr)
+      s_bridge->discovery_stats(&n, &bytes);
+    if (s_master_mqtt != nullptr)
+      s_master_mqtt->discovery_stats(&n, &bytes, &groups);
+    if (s_bt_mqtt_only != nullptr)
+      s_bt_mqtt_only->discovery_stats(&n, &bytes, &groups);
+    char b[260];
+    snprintf(b, sizeof(b), LBA_T_ST_MQTT_DEBUG, s_transport.outbox_peak_bytes(), (unsigned) s_transport.outbox_deferred(), (unsigned) s_transport.heap_deferred(),
+             (unsigned) n, (unsigned) bytes, (unsigned) groups);
+    return b;
+  };
+
   s_debug.line_owners = []() { return master_line_owners(); };
   s_debug.fault_pin = CONFIG_LBA_LIN_FAULT_PIN;
   s_debug.master_changed = []() {
@@ -1518,6 +1573,17 @@ extern "C" void app_main(void) {
     if (!s_slave_inetbox)
       return true;  // passive Slave-Rolle: kein LIN-Stack, die lebende Main-Loop genügt
     return s_uart != nullptr && !s_uart->is_failed() && s_app != nullptr && !s_app->is_failed();
+  });
+  // Vor dem Abruf (TLS braucht viel Heap): Bluetooth beenden. Die Main-Loop beendet den Stack (BtHost::request_shutdown), dieser Task wartet höchstens 3 s.
+  // Danach bleibt Bluetooth bis zum Neustart aus, auch wenn das Update scheitert (docs/BT_DEVICES.md).
+  ota_set_prepare_hook([]() {
+    if (s_bt_host == nullptr)
+      return;
+    const bool running = s_bt_host->request_shutdown();
+    for (int i = 0; running && i < 60 && !s_bt_host->stopped(); i++)
+      vTaskDelay(pdMS_TO_TICKS(50));
+    if (running && s_bt_host->stopped())
+      ESP_LOGI(TAG, LBA_T_MAIN_BT_STOPPED_OTA);
   });
   ESP_LOGI(TAG, LBA_T_MAIN_STARTED, role_name(s_active), role_name(s_requested),
            cfg.base_topic.c_str());

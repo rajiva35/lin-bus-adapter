@@ -8,7 +8,84 @@
 namespace lin_bus_adapter {
 
 MasterMqtt::MasterMqtt(MqttTransport *transport, const AdapterDiscoveryConfig &cfg)
-    : transport_(transport), cfg_(cfg), discovery_(build_adapter_discovery(cfg)) {}
+    : transport_(transport), cfg_(cfg) {
+  add_discovery_source([](const AdapterDiscoveryConfig &c, std::vector<DiscoveryMessage> *out) { *out = build_adapter_discovery(c); });
+}
+
+void MasterMqtt::add_discovery_source(DiscoveryGen gen) {
+  std::vector<DiscoveryMessage> v;
+  gen(cfg_, &v);
+  bool content = false;
+  for (const DiscoveryMessage &m : v) {
+    if (m.payload.empty())
+      discovery_.add(m);  // Entfernen-Nachricht: klein, bleibt gespeichert
+    else
+      content = true;
+  }
+  discovery_.finish();
+  if (content)
+    sources_.push_back(std::move(gen));
+}
+
+void MasterMqtt::add_discovery_group(bool active, DiscoveryGen gen) {
+  if (active) {
+    add_discovery_source(std::move(gen));
+    return;
+  }
+  std::vector<DiscoveryMessage> v;
+  gen(cfg_, &v);
+  for (DiscoveryMessage &m : v) {
+    std::string().swap(m.payload);  // inaktiv: nur Entfernen
+    discovery_.add(m);
+  }
+  discovery_.finish();
+}
+
+void MasterMqtt::reset_discovery_(DiscPhase phase) {
+  disc_phase_ = phase;
+  disc_src_ = 0;
+  disc_msg_ = 0;
+  disc_cur_valid_ = false;
+  std::vector<DiscoveryMessage>().swap(disc_cur_);
+}
+
+bool MasterMqtt::send_discovery_() {
+  while (disc_phase_ == DiscPhase::SOURCES) {
+    if (disc_src_ >= sources_.size()) {
+      disc_phase_ = DiscPhase::STORE;
+      disc_msg_ = 0;
+      break;
+    }
+    if (!disc_cur_valid_) {  // Gruppe erst jetzt erzeugen; nur Nachrichten mit Inhalt (die Entfernen-Nachrichten kommen aus dem Speicher)
+      std::vector<DiscoveryMessage>().swap(disc_cur_);
+      sources_[disc_src_](cfg_, &disc_cur_);
+      for (size_t i = disc_cur_.size(); i-- > 0;)
+        if (disc_cur_[i].payload.empty())
+          disc_cur_.erase(disc_cur_.begin() + (long) i);
+      disc_msg_ = 0;
+      disc_cur_valid_ = true;
+    }
+    while (disc_msg_ < disc_cur_.size()) {
+      const DiscoveryMessage &m = disc_cur_[disc_msg_];
+      if (!transport_->publish(m.topic, m.payload, 1, true))
+        return false;  // später erneut (die Nummer bleibt stehen, die Reihenfolge bleibt erhalten)
+      disc_msg_++;
+    }
+    std::vector<DiscoveryMessage>().swap(disc_cur_);  // Gruppe gesendet: Speicher zurück
+    disc_cur_valid_ = false;
+    disc_src_++;
+  }
+  if (disc_phase_ == DiscPhase::STORE) {
+    std::string topic, payload;
+    while (discovery_.get(disc_msg_, &topic, &payload)) {
+      if (!transport_->publish(topic, payload, 1, true))
+        return false;
+      disc_msg_++;
+    }
+    disc_phase_ = DiscPhase::DONE;
+  }
+  return true;
+}
 
 void MasterMqtt::on_mqtt_message(const std::string &topic, const std::string &payload, bool retained) {
   if (commands_ != nullptr && commands_->handles(topic)) {
@@ -51,17 +128,13 @@ void MasterMqtt::loop() {
       for (const auto &suf : d.dev->command_suffixes())
         sub_pending_.push_back(d.root + "/" + suf);
   };
-  auto queue_discovery = [this]() {
-    disc_pending_.clear();
-    for (size_t i = 0; i < discovery_.size(); i++)
-      disc_pending_.push_back(i);
-  };
+  auto queue_discovery = [this]() { reset_discovery_(DiscPhase::SOURCES); };
   const bool disconnected = disconnected_event_.exchange(false);
   const bool connected = connected_event_.exchange(false);
   if (disconnected) {
     synced_ = false;
     sub_pending_.clear();
-    disc_pending_.clear();
+    reset_discovery_(DiscPhase::DONE);
     pending_ = info_;  // nach dem nächsten Verbinden alles erneut senden
   }
   if (connected) {
@@ -93,20 +166,16 @@ void MasterMqtt::loop() {
   if (commands_ != nullptr)
     commands_->dispatch();
   {  // Befehle an Master-Geräte (Main-Loop)
-    std::deque<Rx> rx;
     {
       std::lock_guard<std::mutex> lock(rx_mu_);
-      rx.swap(dev_rx_);
+      rx_work_.swap(dev_rx_);
     }
-    for (const Rx &m : rx)
+    for (const Rx &m : rx_work_)
       devs_[m.dev].dev->on_command(m.suffix, m.payload);
+    rx_work_.clear();
   }
-  while (!disc_pending_.empty()) {
-    const DiscoveryMessage &m = discovery_[disc_pending_.front()];
-    if (!transport_->publish(m.topic, m.payload, 1, true))
-      return;  // später erneut (Reihenfolge bleibt erhalten)
-    disc_pending_.pop_front();
-  }
+  if (!send_discovery_())
+    return;
   for (auto it = pending_.begin(); it != pending_.end();) {
     // Schlüssel ohne "/" liegen unter <base>/info/<key>, mit "/" direkt unter <base>/<key> (z. B. "lin/bus_fault")
     const bool direct = it->first.find('/') != std::string::npos;

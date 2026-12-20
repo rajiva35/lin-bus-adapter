@@ -43,6 +43,10 @@ using OtaStatusCallback = std::function<void(const OtaStatus &)>;
 void ota_init(OtaHealthCheck health);
 
 void ota_set_status_callback(OtaStatusCallback cb);
+
+// Wird im Update-Task aufgerufen, bevor die erste TLS-Verbindung (GitHub-API oder Download) aufgebaut wird: Platz, um Heap freizugeben (z. B. Bluetooth
+// beenden). Darf einige Sekunden dauern, aber nicht blockieren, solange nichts passiert. Nicht gesetzt = nichts.
+void ota_set_prepare_hook(std::function<void()> hook);
 OtaStatus ota_status();
 bool ota_busy();
 

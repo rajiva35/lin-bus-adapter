@@ -257,10 +257,22 @@ std::string master_state_text(const MasterStateInfo &s) {
   return "?";
 }
 
-std::vector<DiscoveryMessage> build_master_discovery(const MasterTable &t, const MasterSelection &sel, const AdapterDiscoveryConfig &cfg) {
-  std::vector<DiscoveryMessage> out;
+void for_each_master_discovery_group(const MasterTable &t, const MasterSelection &sel, const std::function<void(bool, DiscoveryGen)> &sink) {
+  for (const MasterDeviceDesc *d : t) {
+    if (d->discovery == nullptr)
+      continue;
+    auto fn = d->discovery;
+    sink(sel.active(d->id), [fn](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
+      if (cfg.enabled)
+        fn(cfg, out);
+    });
+  }
+}
+
+void for_each_master_discovery(const MasterTable &t, const MasterSelection &sel, const AdapterDiscoveryConfig &cfg,
+                               const std::function<void(DiscoveryMessage &&)> &sink) {
   if (!cfg.enabled)
-    return out;
+    return;
   for (const MasterDeviceDesc *d : t) {
     if (d->discovery == nullptr)
       continue;
@@ -269,10 +281,17 @@ std::vector<DiscoveryMessage> build_master_discovery(const MasterTable &t, const
     const bool active = sel.active(d->id);
     for (auto &m : msgs) {
       if (!active)
-        m.payload.clear();  // inaktiv: Entität in Home Assistant entfernen (leere retained Nachricht)
-      out.push_back(std::move(m));
+        std::string().swap(m.payload);  // inaktiv: Entität in Home Assistant entfernen (leere retained Nachricht); auch die Kapazität freigeben
+      sink(std::move(m));
+      std::string().swap(m.topic);  // schon weitergegeben: den Rest der Gerätegruppe nicht festhalten, bis alle Nachrichten durch sind
+      std::string().swap(m.payload);
     }
   }
+}
+
+std::vector<DiscoveryMessage> build_master_discovery(const MasterTable &t, const MasterSelection &sel, const AdapterDiscoveryConfig &cfg) {
+  std::vector<DiscoveryMessage> out;
+  for_each_master_discovery(t, sel, cfg, [&out](DiscoveryMessage &&m) { out.push_back(std::move(m)); });
   return out;
 }
 

@@ -5,10 +5,12 @@
 
 #include "bt_devices.h"
 
+#include "ruuvi.h"
+
 namespace lin_bus_adapter {
 
 const BtTable &bt_device_table() {
-  static const BtTable table = {};  // noch keine Geräte: das Gerüst (Registry, Host, bt scan, CA/Ca) steht, die Geräte kommen einzeln dazu
+  static const BtTable table = {&ruuvi_descriptor()};
   return table;
 }
 

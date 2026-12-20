@@ -34,6 +34,10 @@ class EspMqttTransport : public MqttTransport {
   bool connected() const override { return this->connected_; }
   bool publish(const std::string &topic, const std::string &payload, int qos, bool retain) override;
   bool subscribe(const std::string &topic, int qos) override;
+  // Für "status" (Debug): größte Outbox seit dem Start des Clients in Byte, und wie oft publish() wegen voller Outbox abgewiesen hat.
+  int outbox_peak_bytes() const { return this->outbox_peak_; }
+  uint32_t outbox_deferred() const { return this->outbox_deferred_; }
+  uint32_t heap_deferred() const { return this->heap_deferred_; }  // publish() abgewiesen, weil zu wenig Heap frei war
 
  private:
   static void event_handler_(void *arg, esp_event_base_t base, int32_t id, void *data);
@@ -55,6 +59,10 @@ class EspMqttTransport : public MqttTransport {
   std::atomic<uint64_t> retry_delay_us_{0};
   std::atomic<int> refused_count_{0};
   bool want_{false};  // start() ohne folgendes stop(); unter mu_
+  std::atomic<int> outbox_peak_{0};
+  std::atomic<uint32_t> outbox_deferred_{0};
+  std::atomic<uint32_t> heap_deferred_{0};
+  std::atomic<bool> heap_low_{false};  // für die einmalige Meldung beim Wechsel
 };
 
 }  // namespace lin_bus_adapter

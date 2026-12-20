@@ -43,6 +43,7 @@ class BtLink {
  public:
   virtual ~BtLink() = default;
   virtual void set_events(BtLinkEvents *e) = 0;
+  virtual void stop() = 0;   // Stack beenden und seinen Heap freigeben (Verbindungen und Scan enden ohne weitere Ereignisse); nach stop() kein start() mehr
   virtual bool start() = 0;  // Stack starten und passiven Scan beginnen (Werbepakete über on_advert). false = nicht möglich.
   virtual bool connect(const BtAddr &peer) = 0;      // Aufbau beginnen, Ergebnis über on_connect_result; hält den Scan ggf. an und nimmt ihn danach wieder auf
   virtual void disconnect(const BtAddr &peer) = 0;   // Verbindung beenden oder einen laufenden Aufbau abbrechen
@@ -90,6 +91,14 @@ class BtHost : public BtLinkEvents {
   // melden dann über ihre Frist einen BT-Busfehler.
   bool start();
   bool started() const { return started_.load(); }
+  // Stack beenden (vor einem OTA-Abruf, damit dessen Heap frei wird). Danach ist Bluetooth bis zum Neustart aus: start() und scan_begin() liefern false,
+  // alle Verbindungen gelten als getrennt, die Geräte bleiben angemeldet und melden über ihre Frist einen BT-Busfehler. Gibt zurück, ob ein laufender
+  // Stack beendet wurde (false: lief gar nicht). Aufruf aus der Main-Loop oder einem Task; kehrt erst nach dem Beenden zurück.
+  bool shutdown();
+  // Aus jedem Task (z. B. dem OTA-Task): bittet die Main-Loop, shutdown() auszuführen (loop() tut es beim nächsten Durchlauf). Läuft der Stack nicht, ist nichts zu
+  // beenden: false, aber stopped() ist dann gesetzt, damit ein späterer Start (bt scan) unterbleibt. Bei true mit stopped() auf das Ende warten.
+  bool request_shutdown();
+  bool stopped() const { return stopped_.load(); }
   bool failed() const { return failed_.load(); }
   // Main-Loop, so oft wie möglich (mindestens alle 10 ms).
   void loop();
@@ -158,7 +167,7 @@ class BtHost : public BtLinkEvents {
   std::vector<Entry> entries_;
   std::deque<Peer> peers_;  // deque: Zeiger auf Elemente (Conn) bleiben beim Anhängen gültig
   size_t rr_ = 0;           // Rundlauf beim Verbinden
-  std::atomic<bool> started_{false}, failed_{false};  // start() kann aus dem Konsolen-Task kommen (bt scan)
+  std::atomic<bool> started_{false}, failed_{false}, stopped_{false}, stop_req_{false};  // start() kann aus dem Konsolen-Task kommen (bt scan)
   uint32_t last_tick_ = 0;
   bool ticked_ = false;
 
@@ -167,6 +176,11 @@ class BtHost : public BtLinkEvents {
   std::vector<BtAddr> watch_;  // alle MACs der aktiven Geräte (nur in add() verändert, vor start())
   std::deque<BtAdvert> adverts_;
   std::deque<Ctrl> ctrl_;
+  // Arbeitspuffer der Main-Loop: loop() tauscht sie gegen adverts_/ctrl_ aus und legt so im Leerlauf nichts auf dem Heap an
+  // (ein leeres std::deque reserviert schon Speicher; loop() läuft mehrere hundert Mal pro Sekunde).
+  std::deque<BtAdvert> adverts_work_;
+  std::deque<Ctrl> ctrl_work_;
+  std::vector<PeerInfo> info_work_;
   uint32_t dropped_ = 0;
   bool collect_ = false;
   uint32_t scan_deadline_ = 0;

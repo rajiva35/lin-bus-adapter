@@ -31,6 +31,16 @@ enum class BtKind : uint8_t {
 constexpr uint8_t kBtMaxMacs = 8;                     // so viele MACs trägt ein Gerät höchstens (Schlüssel <id>.mac, ein Wert mit Kommas)
 constexpr uint8_t kRs485BtMax = kRs485MasterMax;      // CA und Ca haben je einen eigenen Adressraum 1..14 (ohne 13)
 
+// Zusätzliche Einstellung eines BT-Geräts: Schlüssel <id>.<suffix> (INT, wirkt nach Neustart). Beim Start ruft main.cpp apply mit dem Wert auf, nachdem das Gerät
+// angelegt und konfiguriert ist. id + 1 + suffix hat höchstens 15 Zeichen (Grenze der NVS-Schlüssel).
+struct BtDevice;
+struct BtSetting {
+  const char *suffix;  // z. B. "interval"
+  long def, min, max;
+  const char *help;
+  void (*apply)(BtDevice *dev, long value);
+};
+
 struct BtDeviceDesc {
   const char *id;       // z. B. "cooler_c44": Konfiguration (dev.<id>, <id>.mac), MQTT-Topics (<base>/bt/<id>/...), 1..11 Zeichen (master_id_valid)
   const char *name;     // Anzeigename
@@ -42,9 +52,13 @@ struct BtDeviceDesc {
   uint8_t rs485_id;
   bool writable;
   BtDevice *(*create)();
-  void (*discovery)(const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out);  // nullptr = keine Entitäten
+  // Discovery-Nachrichten des Geräts. macs = die MACs, mit denen das Gerät läuft (leer, wenn es nicht läuft): Geräte mit mehreren Tags legen je MAC Entitäten an und
+  // entfernen die der nicht belegten Plätze (leere Nachricht). nullptr = keine Entitäten.
+  void (*discovery)(const AdapterDiscoveryConfig &cfg, const std::vector<BtAddr> &macs, std::vector<DiscoveryMessage> *out);
   MqttDevice *(*mqtt_of)(BtDevice *dev) = nullptr;
   Rs485Device *(*rs485_of)(BtDevice *dev) = nullptr;
+  const BtSetting *settings = nullptr;  // optionale Einstellungen (Feld mit n_settings Einträgen)
+  size_t n_settings = 0;
 };
 
 using BtTable = std::vector<const BtDeviceDesc *>;
@@ -52,11 +66,13 @@ using BtTable = std::vector<const BtDeviceDesc *>;
 // Schlüssel: "dev.<id>" (Schalter, BOOL) und "<id>.mac" (Text: eine MAC oder mehrere mit Komma). "<id>.mac" hat höchstens 15 Zeichen, weil die Kennung höchstens 11 hat.
 inline std::string bt_enable_key(const std::string &id) { return "dev." + id; }
 inline std::string bt_mac_key(const std::string &id) { return id + ".mac"; }
+inline std::string bt_setting_key(const std::string &id, const char *suffix) { return id + "." + suffix; }
 
 // Stand der Konfiguration (RAM), den Wächter und Auswahl brauchen.
 struct BtCfgView {
   std::function<bool(const std::string &id)> enabled;       // dev.<id> an?
   std::function<std::string(const std::string &id)> macs;   // <id>.mac (Rohtext)
+  std::function<long(const std::string &key)> number;       // Wert einer INT-Einstellung (<id>.<suffix>); nicht gesetzt = Standardwert
 };
 
 // Prüft die Tabelle: Kennungen gültig (master_id_valid) und über Master-, Slave- und BT-Tabelle hinweg eindeutig, Name/Version/create vorhanden, max_macs 1..8,
@@ -122,5 +138,9 @@ std::string bt_state_text(BtState s, const BtDeviceDesc &d, size_t max_conn);
 
 // Discovery-Nachrichten (aktive mit Entitäten, inaktive leer = in Home Assistant entfernen). cfg.enabled == false: keine.
 std::vector<DiscoveryMessage> build_bt_discovery(const BtTable &t, const BtSelection &sel, const AdapterDiscoveryConfig &cfg);
+// Wie build_bt_discovery, gibt die Nachrichten aber einzeln an sink (siehe for_each_master_discovery).
+// Wie for_each_master_discovery_group für BT-Devices (aktive Geräte mit ihren MAC-Adressen).
+void for_each_bt_discovery_group(const BtTable &t, const BtSelection &sel, const std::function<void(bool active, DiscoveryGen gen)> &sink);
+void for_each_bt_discovery(const BtTable &t, const BtSelection &sel, const AdapterDiscoveryConfig &cfg, const std::function<void(DiscoveryMessage &&)> &sink);
 
 }  // namespace lin_bus_adapter
