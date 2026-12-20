@@ -1,11 +1,11 @@
-> [!TIP]
-> ### ☕ Support
-> If the ongoing maintenance of this repository helps you (new features, fixes, docs and support all happen in my spare time), feel free to buy me a coffee:
-> **[paypal.me/RajivaStevenson](https://paypal.me/RajivaStevenson)** (no obligation, a star ⭐ is just as appreciated).
-
 <div align="center">
 
-# LIN Bus Adapter for MQTT and RS485 (ESP32-WROOM, ESP-IDF)
+<p style="text-align: center;">
+  <img src="docs/images/overview_en.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
+
+---
+# LIN-Bus Adapter (MQTT, RS485, ESP32-WROOM, ESP-IDF)
 
 ![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=Release&color=blue)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
@@ -23,9 +23,10 @@
 
 <br/>
 
-<p style="text-align: center;">
-  <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
- </p>
+> [!TIP]
+> ### ☕ Support
+> If the ongoing maintenance of this repository helps you (new features, fixes, docs and support all happen in my spare time), feel free to buy me a coffee:
+> **[paypal.me/RajivaStevenson](https://paypal.me/RajivaStevenson)** (no obligation, a star ⭐ is just as appreciated).
 
 ---
 
@@ -59,13 +60,10 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
    BT devices (Bluetooth Low Energy) run in every role and additionally need the MAC address of the device: `bt scan`, `cfg set <id>.mac …` ([BT_DEVICES.en.md](docs/BT_DEVICES.en.md)).
 
 ---
-<p style="text-align: center;">
-  <img src="docs/images/overview_en.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
- </p>
 
 ## Features
 
-**LIN bus adapter with MQTT, RS485 and USB debugger on an ESP32-WROOM** (ESP-IDF, no ESPHome).
+**LIN bus adapter with MQTT, RS485, BLE and USB debugger on an ESP32-WROOM** (ESP-IDF, no ESPHome).
 
 * **Slave devices:** the adapter emulates a device on the LIN bus, only listens to a bus or answers with fixed data as a **debug slave** (test bench for master development with two adapters) while another participant is the master → [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md).
   The LIN core and the application layer of the emulating slave devices come from [esphome-truma](https://github.com/havanti/esphome-truma), taken over unchanged ([PORTIERUNG.en.md](docs/PORTIERUNG.en.md)).
@@ -88,6 +86,12 @@ development [ENTWICKLUNG.en.md](docs/ENTWICKLUNG.en.md) · master devices [MASTE
 ---
 
 ## Hardware
+
+
+<p style="text-align: center;">
+  <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
+
 
 * **ESP32-WROOM-32** (classic ESP32). The default pin assignment does **not** work with PSRAM modules (WROVER).
 * **LIN bus adapter module** with a **TJA1021** transceiver, role switching, RS485 interface and USB debugger. The LIN transceiver needs 12 V directly from

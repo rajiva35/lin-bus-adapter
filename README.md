@@ -1,11 +1,11 @@
-> [!TIP]
-> ### ☕ Unterstützung
-> Wem die Weiterpflege dieses Repositorys hilft (neue Features, Fixes, Doku und Support laufen in meiner Freizeit), der darf mir gern einen Kaffee ausgeben:
-> **[paypal.me/RajivaStevenson](https://paypal.me/RajivaStevenson)** (kein Muss, ein Stern ⭐ freut genauso).
-
 <div align="center">
 
-# LIN-Bus-Adapter für MQTT und RS485 (ESP32-WROOM, ESP-IDF)
+<p style="text-align: center;">
+  <img src="docs/images/overview_de.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
+
+---
+# LIN-Bus Adapter (MQTT, RS485, ESP32-WROOM, ESP-IDF)
 
 ![release](https://img.shields.io/github/v/release/rajiva35/lin-bus-adapter?label=Release&color=blue)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-%E2%89%A55.2-blue)
@@ -23,9 +23,10 @@
 
 <br/>
 
-<p style="text-align: center;">
-  <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
- </p>
+> [!TIP]
+> ### ☕ Unterstützung
+> Wem die Weiterpflege dieses Repositorys hilft (neue Features, Fixes, Doku und Support laufen in meiner Freizeit), der darf mir gern einen Kaffee ausgeben:
+> **[paypal.me/RajivaStevenson](https://paypal.me/RajivaStevenson)** (kein Muss, ein Stern ⭐ freut genauso).
 
 ---
 
@@ -58,13 +59,10 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
    BT-Devices (Bluetooth Low Energy) laufen in jeder Rolle und brauchen zusätzlich die MAC-Adresse des Geräts: `bt scan`, `cfg set <id>.mac …` ([BT_DEVICES.md](docs/BT_DEVICES.md)).
 
 ---
-<p style="text-align: center;">
-  <img src="docs/images/overview_de.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
- </p>
 
 ## Funktionen
 
-**LIN-Bus-Adapter mit MQTT, RS485 und USB-Debugger auf einem ESP32-WROOM** (ESP-IDF, kein ESPHome).
+**LIN-Bus-Adapter mit MQTT, RS485, BLE und USB-Debugger auf einem ESP32-WROOM** (ESP-IDF, kein ESPHome).
 
 * **Slave-Devices:** der Adapter bildet ein Gerät am LIN-Bus nach, liest einen Bus nur mit oder antwortet als **Debug-Slave** mit festen Daten (Prüfstand für die Master-Entwicklung mit zwei Adaptern), während ein anderer Teilnehmer der Master ist → [SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md).
   Der LIN-Kern und die Anwendungsschicht der nachbildenden Slave-Devices stammen aus [esphome-truma](https://github.com/havanti/esphome-truma), unverändert übernommen ([PORTIERUNG.md](docs/PORTIERUNG.md)).
@@ -83,10 +81,16 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
 
 Alle Dokumente: [docs/](docs/) — Hardware [LIN_BUS_ADAPTER.md](docs/LIN_BUS_ADAPTER.md) · Einstellungen [CONFIG.md](docs/CONFIG.md) ·
 Entwicklung [ENTWICKLUNG.md](docs/ENTWICKLUNG.md) · Master-Devices [MASTER_DEVICES.md](docs/MASTER_DEVICES.md) · Master-Device bauen [MASTER_HOWTO.md](docs/MASTER_HOWTO.md) · Slave-Device bauen [SLAVE_HOWTO.md](docs/SLAVE_HOWTO.md) · BT-Devices [BT_DEVICES.md](docs/BT_DEVICES.md) · Portierung [PORTIERUNG.md](docs/PORTIERUNG.md).
-
+ 
 ---
 
 ## Hardware
+
+
+<p style="text-align: center;">
+  <img src="docs/images/LIN-Bus-Adapter-Ready.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
+
 
 * **ESP32-WROOM-32** (klassischer ESP32). Mit PSRAM-Modulen (WROVER) funktioniert die Standardbelegung **nicht**.
 * **LIN-Bus-Adapter-Modul** mit **TJA1021**-Transceiver, Rollenumschaltung, RS485-Schnittstelle und USB-Debugger. Der LIN-Transceiver braucht 12 V
