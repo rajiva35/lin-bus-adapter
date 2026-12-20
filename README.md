@@ -190,6 +190,14 @@ Für den Thetford-CI-Bus danken wir den Projekten **horchi/linux-homectld**, **s
 
 Für den Dometic-Absorber (RM 10, CI-Bus) danken wir **YpsilonTM/esphome-caravan-fridge-cibus** (siehe [CIBUS_DOMETIC.md](docs/CIBUS_DOMETIC.md), Teil 2); übernommen ist nur Protokollwissen, kein Code.
 
+## Rückmeldungen & Tests
+
+Rückmeldungen von allen, die diese Komponente ausprobieren, sind sehr willkommen.
+
+Bitte mit dem eigenen Aufbau testen und mitteilen, wie es läuft — ob alles reibungslos funktioniert oder Probleme auftreten. Einfach ein [Issue](../../issues) mit den Ergebnissen, Fehlerberichten oder Verbesserungsvorschlägen öffnen. Jeder Bericht hilft, dieses Projekt für alle besser zu machen. Vor einem PR bitte zuerst ein [Issue öffnen](../../issues), siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Wem die Weiterpflege dieses Forks hilft (neue Funktionen, Fehlerbehebungen, Doku und Support laufen in meiner Freizeit), der darf mir gern einen Kaffee ausgeben: **[paypal.me/RajivaStevenson](https://paypal.me/RajivaStevenson)**. Kein Muss, ein Stern ⭐ freut genauso.
+
 ---
 
 ## Marken
