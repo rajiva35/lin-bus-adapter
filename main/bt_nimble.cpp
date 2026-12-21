@@ -16,6 +16,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "heap_mark.h"
+#include "os/os_mempool.h"
 #include "lba_text.h"
 #include "host/ble_gap.h"
 #include "host/ble_gatt.h"
@@ -56,6 +57,7 @@ class Nimble : public BtLink {
   void set_events(BtLinkEvents *e) override { events_ = e; }
   bool start() override;
   void stop() override;
+  std::string debug_info() override;
   bool connect(const BtAddr &peer) override;
   void disconnect(const BtAddr &peer) override;
   bool write(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len, bool with_response) override;
@@ -136,6 +138,20 @@ void Nimble::stop() {
     c.used = false;
   connecting_ = false;
   ESP_LOGI(TAG, "Bluetooth stopped");
+}
+
+// Auslastung der NimBLE-Puffer (Mempools von Host und Transport): je Pool die kleinste Zahl freier Blöcke seit dem Start. Daran sieht man, wie viel Reserve die
+// Puffergrößen in sdkconfig.defaults haben (wie die Stack-Spitzen in "status"). Die Liste der Pools ändert sich nach dem Start nicht.
+std::string Nimble::debug_info() {
+  std::string out;
+  struct os_mempool *mp = nullptr;
+  struct os_mempool_info omi;
+  char b[160];
+  while ((mp = os_mempool_info_get_next(mp, &omi)) != nullptr) {
+    snprintf(b, sizeof(b), LBA_T_ST_BT_POOL, omi.omi_name, (unsigned) omi.omi_min_free, (unsigned) omi.omi_num_blocks, (unsigned) omi.omi_block_size);
+    out += (out.empty() ? "" : "\n") + std::string(b);
+  }
+  return out;
 }
 
 void Nimble::on_sync() {

@@ -79,6 +79,9 @@ class TrumaBridge : public MqttListener {
 
   const std::string &base() const { return this->cfg_.base_topic; }
 
+  // Fehlersuche (Heap): Aufruf aus loop(), sobald die ganze Discovery an den Sender übergeben ist. Vor setup() setzen.
+  void set_discovery_hook(std::function<void()> h) { this->disc_hook_ = std::move(h); }
+
   // RS485 (Befehl CS, Adresse 1): Schnittstelle der iNet-Box-Emulation. Der Zeiger gilt für die Laufzeit der Bridge. Die Werte kommen aus den Status-Callbacks,
   // die Wünsche führt loop() in der Main-Loop aus (wie MQTT-Befehle).
   Rs485Device *rs485() { return &this->rs485_; }
@@ -203,6 +206,7 @@ class TrumaBridge : public MqttListener {
   // ein Platzhalter (Msg::DISCOVERY) in tx_ hält die Reihenfolge zu den übrigen Nachrichten.
   size_t disc_cursor_{0};
   bool disc_marker_{false};  // ein Platzhalter steht in tx_
+  std::function<void()> disc_hook_;
   void queue_discovery_();
   std::vector<Msg> discovery_;
   std::map<std::string, Handler> commands_;  // Schlüssel: kompletter Topic

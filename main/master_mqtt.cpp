@@ -74,6 +74,8 @@ bool MasterMqtt::send_discovery_() {
     std::vector<DiscoveryMessage>().swap(disc_cur_);  // Gruppe gesendet: Speicher zurück
     disc_cur_valid_ = false;
     disc_src_++;
+    if (disc_hook_)
+      disc_hook_((unsigned) disc_src_, (unsigned) sources_.size() + 1);
   }
   if (disc_phase_ == DiscPhase::STORE) {
     std::string topic, payload;
@@ -83,6 +85,8 @@ bool MasterMqtt::send_discovery_() {
       disc_msg_++;
     }
     disc_phase_ = DiscPhase::DONE;
+    if (disc_hook_)
+      disc_hook_((unsigned) sources_.size() + 1, (unsigned) sources_.size() + 1);
   }
   return true;
 }

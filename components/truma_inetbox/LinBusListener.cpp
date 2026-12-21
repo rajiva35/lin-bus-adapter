@@ -37,7 +37,6 @@ void LinBusListener::dump_config() {
   LOG_UPDATE_INTERVAL(this);
   ESP_LOGCONFIG(TAG, "  LIN checksum Version: %d", this->lin_checksum_ == LIN_CHECKSUM::LIN_CHECKSUM_VERSION_1 ? 1 : 2);
   ESP_LOGCONFIG(TAG, "  Observer mode: %s", YESNO(this->observer_mode_));
-  this->check_uart_settings(9600, 2, esphome::uart::UART_CONFIG_PARITY_NONE, 8);
 }
 
 void LinBusListener::setup() {
@@ -272,7 +271,7 @@ void LinBusListener::read_lin_frame_() {
     case READ_STATE_DATA: {
       auto current = micros();
       if ((current - this->last_data_received_) > this->time_per_first_byte_) {
-        // timeout occured.
+        // timeout occurred.
         this->current_state_ = READ_STATE_BREAK;
         return;
       }

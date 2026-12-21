@@ -20,7 +20,7 @@ constexpr size_t kMqttInBufferBytes = 512;
 constexpr size_t kMqttOutBufferBytes = 1536;
 // Solange die Outbox des Clients (noch nicht bestätigte Nachrichten) größer ist, nimmt publish() nichts Neues an (false = später erneut, die Aufrufer
 // behalten die Reihenfolge). Ohne diese Grenze stellt die Discovery nach dem Verbinden alle Nachrichten auf einmal in den Heap.
-constexpr int kMqttOutboxLimitBytes = 4096;
+constexpr int kMqttOutboxLimitBytes = 2048;
 // Unter diesem freien Heap nimmt publish() nichts mehr an (false = später erneut; nichts geht verloren, es wartet in den Warteschlangen der Aufrufer).
 // Lieber ein Stau als der Absturz, wenn dem WLAN der Speicher für seine Puffer ausgeht (Meldung "wifi: m f null", danach abort()).
 constexpr uint32_t kMqttMinFreeHeapBytes = 10240;

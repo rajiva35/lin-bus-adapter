@@ -16,3 +16,8 @@
 #define LBA_HEAP_MARK(tag, fmt)                                                                                                 \
   ESP_LOGD(tag, fmt, (unsigned) esp_get_free_heap_size(), (unsigned) esp_get_minimum_free_heap_size(),                      \
            (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT))
+
+// Wie LBA_HEAP_MARK, mit Schrittzähler (fmt: zwei %u für Schritt und Anzahl, danach die drei Heap-Werte).
+#define LBA_HEAP_MARK_STEP(tag, fmt, step, steps)                                                                                \
+  ESP_LOGD(tag, fmt, (unsigned) (step), (unsigned) (steps), (unsigned) esp_get_free_heap_size(),                            \
+           (unsigned) esp_get_minimum_free_heap_size(), (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT))

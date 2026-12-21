@@ -42,6 +42,10 @@ class MasterMqtt : public MqttListener {
   // Nur Geräte (BT-Devices im Slave-Betrieb mit iNet Box): Der Adapter selbst gehört dort der TrumaBridge (status, Adapter-Discovery, Befehle). Diese Instanz
   // veröffentlicht dann nur Geräte, deren Discovery und set_info-Werte, und sie stellt kein <base>/status. Beide hängen über MqttFanout an derselben Verbindung.
   void set_devices_only(bool v) { devices_only_ = v; }
+  // Fehlersuche (Heap): step läuft von 1 bis steps, je Aufruf ist eine Discovery-Gruppe an den Sender übergeben (der letzte Schritt ist der dauerhafte
+  // Speicher). Vor dem Start des Netzwerks setzen, Aufruf aus loop().
+  using DiscoveryHook = std::function<void(unsigned step, unsigned steps)>;
+  void set_discovery_hook(DiscoveryHook h) { disc_hook_ = std::move(h); }
   // Für "status" (Debug): Anzahl und Bytes (Topic + Nutzlast) der dauerhaft gehaltenen Discovery-Nachrichten.
   void discovery_stats(size_t *count, size_t *bytes, size_t *sources = nullptr) const {
     *count += discovery_.count();
@@ -94,6 +98,7 @@ class MasterMqtt : public MqttListener {
   std::atomic<bool> ha_online_event_{false};
   bool synced_{false};
   bool devices_only_{false};  // siehe set_devices_only
+  DiscoveryHook disc_hook_;
   std::deque<std::string> sub_pending_;  // noch nicht erfolgreich abonniert (HA-Status, Adapter-Befehle)
   AdapterCommands *commands_{nullptr};
 

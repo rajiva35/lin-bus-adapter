@@ -191,9 +191,10 @@ Rs485Device *ruuvi_rs485(BtDevice *d) { return static_cast<RuuviDevice *>(d); }
 struct Entity {
   const char *object, *name, *topic, *device_class, *unit, *state_class;
   bool diagnostic;
+  const char *icon = nullptr;  // mdi:... (nur wo es keine passende Geräteklasse gibt)
 };
 // Neun Sensoren je Tag (Temperatur, Feuchte, Druck, Batterie, Signal, Bewegungszähler, Beschleunigung x/y/z) und der Binärsensor bus_fault; Sendeleistung und
-// Laufnummer stehen nur in MQTT und RS485. Beschleunigung ist eine Diagnose-Entität (HA zeigt sie unter „Diagnose“).
+// Laufnummer stehen nur in MQTT und RS485. Die Beschleunigung ist ein normaler Sensor (keine Diagnose) mit Pfeil-Symbol je Achse.
 const Entity kEntities[] = {
     {"temperature", "Temperature", "temperature", "temperature", "°C", "measurement", false},
     {"humidity", "Humidity", "humidity", "humidity", "%", "measurement", false},
@@ -201,9 +202,9 @@ const Entity kEntities[] = {
     {"battery", "Battery", "battery_voltage", "voltage", "V", "measurement", true},
     {"rssi", "Signal strength", "rssi", "signal_strength", "dBm", "measurement", true},
     {"movement", "Movement counter", "movement_counter", nullptr, nullptr, "total_increasing", true},
-    {"acceleration_x", "Acceleration X", "acceleration_x", nullptr, "mg", "measurement", true},
-    {"acceleration_y", "Acceleration Y", "acceleration_y", nullptr, "mg", "measurement", true},
-    {"acceleration_z", "Acceleration Z", "acceleration_z", nullptr, "mg", "measurement", true},
+    {"acceleration_x", "Acceleration X", "acceleration_x", nullptr, "mg", "measurement", false, "mdi:axis-x-arrow"},
+    {"acceleration_y", "Acceleration Y", "acceleration_y", nullptr, "mg", "measurement", false, "mdi:axis-y-arrow"},
+    {"acceleration_z", "Acceleration Z", "acceleration_z", nullptr, "mg", "measurement", false, "mdi:axis-z-arrow"},
 };
 
 void ruuvi_apply_interval(BtDevice *d, long s) { static_cast<RuuviDevice *>(d)->set_publish_interval_s(s); }
@@ -267,6 +268,8 @@ void ruuvi_discovery(const AdapterDiscoveryConfig &cfg, const std::vector<BtAddr
         j.n("expire_after", 120);  // keine Werte mehr (Sensor leer, außer Reichweite): „nicht verfügbar“
         if (e.diagnostic)
           j.s("entity_category", "diagnostic");
+        if (e.icon != nullptr)
+          j.s("icon", e.icon);
         Json dev = ruuvi_device_block(cfg, node, mac, suffix);
         j.obj("device", dev);
         m.payload = j.str();

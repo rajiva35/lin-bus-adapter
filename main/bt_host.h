@@ -43,6 +43,8 @@ class BtLink {
  public:
   virtual ~BtLink() = default;
   virtual void set_events(BtLinkEvents *e) = 0;
+  // Zeilen für "status" bei Log-Stufe debug (z. B. Auslastung der Stack-Puffer); leer = nichts anzuzeigen. Nur aufrufen, solange der Stack läuft.
+  virtual std::string debug_info() { return std::string(); }
   virtual void stop() = 0;   // Stack beenden und seinen Heap freigeben (Verbindungen und Scan enden ohne weitere Ereignisse); nach stop() kein start() mehr
   virtual bool start() = 0;  // Stack starten und passiven Scan beginnen (Werbepakete über on_advert). false = nicht möglich.
   virtual bool connect(const BtAddr &peer) = 0;      // Aufbau beginnen, Ergebnis über on_connect_result; hält den Scan ggf. an und nimmt ihn danach wieder auf
@@ -99,6 +101,8 @@ class BtHost : public BtLinkEvents {
   // beenden: false, aber stopped() ist dann gesetzt, damit ein späterer Start (bt scan) unterbleibt. Bei true mit stopped() auf das Ende warten.
   bool request_shutdown();
   bool stopped() const { return stopped_.load(); }
+  // Debug-Zeilen des Stacks (siehe BtLink::debug_info); leer, wenn der Stack nicht läuft.
+  std::string link_debug_info() const { return started_.load() && link_ != nullptr ? link_->debug_info() : std::string(); }
   bool failed() const { return failed_.load(); }
   // Main-Loop, so oft wie möglich (mindestens alle 10 ms).
   void loop();

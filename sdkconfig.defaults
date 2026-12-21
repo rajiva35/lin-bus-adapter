@@ -42,6 +42,15 @@ CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
 CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
 CONFIG_BT_NIMBLE_ROLE_BROADCASTER=n
 
+# Bluetooth-Puffer verkleinert (Standard: MSYS_1 12 x 256, MSYS_2 24 x 320 Byte, Adv-Report-Flusskontrolle 100, Duplikat-Cache 100): zusammen etwa 5 bis 8 KB Heap
+# (Schätzung). Gewählt für passives Lauschen auf Ruuvi; Verbindungen (Kühler) brauchen mehr, dann erneut messen: "status" bei Log-Stufe debug zeigt je NimBLE-Pool die
+# kleinste freie Zahl seit dem Start. Faustregel: bleibt sie unter der Hälfte der Blöcke, den Wert wieder erhöhen. Flusskontrolle 50 ist das erlaubte Minimum, der
+# Duplikat-Cache ist ohne filter_duplicates (so scannt der Adapter) bedeutungslos. Namen gegen die Kconfig von ESP-IDF v5.5 geprüft.
+CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=8
+CONFIG_BT_NIMBLE_MSYS_2_BLOCK_COUNT=12
+CONFIG_BTDM_BLE_ADV_REPORT_FLOW_CTRL_NUM=50
+CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE=20
+
 # IRAM sparen: Der Bluetooth-Controller belegt auf dem ESP32 viel IRAM (docs/BT_DEVICES.md, Abschnitt 9). Der Adapter braucht den WLAN-Durchsatz nicht, der
 # durch die IRAM-Optimierungen des WLAN-Treibers entsteht; der Code kommt dann aus dem Flash. Und der Code wird auf Größe statt auf Debug übersetzt (-Os statt -Og).
 # Reicht das noch nicht: zusätzlich CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y, sonst LBA_BT_ENABLE=n.

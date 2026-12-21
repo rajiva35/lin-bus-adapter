@@ -210,6 +210,8 @@ void TrumaBridge::drain_tx_() {
         this->tx_.pop_front();
         this->disc_marker_ = false;
         this->disc_cursor_ = 0;
+        if (this->disc_hook_)
+          this->disc_hook_();
         continue;
       }
       const Msg &d = this->discovery_[this->disc_cursor_];

@@ -57,7 +57,7 @@ Je Sensor (Platz `<n>`) veröffentlicht das Gerät unter **`<base>/bt/ruuvi/<n>/
 ### Home Assistant
 
 Je belegtem Platz erscheint **ein eigenes Gerät „Ruuvi XXXX“** (XXXX = die letzten zwei Bytes der MAC, wie sie Ruuvi selbst benennt), verbunden mit dem Adapter und mit der Bluetooth-Adresse als Verbindung. Es hat
-zehn Entitäten: **Temperature**, **Humidity**, **Pressure**, **Battery** (Diagnose), **Signal strength** (Diagnose), **Movement counter** (Diagnose), **Acceleration X/Y/Z** (Diagnose, in mG) und den
+zehn Entitäten: **Temperature**, **Humidity**, **Pressure**, **Battery** (Diagnose), **Signal strength** (Diagnose), **Movement counter** (Diagnose), **Acceleration X/Y/Z** (in mG, mit Pfeil-Symbol je Achse) und den
 Binärsensor **Bus fault** (Problem, Diagnose). Im Gerät steht als Firmware die Version des Ruuvi-Treibers im Adapter. Die Sendeleistung und die Laufnummer gibt es nur in MQTT und RS485. Home Assistant zeigt Sensoren
 mit Einheit nicht im Logbuch („Aktivität“); dort erscheint beim Ruuvi nur **Bus fault**, wenn er wechselt. Ein Sensor, der 120 s lang keine Werte mehr liefert, wird in Home Assistant „nicht verfügbar“. Nicht belegte Plätze werden entfernt (leere retained Nachricht).
 

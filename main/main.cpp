@@ -60,6 +60,7 @@
 #include "config_nvs.h"
 #include "console_port.h"
 #include "debug_commands.h"
+#include "heap_mark.h"
 #include "log_persist.h"
 #include "lin_master.h"
 #include "lin_scheduled.h"
@@ -651,6 +652,9 @@ static void setup_bt_devices() {
     ESP_LOGE(TAG, LBA_T_MAIN_BT_STACK_FAIL);
 }
 
+// Heap-Marke je gesendeter Discovery-Gruppe (Debug): zeigt, wo das Heap-Minimum nach dem Verbinden entsteht.
+static void log_discovery_step(unsigned step, unsigned steps) { LBA_HEAP_MARK_STEP(TAG, LBA_T_HEAP_DISCOVERY, step, steps); }
+
 // MQTT der BT-Devices (Wurzel <base>/bt/<id>, Busfehler <base>/bt/<id>/bus_fault) und ihre Discovery (inaktive Geräte werden in Home Assistant entfernt).
 static void register_bt_mqtt(MasterMqtt *mq, const AdapterDiscoveryConfig &ac) {
   // aktive BT-Devices: Nachrichten erst beim Senden erzeugen; inaktive: nur die Entfernen-Nachrichten bleiben gespeichert
@@ -1131,6 +1135,7 @@ extern "C" void app_main(void) {
     bridge.set_clock_control(s_clock);
     if (ota_mqtt)
       bridge.set_adapter_commands(&s_adapter_cmds);
+    bridge.set_discovery_hook([]() { log_discovery_step(1, 1); });
     bridge.setup();
     s_set_info = [](const std::string &k, const std::string &v) { s_bridge->set_info(k, v); };
     listener = &bridge;
@@ -1143,6 +1148,7 @@ extern "C" void app_main(void) {
       bac.enabled = cfg.discovery_enabled;
       s_bt_mqtt_only = new MasterMqtt(&s_transport, bac);
       s_bt_mqtt_only->set_devices_only(true);
+      s_bt_mqtt_only->set_discovery_hook(log_discovery_step);
       register_bt_mqtt(s_bt_mqtt_only, bac);
       static MqttFanout fanout;
       fanout.add(&bridge);
@@ -1160,6 +1166,7 @@ extern "C" void app_main(void) {
     ac.bus_fault = true;  // globale Entität "LIN bus fault" (<base>/lin/bus_fault)
     ac.bt_bus_fault = !s_bt_devs.empty();  // globale Entität "BT bus fault" (<base>/bt/bus_fault), nur mit laufenden BT-Devices
     s_master_mqtt = new MasterMqtt(&s_transport, ac);
+    s_master_mqtt->set_discovery_hook(log_discovery_step);
     // aktive Geräte: Nachrichten erst beim Senden erzeugen; inaktive: nur die Entfernen-Nachrichten bleiben gespeichert
     if (ac.enabled)
       for_each_master_discovery_group(master_device_table(), s_master_boot_sel, [](bool active, DiscoveryGen g) { s_master_mqtt->add_discovery_group(active, std::move(g)); });
@@ -1364,7 +1371,13 @@ extern "C" void app_main(void) {
     char b[260];
     snprintf(b, sizeof(b), LBA_T_ST_MQTT_DEBUG, s_transport.outbox_peak_bytes(), (unsigned) s_transport.outbox_deferred(), (unsigned) s_transport.heap_deferred(),
              (unsigned) n, (unsigned) bytes, (unsigned) groups);
-    return b;
+    std::string out = b;
+    if (s_bt_host != nullptr) {  // Auslastung der NimBLE-Puffer (nur wenn der Stack läuft)
+      const std::string pools = s_bt_host->link_debug_info();
+      if (!pools.empty())
+        out += "\n" + pools;
+    }
+    return out;
   };
 
   s_debug.line_owners = []() { return master_line_owners(); };
