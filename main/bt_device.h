@@ -36,7 +36,9 @@ class BtConn {
 class BtLiveness {
  public:
   static constexpr uint32_t kStaleMs = 30000;
-  void start(uint32_t now_ms) {
+  // stale_ms: Frist des Geräts; Sensoren, die im Stand selten senden, brauchen mehr als den Standard
+  void start(uint32_t now_ms, uint32_t stale_ms = kStaleMs) {
+    stale_.store(stale_ms);
     start_.store(now_ms);
     seen_.store(false);
     started_.store(true);
@@ -50,11 +52,11 @@ class BtLiveness {
     if (!started_.load())
       return false;
     const uint32_t ref = seen_.load() ? last_.load() : start_.load();
-    return static_cast<uint32_t>(now_ms - ref) >= kStaleMs;
+    return static_cast<uint32_t>(now_ms - ref) >= stale_.load();
   }
 
  private:
-  std::atomic<uint32_t> start_{0}, last_{0};
+  std::atomic<uint32_t> start_{0}, last_{0}, stale_{kStaleMs};
   std::atomic<bool> seen_{false}, started_{false};
 };
 

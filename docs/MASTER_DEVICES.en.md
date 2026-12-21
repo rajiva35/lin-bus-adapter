@@ -85,8 +85,8 @@ Master devices run only when the adapter runs as **master**. If `dev.<id>` is se
 
 ## 5. Home Assistant
 
-The adapter reports **active** master devices only. For **inactive** devices it publishes **empty retained messages** on the entities' discovery topics at every connect
-(as with `ota.mqtt` off). This removes earlier created entities from Home Assistant. Every active device appears as its own HA device.
+The adapter reports **active** master devices only. When a device reported earlier is switched off, the adapter removes its entities with empty retained messages
+([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 7). Every active device appears as its own HA device.
 The device `dom_rc10` brings 13 entities, `alde_3020` 17, `alde_3030p` 14, `thet_t2000` 9, `thet_n4000` 13 and `dom_rm10` 9 (lists in [MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10).
 
 **MQTT topics:** A device that publishes values and accepts commands additionally inherits from `MqttDevice` (`main/master_device_mqtt.h`) and registers in its descriptor (`mqtt_of`). `MasterMqtt` creates

@@ -21,6 +21,7 @@ sensors. They run **in every role** (master or slave), also next to the one slav
 | Device | Identifier | Kind | RS485 | Chapter |
 |---|---|---|---|---|
 | Ruuvi sensors (up to 8) | `ruuvi` | passive | `Ca` 1 | [BT_RUUVI.en.md](BT_RUUVI.en.md) |
+| Tire pressure sensors (up to 8) | `tpms` | passive | `Ca` 2 | [BT_TPMS.en.md](BT_TPMS.en.md) |
 
 ## 1. Switching a BT device on
 
@@ -82,7 +83,7 @@ bt list <id>           one device, plus per MAC: connection, signal, last advert
 bt scan [seconds]      search for BLE devices nearby (default 8 s, 1..30)
 ```
 
-**Memory of the Bluetooth stack:** it uses about 43 to 45 KB of heap. The buffers in `sdkconfig.defaults` are reduced for passive listening (Ruuvi): NimBLE MSYS_1 8 and MSYS_2 12 blocks, advertising-report flow control 50, duplicate cache 20. At log level `debug`, `status` shows the smallest free count since start for each NimBLE buffer (`NimBLE msys_2: smallest free count 11 of 12`). If it stays below half of the blocks, raise the value in `sdkconfig.defaults` again. **Devices with a connection (cooler) need more: measure again for them.**
+**Memory of the Bluetooth stack:** it uses about 38 KB of heap (measured with passive listening). The buffers in `sdkconfig.defaults` are reduced for passive listening (Ruuvi): NimBLE MSYS_1 8 and MSYS_2 12 blocks, advertising-report flow control 50, duplicate cache 20. At log level `debug`, `status` shows the smallest free count since start for each NimBLE buffer (`NimBLE msys_2: smallest free count 11 of 12`). If it stays below half of the blocks, raise the value in `sdkconfig.defaults` again. **Devices with a connection (cooler) need more: measure again for them.**
 
 `cfg list` marks BT devices behind the switch: `(BT device, passive: reads advertisements)` or `(BT device, connects)`; `status` shows a line `Bluetooth: …` with the state of the stack, the active devices and the connection slots in use.
 

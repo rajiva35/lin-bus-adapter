@@ -174,13 +174,9 @@ lin-bus-adapter weitergibt, muss die Hinweise ohnehin stehen lassen (siehe [Lize
 
 ## Danksagungen
 
-Ein herzliches Dankeschön gilt **Fabian Schmidt**, dessen herausragende Arbeit am originalen [esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox)-Repository
-überhaupt erst alles möglich gemacht hat. Dieses Projekt portiert seine Arbeit von ESPHome auf reines ESP-IDF, und ohne sein Engagement und seine
-Fachkenntnis wäre nichts davon entstanden. Danke, Fabian!
+Ein herzliches Dankeschön gilt **Fabian Schmidt**, dessen herausragende Arbeit am originalen [esphome-truma_inetbox](https://github.com/Fabian-Schmidt/esphome-truma_inetbox)-Repository die CP Plus Emulation überhaupt erst möglich gemacht hat. Dieses Projekt portiert seine Arbeit von ESPHome auf reines ESP-IDF, Danke, Fabian!
 
-Ein besonderes Dankeschön gilt auch **Roland Zänger**, von dessen [esphome-truma](https://github.com/havanti/esphome-truma) Fork der /components/truma_inetbox Teil in diesem Projekt hier direkt abgeleitet ist. Der Truma Core aus seinem Repository kann über das Shellscript update-external.sh aktuell gehalten werden.
-
-Dieses Projekt baut außerdem, wie auch der [Fork](https://github.com/havanti/esphome-truma) von dem der Truma Teil abstammt, auf der Vorarbeit des **WomoLIN-Projekts**, von **Daniel Fett (inetbox.py)** sowie **mc0110s inetbox2mqtt** auf.
+Ein Dankeschön gilt auch **Roland Zänger**, von dessen [esphome-truma](https://github.com/havanti/esphome-truma) Fork der /components/truma_inetbox Teil und ein paar andere Teile in diesem Projekt hier abgeleitet sind. Der Truma Core aus seinem Repository kann über das Shellscript update-external.sh aktuell gehalten werden. Dieses Projekt baut außerdem auf der Vorarbeit des **WomoLIN-Projekts**, von **Daniel Fett (inetbox.py)** sowie **mc0110s inetbox2mqtt** auf.
 
 Für den Dometic-CI-Bus danken wir dem Projekt **Morett85/esphome-dometic-cibus** (siehe [CIBUS_DOMETIC.md](docs/CIBUS_DOMETIC.md)).
 

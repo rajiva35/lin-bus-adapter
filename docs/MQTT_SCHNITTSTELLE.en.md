@@ -280,7 +280,7 @@ Active if *Send Home Assistant MQTT discovery* is enabled in `menuconfig` (defau
 * **Master operation:** the **adapter device** (`info/role`, `info/ip`, `info/wifi_rssi`, `info/uptime`, additionally `lin/bus_fault`) is created in both roles, even if no master device
   exists yet. In master operation the adapter subscribes to `<discovery-prefix>/status` for this and resends after every (re)connect and on Home Assistant's
   "online" message: first `<base>/status`, then the discovery, then the `info/…` values. The **Truma** entities exist only in slave operation **and only with `dev.inetbox` switched on** ([SLAVE_DEVICES.en.md](SLAVE_DEVICES.en.md)); the entities
-  of master devices (e.g. Dometic) are added together with the devices: only **active** devices (`dev.<id>`) are reported, for inactive ones the adapter sends empty retained discovery messages at every connect, which remove entities created earlier ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 5).
+  of master devices (e.g. Dometic) are added together with the devices: only **active** devices (`dev.<id>`) are reported, devices reported earlier and now inactive are removed with empty retained discovery messages ([MASTER_DEVICES.en.md](MASTER_DEVICES.en.md), section 5).
 * **Availability:** `<base>/status` (`online`/`offline`) applies to all devices; the Alde observers additionally have their own `availability` (section 11).
 * **Unknown values:** numeric sensors and climate actual temperatures have a `value_template` that displays the payload `unknown` as "unknown".
 * **Resending:** after every (re)connect and when Home Assistant sends its "online" message on `<discovery-prefix>/status`.
@@ -317,6 +317,10 @@ bridge restarted.
 
 Note on display: the climate entities show the target as "unknown" while the respective heater/air conditioner is switched off (target `0` or `15`); this matches
 the behaviour of the ESPHome climate entities.
+
+**Remove only what was published:** the adapter remembers in NVS for which discovery topics it sent content and sends a removal only for those (device switched off, slot freed). A topic is forgotten only after the
+broker has confirmed the removal. Without a stored state (first start with this function, erased flash) it sends all removals once. If those do not reach the broker after an erased flash, entries of devices
+that are off stay; you can delete them in Home Assistant. At log level `debug`, `status` shows the number of remembered entries and of skipped removals.
 
 ## 8. Examples
 

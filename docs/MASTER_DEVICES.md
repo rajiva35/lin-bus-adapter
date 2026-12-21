@@ -85,8 +85,8 @@ Bus-Prüfung abgelehnt), zeigt `master list` `an, nicht gestartet (Adapter läuf
 
 ## 5. Home Assistant
 
-Der Adapter meldet **nur aktive** Master-Devices. Für **inaktive** Geräte veröffentlicht er bei jedem Verbinden **leere retained Nachrichten** auf den Discovery-Topics
-der Entitäten (wie bei `ota.mqtt` aus). So verschwinden früher angelegte Entitäten aus Home Assistant. Jedes aktive Gerät erscheint als eigenes HA-Gerät.
+Der Adapter meldet **nur aktive** Master-Devices. Wird ein früher gemeldetes Gerät ausgeschaltet, löscht er dessen Entitäten mit leeren retained Nachrichten
+([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 7). Jedes aktive Gerät erscheint als eigenes HA-Gerät.
 Das Gerät `dom_rc10` bringt 13 Entitäten mit, `alde_3020` 17, `alde_3030p` 14, `thet_t2000` 9, `thet_n4000` 13 und `dom_rm10` 9 (Listen in [MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10).
 
 **MQTT-Topics:** Ein Gerät, das Werte veröffentlicht und Befehle annimmt, erbt zusätzlich von `MqttDevice` (`main/master_device_mqtt.h`) und meldet sich im Descriptor (`mqtt_of`). `MasterMqtt` legt

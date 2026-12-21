@@ -21,6 +21,7 @@ Welche BT-Devices die Firmware kennt, zeigt `bt list`. Jedes Gerät hat ein eige
 | Gerät | Kennung | Art | RS485 | Kapitel |
 |---|---|---|---|---|
 | Ruuvi-Sensoren (bis 8) | `ruuvi` | passiv | `Ca` 1 | [BT_RUUVI.md](BT_RUUVI.md) |
+| Reifendrucksensoren (bis 8) | `tpms` | passiv | `Ca` 2 | [BT_TPMS.md](BT_TPMS.md) |
 
 ## 1. BT-Device einschalten
 
@@ -82,7 +83,7 @@ bt list <id>           ein Gerät, dazu je MAC: Verbindung, Signal, letztes Werb
 bt scan [Sekunden]     BLE-Geräte in der Umgebung suchen (Vorgabe 8 s, 1..30)
 ```
 
-**Speicher des Bluetooth-Stacks:** Er belegt etwa 43 bis 45 KB Heap. Die Puffer sind in `sdkconfig.defaults` auf passives Lauschen (Ruuvi) verkleinert (NimBLE MSYS_1 8 und MSYS_2 12 Blöcke, Adv-Report-Flusskontrolle 50, Duplikat-Cache 20). `status` zeigt bei Log-Stufe `debug` je NimBLE-Puffer die kleinste freie Zahl seit dem Start (`NimBLE msys_2: kleinste freie Zahl 11 von 12`). Bleibt sie unter der Hälfte der Blöcke, den Wert in `sdkconfig.defaults` wieder erhöhen. **Geräte mit Verbindung (Kühler) brauchen mehr: dort erneut messen.**
+**Speicher des Bluetooth-Stacks:** Er belegt etwa 38 KB Heap (gemessen mit passivem Lauschen). Die Puffer sind in `sdkconfig.defaults` auf passives Lauschen (Ruuvi) verkleinert (NimBLE MSYS_1 8 und MSYS_2 12 Blöcke, Adv-Report-Flusskontrolle 50, Duplikat-Cache 20). `status` zeigt bei Log-Stufe `debug` je NimBLE-Puffer die kleinste freie Zahl seit dem Start (`NimBLE msys_2: kleinste freie Zahl 11 von 12`). Bleibt sie unter der Hälfte der Blöcke, den Wert in `sdkconfig.defaults` wieder erhöhen. **Geräte mit Verbindung (Kühler) brauchen mehr: dort erneut messen.**
 
 `cfg list` kennzeichnet BT-Geräte hinter dem Schalter: `(BT-Gerät, passiv: liest Werbepakete)` oder `(BT-Gerät, verbindet sich)`; `status` zeigt eine Zeile `Bluetooth: …` mit dem Zustand des Stacks, den aktiven Geräten und den belegten Verbindungsplätzen.
 

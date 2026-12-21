@@ -6,11 +6,12 @@
 #include "bt_devices.h"
 
 #include "ruuvi.h"
+#include "tpms.h"
 
 namespace lin_bus_adapter {
 
 const BtTable &bt_device_table() {
-  static const BtTable table = {&ruuvi_descriptor()};
+  static const BtTable table = {&ruuvi_descriptor(), &tpms_descriptor()};
   return table;
 }
 

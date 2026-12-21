@@ -37,6 +37,8 @@ main/                         Wi-Fi, SNTP, esp-mqtt, MQTT bridge, Home Assistant
   bt_types.*, bt_device.h, bt_registry.*, bt_devices.*   BT devices (third category, [BT_DEVICES.en.md](BT_DEVICES.en.md)): MAC, interface `BtDevice`, descriptor, keys, guards, selection, table
   bt_host.*, bt_nimble.*, bt_commands.*                   BT host (scan, connections, backoff) behind `BtLink`, NimBLE binding (ESP-IDF only), console `bt`
   ruuvi.*, ruuvi_proto.*                                  BT device `ruuvi` ([BT_RUUVI.en.md](BT_RUUVI.en.md)): decoding of the Ruuvi advertisements (format 5 and 3), slots, `Ca`, MQTT, discovery
+  tpms.*, tpms_proto.*                                    BT device `tpms` ([BT_TPMS.en.md](BT_TPMS.en.md)): three tire pressure formats, slots, `Ca`, MQTT, discovery
+  discovery_memory*.*                                     discovery memory: removals only for what was published (transport between senders and MQTT client)
   lin_observer.*, lin_observer_port.cpp                observer: byte tap -> ring buffer -> parser -> log lines and frame sink; reader task without a slave device, with a response branch for the debug slave (`lin_responder_rx_start`)
   (components/lin_slave) lin_responder.*             debug slave: detect header (break, sync, PID), fixed responses with checksum, echo check; pure logic (host-tested)
   master_device_mqtt.h        `MqttDevice`: MQTT interface of a master device (publish values, accept commands), generic

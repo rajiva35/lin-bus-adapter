@@ -46,6 +46,8 @@ class MqttTransport {
   // Nicht blockierend. Rückgabe false = nicht angenommen (dann später erneut versuchen).
   virtual bool publish(const std::string &topic, const std::string &payload, int qos, bool retain) = 0;
   virtual bool subscribe(const std::string &topic, int qos) = 0;
+  // Noch nicht bestätigte Bytes (Outbox); 0 = alles beim Broker.
+  virtual int pending_bytes() const { return 0; }
 };
 
 }  // namespace lin_bus_adapter

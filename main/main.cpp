@@ -60,6 +60,7 @@
 #include "config_nvs.h"
 #include "console_port.h"
 #include "debug_commands.h"
+#include "discovery_memory_nvs.h"
 #include "heap_mark.h"
 #include "log_persist.h"
 #include "lin_master.h"
@@ -176,6 +177,9 @@ static lin::ScheduledFrame *s_rep[DebugContext::kRepeatSlots] = {};  // "lin rep
 static NvsConfigStore s_cfg_store;
 static Config *s_cfg = nullptr;  // Laufzeit-Konfiguration (NVS), siehe config.h
 static EspMqttTransport s_transport;
+// Die Sender veröffentlichen über s_mqtt: es lässt Discovery-Löschungen nur für früher Veröffentlichtes durch.
+static NvsDiscoveryStore s_disc_store;
+static DiscoveryMemory s_mqtt(&s_transport, &s_disc_store, CONFIG_LBA_HA_DISCOVERY_PREFIX);
 static NetControl *s_net = nullptr;          // WLAN/MQTT zur Laufzeit ein/aus (wifi.enable), siehe net_control.h
 static MqttListener *s_mqtt_listener = nullptr;
 static std::string s_mqtt_base_topic;
@@ -733,6 +737,8 @@ static void main_loop_task(void *) {
     if (s_bt_mqtt_only != nullptr)
       s_bt_mqtt_only->loop();  // Slave mit iNet Box: MQTT der BT-Devices (die TrumaBridge macht den Rest)
 
+    s_mqtt.tick(now);
+
     if (s_obs_on)
       s_obs.loop((uint32_t) esp_timer_get_time());  // Observer: Bytes auswerten, Frame-Zeilen ausgeben (Zeitbasis wie der Abgriff)
 
@@ -1128,7 +1134,7 @@ extern "C" void app_main(void) {
   cfg.bt_bus_fault = !s_bt_devs.empty();
   MqttListener *listener = nullptr;
   if (s_slave_inetbox) {
-    static TrumaBridge bridge(s_app, &s_transport, cfg);
+    static TrumaBridge bridge(s_app, &s_mqtt, cfg);
     s_bridge = &bridge;
     if (const SlaveDeviceDesc *sd = s_slave_boot_sel.active_device(); sd != nullptr && sd->rs485_id != 0)
       s_rs485_slaves.push_back({sd->rs485_id, bridge.rs485()});  // #:CS, vor dem Start des RS485-Ports
@@ -1146,7 +1152,7 @@ extern "C" void app_main(void) {
       bac.node_id = cfg.node_id;
       bac.device_name = cfg.device_name;
       bac.enabled = cfg.discovery_enabled;
-      s_bt_mqtt_only = new MasterMqtt(&s_transport, bac);
+      s_bt_mqtt_only = new MasterMqtt(&s_mqtt, bac);
       s_bt_mqtt_only->set_devices_only(true);
       s_bt_mqtt_only->set_discovery_hook(log_discovery_step);
       register_bt_mqtt(s_bt_mqtt_only, bac);
@@ -1165,7 +1171,7 @@ extern "C" void app_main(void) {
     ac.ota_mqtt = ota_mqtt;
     ac.bus_fault = true;  // globale Entität "LIN bus fault" (<base>/lin/bus_fault)
     ac.bt_bus_fault = !s_bt_devs.empty();  // globale Entität "BT bus fault" (<base>/bt/bus_fault), nur mit laufenden BT-Devices
-    s_master_mqtt = new MasterMqtt(&s_transport, ac);
+    s_master_mqtt = new MasterMqtt(&s_mqtt, ac);
     s_master_mqtt->set_discovery_hook(log_discovery_step);
     // aktive Geräte: Nachrichten erst beim Senden erzeugen; inaktive: nur die Entfernen-Nachrichten bleiben gespeichert
     if (ac.enabled)
@@ -1372,6 +1378,10 @@ extern "C" void app_main(void) {
     snprintf(b, sizeof(b), LBA_T_ST_MQTT_DEBUG, s_transport.outbox_peak_bytes(), (unsigned) s_transport.outbox_deferred(), (unsigned) s_transport.heap_deferred(),
              (unsigned) n, (unsigned) bytes, (unsigned) groups);
     std::string out = b;
+    char dm[120];
+    snprintf(dm, sizeof(dm), LBA_T_ST_DISC_MEMORY, (unsigned) s_mqtt.size(), (unsigned) s_mqtt.skipped());
+    out += '\n';
+    out += dm;
     if (s_bt_host != nullptr) {  // Auslastung der NimBLE-Puffer (nur wenn der Stack läuft)
       const std::string pools = s_bt_host->link_debug_info();
       if (!pools.empty())

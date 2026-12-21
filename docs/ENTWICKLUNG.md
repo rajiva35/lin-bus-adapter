@@ -37,6 +37,8 @@ main/                         WLAN, SNTP, esp-mqtt, MQTT-Bridge, Home-Assistant-
   bt_types.*, bt_device.h, bt_registry.*, bt_devices.*   BT-Devices (dritte Kategorie, [BT_DEVICES.md](BT_DEVICES.md)): MAC, Schnittstelle `BtDevice`, Descriptor, Schlüssel, Wächter, Auswahl, Tabelle
   bt_host.*, bt_nimble.*, bt_commands.*                   BT-Host (Scan, Verbindungen, Backoff) hinter `BtLink`, NimBLE-Anbindung (nur ESP-IDF), Konsole `bt`
   ruuvi.*, ruuvi_proto.*                                  BT-Device `ruuvi` ([BT_RUUVI.md](BT_RUUVI.md)): Dekodierung der Ruuvi-Werbepakete (Format 5 und 3), Plätze, `Ca`, MQTT, Discovery
+  tpms.*, tpms_proto.*                                    BT-Device `tpms` ([BT_TPMS.md](BT_TPMS.md)): drei Reifendruck-Formate, Plätze, `Ca`, MQTT, Discovery
+  discovery_memory*.*                                     Discovery-Merker: Löschnachrichten nur für früher Veröffentlichtes (Transport zwischen Sendern und MQTT-Client)
   lin_observer.*, lin_observer_port.cpp                Observer: Byte-Abgriff -> Ringpuffer -> Parser -> Log-Zeilen und Frame-Sink; Lese-Task ohne Slave-Gerät, mit Antwort-Zweig für den Debug-Slave (`lin_responder_rx_start`)
   (components/lin_slave) lin_responder.*             Debug-Slave: Header erkennen (Break, Sync, PID), feste Antworten mit Prüfsumme, Echo-Prüfung; reine Logik (host-getestet)
   master_device_mqtt.h        `MqttDevice`: MQTT-Schnittstelle eines Master-Geräts (Werte veröffentlichen, Befehle annehmen), allgemein

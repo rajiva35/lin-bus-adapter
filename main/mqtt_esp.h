@@ -32,6 +32,7 @@ class EspMqttTransport : public MqttTransport {
   void stop();
 
   bool connected() const override { return this->connected_; }
+  int pending_bytes() const override;
   bool publish(const std::string &topic, const std::string &payload, int qos, bool retain) override;
   bool subscribe(const std::string &topic, int qos) override;
   // Für "status" (Debug): größte Outbox seit dem Start des Clients in Byte, und wie oft publish() wegen voller Outbox abgewiesen hat.
@@ -44,7 +45,7 @@ class EspMqttTransport : public MqttTransport {
   static void retry_cb_(void *arg);  // esp_timer-Task: Client nach abgelehnter Anmeldung beenden und später neu starten
   void open_locked_();                // legt den Client an und startet ihn (mu_ gehalten)
   void close_locked_();               // beendet und zerstört den Client (mu_ gehalten)
-  std::mutex mu_;  // schützt client_ gegen stop() während publish()/subscribe()
+  mutable std::mutex mu_;  // schützt client_ gegen stop() während publish()/subscribe()
   esp_mqtt_client_handle_t client_{nullptr};
   MqttListener *listener_{nullptr};
   std::atomic<bool> connected_{false};

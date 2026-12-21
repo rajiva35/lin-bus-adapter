@@ -144,6 +144,13 @@ bool EspMqttTransport::publish(const std::string &topic, const std::string &payl
   return id >= 0;
 }
 
+int EspMqttTransport::pending_bytes() const {
+  std::unique_lock<std::mutex> lock(this->mu_, std::try_to_lock);
+  if (!lock.owns_lock() || !this->connected_ || this->client_ == nullptr)
+    return 1;  // unbekannt: nicht als „alles bestätigt“ werten
+  return esp_mqtt_client_get_outbox_size(this->client_);
+}
+
 bool EspMqttTransport::subscribe(const std::string &topic, int qos) {
   std::unique_lock<std::mutex> lock(this->mu_, std::try_to_lock);
   if (!lock.owns_lock() || !this->connected_ || this->client_ == nullptr)
