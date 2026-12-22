@@ -8,7 +8,7 @@ While the adapter is connected, an app probably cannot connect.
 > **Testing without a cool box:** with the [simulator](COOLER_SIM.en.md) on a second adapter board.
 > Whether the box answers without pairing and how much heap the connection costs is open. Feedback with `status` and `bt list` is welcome.
 
-| | C44 | C69 |
+| | C44 | C69, C96 |
 |---|---|---|
 | Identifier | `cooler_c44` | `cooler_c69` |
 | Switch | `dev.cooler_c44` | `dev.cooler_c69` |

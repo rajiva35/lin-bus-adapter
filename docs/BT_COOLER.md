@@ -8,7 +8,7 @@ Solange der Adapter verbunden ist, kann sich eine App vermutlich nicht verbinden
 > **Ohne Kühlbox testen:** mit dem [Simulator](COOLER_SIM.md) auf einem zweiten Adapter-Board.
 > Ob die Box ohne Pairing antwortet und wie viel Heap die Verbindung kostet, ist offen. Rückmeldungen mit `status` und `bt list` sind willkommen.
 
-| | C44 | C69 |
+| | C44 | C69, C96 |
 |---|---|---|
 | Kennung | `cooler_c44` | `cooler_c69` |
 | Schalter | `dev.cooler_c44` | `dev.cooler_c69` |
