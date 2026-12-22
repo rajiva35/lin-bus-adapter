@@ -48,6 +48,8 @@ class MqttTransport {
   virtual bool subscribe(const std::string &topic, int qos) = 0;
   // Noch nicht bestätigte Bytes (Outbox); 0 = alles beim Broker.
   virtual int pending_bytes() const { return 0; }
+  // false: eine Discovery-Löschung für dieses Topic würde nie gesendet, der Aufrufer braucht sie nicht aufzuheben.
+  virtual bool removal_needed(const std::string &) { return true; }
 };
 
 }  // namespace lin_bus_adapter

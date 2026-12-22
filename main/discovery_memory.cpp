@@ -33,6 +33,15 @@ void DiscoveryMemory::load_() {
   initialized_ = true;
 }
 
+bool DiscoveryMemory::removal_needed(const std::string &topic) {
+  std::lock_guard<std::mutex> l(mu_);
+  load_();
+  if (!initialized_ || overflow_ || std::binary_search(known_.begin(), known_.end(), fnv1a(topic)))
+    return true;
+  skipped_++;
+  return false;
+}
+
 bool DiscoveryMemory::publish(const std::string &topic, const std::string &payload, int qos, bool retain) {
   static const std::string kSuffix = "/config";
   const bool discovery = topic.size() > prefix_.size() + kSuffix.size() && topic.compare(0, prefix_.size(), prefix_) == 0 &&

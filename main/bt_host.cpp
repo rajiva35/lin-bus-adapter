@@ -251,6 +251,8 @@ void BtHost::schedule(uint32_t now) {
       continue;
     if (!p.seen || static_cast<uint32_t>(now - p.seen_ms) > kSeenMaxAgeMs)
       continue;  // das Gerät wirbt nicht (ausgeschaltet, außer Reichweite oder schon verbunden)
+    if (gate_ && !gate_())
+      return;  // kein Fehlversuch: beim nächsten Durchlauf erneut
     p.state = PeerState::CONNECTING;
     p.since_ms = now;
     if (!link_->connect(p.addr))

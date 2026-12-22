@@ -166,6 +166,8 @@
 #define LBA_T_CC_DEV_BOTH " (master and slave device)"
 #define LBA_T_CC_DEV_BT_PASSIVE " (BT device, passive: reads advertisements)"
 #define LBA_T_CC_DEV_BT_ACTIVE " (BT device, connects)"
+#define LBA_T_CFG_H_COOLER_POLL "Cooler: seconds between status requests, 2..300 (takes effect after reboot)"
+#define LBA_T_BT_HEAP_WAIT "Bluetooth: connection postponed, not enough heap (free %u, largest block %u bytes)"
 #define LBA_T_CFG_H_TPMS_INTERVAL "TPMS: minimum seconds between new values per sensor in MQTT, 1..3600 (takes effect after reboot)"
 #define LBA_T_CFG_H_RUUVI_INTERVAL "Ruuvi: minimum seconds between new values per sensor in MQTT, 1..3600 (the sensors send about every second; takes effect after reboot)"
 #define LBA_T_BT_LIST_SETTING "  setting: %s = %ld (takes effect after reboot)"

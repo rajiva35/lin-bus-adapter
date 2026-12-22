@@ -17,10 +17,10 @@ void MasterMqtt::add_discovery_source(DiscoveryGen gen) {
   gen(cfg_, &v);
   bool content = false;
   for (const DiscoveryMessage &m : v) {
-    if (m.payload.empty())
-      discovery_.add(m);  // Entfernen-Nachricht: klein, bleibt gespeichert
-    else
+    if (!m.payload.empty())
       content = true;
+    else if (transport_->removal_needed(m.topic))
+      discovery_.add(m);  // Entfernen-Nachricht: bleibt nur gespeichert, wenn sie auch gesendet wird
   }
   discovery_.finish();
   if (content)
@@ -36,7 +36,8 @@ void MasterMqtt::add_discovery_group(bool active, DiscoveryGen gen) {
   gen(cfg_, &v);
   for (DiscoveryMessage &m : v) {
     std::string().swap(m.payload);  // inaktiv: nur Entfernen
-    discovery_.add(m);
+    if (transport_->removal_needed(m.topic))
+      discovery_.add(m);
   }
   discovery_.finish();
 }

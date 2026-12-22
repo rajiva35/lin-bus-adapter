@@ -604,6 +604,24 @@ static void run_on_net_worker(const std::function<void()> &fn) {
 // ---- BT-Devices ----------------------------------------------------------------------------------------------------------
 static uint32_t bt_now_ms() { return (uint32_t) (esp_timer_get_time() / 1000); }
 
+// Eine BT-Verbindung nur aufbauen, wenn danach noch Luft ist. Die Warnung höchstens einmal je Minute.
+static bool bt_heap_allows_connect() {
+  if (bt_now_ms() < BtHost::kConnectHoldoffMs)
+    return false;
+  const unsigned free_b = (unsigned) esp_get_free_heap_size();
+  const unsigned block = (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT);
+  if (free_b >= BtHost::kConnectMinFreeHeap && block >= BtHost::kConnectMinBlock)
+    return true;
+  static uint32_t last_ms = 0;
+  const uint32_t now = bt_now_ms();
+  if (last_ms == 0 || now - last_ms >= 60000) {
+    last_ms = now;
+    ESP_LOGW(TAG, LBA_T_BT_HEAP_WAIT, free_b, block);
+  }
+  return false;
+}
+
+
 static BtCfgView bt_cfg_view() {  // aktueller (RAM-)Stand der Konfiguration
   BtCfgView v;
   v.enabled = [](const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(bt_enable_key(id)); };
@@ -632,6 +650,7 @@ static void setup_bt_devices() {
   if (link == nullptr)
     return;
   s_bt_host = new BtHost(link, bt_now_ms, s_bt_max_conn);
+  s_bt_host->set_connect_gate(bt_heap_allows_connect);
   for (const BtPick &p : s_bt_boot_sel.picks) {
     if (!p.enabled)
       continue;

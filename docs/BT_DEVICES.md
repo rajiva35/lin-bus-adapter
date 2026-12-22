@@ -22,6 +22,8 @@ Welche BT-Devices die Firmware kennt, zeigt `bt list`. Jedes Gerät hat ein eige
 |---|---|---|---|---|
 | Ruuvi-Sensoren (bis 8) | `ruuvi` | passiv | `Ca` 1 | [BT_RUUVI.md](BT_RUUVI.md) |
 | Reifendrucksensoren (bis 8) | `tpms` | passiv | `Ca` 2 | [BT_TPMS.md](BT_TPMS.md) |
+| Truma Cooler C44 | `cooler_c44` | verbunden | `CA` 1 | [BT_COOLER.md](BT_COOLER.md) |
+| Truma Cooler C69 | `cooler_c69` | verbunden | `CA` 2 | [BT_COOLER.md](BT_COOLER.md) |
 
 ## 1. BT-Device einschalten
 

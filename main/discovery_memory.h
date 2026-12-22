@@ -38,6 +38,7 @@ class DiscoveryMemory : public MqttTransport {
   bool subscribe(const std::string &topic, int qos) override { return inner_->subscribe(topic, qos); }
   bool publish(const std::string &topic, const std::string &payload, int qos, bool retain) override;
   int pending_bytes() const override { return inner_->pending_bytes(); }
+  bool removal_needed(const std::string &topic) override;  // zählt jedes false als ausgelassene Löschung
 
   // Aus der Main-Loop: Bestätigungen abwarten und speichern.
   void tick(uint32_t now_ms);

@@ -87,6 +87,15 @@ class BtHost : public BtLinkEvents {
 
   BtHost(BtLink *link, std::function<uint32_t()> now_ms, size_t max_conn);
 
+  // Sperre vor jedem Verbindungsaufbau (z. B. zu wenig Heap): false = jetzt nicht, später erneut. Vor start() setzen, Aufruf aus loop().
+  void set_connect_gate(std::function<bool()> g) { gate_ = std::move(g); }
+  // Mindest-Heap für einen Aufbau; darunter hält MQTT schon bald Nachrichten zurück (kMqttMinFreeHeapBytes = 10240).
+  static constexpr uint32_t kConnectMinFreeHeap = 20480;
+  static constexpr uint32_t kConnectMinBlock = 8192;
+  // Erste Verbindung erst nach dieser Laufzeit: vorher haben WLAN und MQTT ihren Speicher noch nicht belegt. Stürzt der Adapter beim Verbinden ab,
+  // bleibt so nach jedem Start Zeit, das Gerät an der Konsole auszuschalten.
+  static constexpr uint32_t kConnectHoldoffMs = 30000;
+
   // Ein aktives BT-Device anmelden (vor start()). dev gehört dem Aufrufer. macs: die MACs aus der Konfiguration.
   void add(BtDevice *dev, const BtDeviceDesc *desc, const std::vector<BtAddr> &macs);
   // Stack starten (einmal; weitere Aufrufe tun nichts). Gibt zurück, ob der Stack läuft. Ein Fehler wird gemerkt (failed()), die Geräte bleiben angemeldet und
@@ -126,6 +135,7 @@ class BtHost : public BtLinkEvents {
     BtDevice *dev;
     const BtDeviceDesc *desc;
   };
+  std::function<bool()> gate_;
   struct Peer;
   class Conn : public BtConn {
    public:

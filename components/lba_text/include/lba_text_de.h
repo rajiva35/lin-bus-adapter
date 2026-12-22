@@ -166,6 +166,8 @@
 #define LBA_T_CC_DEV_BOTH " (Master- und Slave-Gerät)"
 #define LBA_T_CC_DEV_BT_PASSIVE " (BT-Gerät, passiv: liest Werbepakete)"
 #define LBA_T_CC_DEV_BT_ACTIVE " (BT-Gerät, verbindet sich)"
+#define LBA_T_CFG_H_COOLER_POLL "Kühlbox: Abstand der Statusabfragen in Sekunden, 2..300 (wirkt nach Neustart)"
+#define LBA_T_BT_HEAP_WAIT "Bluetooth: Verbindung zurückgestellt, zu wenig Heap (frei %u, größter Block %u Byte)"
 #define LBA_T_CFG_H_TPMS_INTERVAL "TPMS: Mindestabstand in Sekunden zwischen neuen Werten je Sensor in MQTT, 1..3600 (wirkt nach Neustart)"
 #define LBA_T_CFG_H_RUUVI_INTERVAL "Ruuvi: Mindestabstand in Sekunden zwischen neuen Werten je Sensor in MQTT, 1..3600 (die Sensoren senden etwa jede Sekunde; wirkt nach Neustart)"
 #define LBA_T_BT_LIST_SETTING "  Einstellung: %s = %ld (wirkt nach Neustart)"

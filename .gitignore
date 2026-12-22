@@ -51,3 +51,4 @@ host_test/
 
 # Own files (nicht Teil der Firmware)
 tools/update-external.sh
+tools/cooler_sim/
