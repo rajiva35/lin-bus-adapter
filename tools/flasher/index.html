@@ -237,7 +237,7 @@
       try { button.manifest = manifest; } catch (e) { /* attribute above is enough */ }
 
       // Show the version this page will flash (from the manifest).
-      fetch(manifest)
+      fetch(manifest, { cache: 'no-store' })
         .then(r => r.json())
         .then(m => document.querySelectorAll('.fwv, #fw-version, #fw-version-de')
           .forEach(el => { el.textContent = m.version || el.textContent; }))
