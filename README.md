@@ -44,6 +44,13 @@ Es gibt bereits Projekte rund um den LIN-Bus (CI-Bus) im Wohnmobil. Dieser Adapt
    und das Projekt steht unter der GPL-3.0.
 5. **Ohne WLAN im Fahrzeug.** Die **RS485-Schnittstelle** erlaubt den Betrieb ganz ohne Funk, z. B. an [einer smarten Campersteuerung](https://www.youtube.com/playlist?list=PLrGgUeY3h1xnA26SwvqqZK6iFlogwYIBd) oder einem Teltonika-Router. WLAN wird nur noch für OTA-Updates gebraucht
    und lässt sich dafür über RS485 ein- und ausschalten.
+<br/><br/>
+> [!TIP]
+> ### 📋 Geräteübersicht
+> Welche Master-, Slave- und BT-Devices die Firmware unterstützt, steht in den Tabellen der Doku-Dateien
+> [MASTER_DEVICES.md](docs/MASTER_DEVICES.md), [SLAVE_DEVICES.md](docs/SLAVE_DEVICES.md) und
+> [BT_DEVICES.md](docs/BT_DEVICES.md)<br/>
+> Die aktuelle Liste zeigt auch `master list`, `slave list` und `bt list` in der USB-Konsole.
 
 ---
 

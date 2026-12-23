@@ -45,6 +45,13 @@ There are already projects around the LIN bus (CI bus) in motorhomes. This adapt
 4. **Open to the community.** The concept invites extensions. The [master howto](docs/MASTER_HOWTO.en.md) and the [slave howto](docs/SLAVE_HOWTO.en.md) show step by step how to get to your own master or slave device,
    and the project is published under the GPL-3.0.
 5. **No Wi-Fi in the vehicle.** The **RS485 interface** allows operation entirely without radio, e.g. on a [smart camper controller](https://www.youtube.com/playlist?list=PLrGgUeY3h1xnA26SwvqqZK6iFlogwYIBd) or a Teltonika router. Wi-Fi is then needed only for OTA updates and can be switched on and off over RS485 for that purpose.
+<br/><br/>
+> [!TIP]
+> ### 📋 Supported devices
+> Which master, slave and BT devices the firmware supports is listed in the tables of
+> [MASTER_DEVICES.en.md](docs/MASTER_DEVICES.en.md), [SLAVE_DEVICES.en.md](docs/SLAVE_DEVICES.en.md) and
+> [BT_DEVICES.en.md](docs/BT_DEVICES.en.md)<br/>
+> The current list also shows `master list`, `slave list` and `bt list` in the USB console.
 
 ---
 
