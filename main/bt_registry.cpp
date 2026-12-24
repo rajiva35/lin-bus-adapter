@@ -5,6 +5,7 @@
 
 #include "bt_registry.h"
 
+#include <memory>
 #include <cstdio>
 #include <deque>
 #include <set>
@@ -247,12 +248,12 @@ void for_each_bt_discovery_group(const BtTable &t, const BtSelection &sel, const
     const bool active = pick != nullptr && pick->active;
     if (d->custom != nullptr) {
       auto part = d->custom->discovery_part;
-      const std::string raw = active ? pick->raw : std::string();
+      const auto raw = std::make_shared<const std::string>(active ? pick->raw : std::string());  // eine Kopie für alle Teile
       for (size_t i = 0; i < d->custom->discovery_parts; i++)
         sink(active, [part, raw, i](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
           out->clear();
           if (cfg.enabled)
-            part(cfg, raw, i, out);
+            part(cfg, *raw, i, out);
         });
     }
     if (d->discovery == nullptr)

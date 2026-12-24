@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #pragma once
 // Victron "Instant Readout" (BLE-Werbepakete), reine Funktionen ohne Bluetooth-Stack.
 // Feldlayouts nach keshavdv/victron-ble (Unlicense) und Fabian-Schmidt/esphome-victron_ble (GPL-3.0), neu geschrieben.
@@ -65,6 +70,18 @@ void victron_aes128_encrypt(const uint8_t key[16], const uint8_t in[16], uint8_t
 bool victron_decrypt(const uint8_t *data, size_t len, const uint8_t key[16], uint8_t *out, size_t *out_len);
 // Felder, für die das Paket zu kurz ist, fehlen im Ergebnis.
 void victron_decode(const VicType &t, const uint8_t *plain, size_t len, std::vector<VicValue> *out);
+// RS485-Block „alle Werte“ eines Typs: feste Reihenfolge wie die Feldtabelle, Zahl = Wert * 10^decimals, MSB zuerst.
+// Nicht verfügbar: größter Wert (ohne Vorzeichen) bzw. kleinster (mit Vorzeichen). Zusatzeingang: 1 Byte Art (0..2, 3 = keiner) + int32.
+struct VicBlockField {
+  const char *key;  // "aux" = Zusatzeingang (5 Byte)
+  uint8_t offset, len;
+  bool is_signed;
+  uint8_t decimals;
+};
+std::vector<VicBlockField> victron_block_layout(const VicType &t);
+std::vector<uint8_t> victron_block(const VicType &t, const std::vector<VicValue> &values);
+void victron_put_be(std::vector<uint8_t> *o, int64_t value, size_t len);
+
 bool victron_key_parse(const std::string &hex, uint8_t key[16]);
 // Alle Feldnamen, die irgendein Typ liefern kann (ohne Dubletten), zum Entfernen in Home Assistant.
 std::vector<const VicField *> victron_all_fields();

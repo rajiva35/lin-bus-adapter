@@ -50,6 +50,7 @@ struct BtCustom {
   int (*slot_of)(const std::string &raw, const BtAddr &mac);                                                  // 1.., 0 = fehlt
   void (*setup)(BtDevice *dev, const std::string &raw);                                                        // nach configure()
   void (*set_discovery)(BtDevice *dev, const AdapterDiscoveryConfig &cfg);
+  std::string (*list_show)(const std::string &raw, const BtDevice *dev);                                      // bt list; dev = nullptr: läuft nicht
   uint8_t discovery_parts;                                                                                    // Discovery in Teilen (Heap)
   void (*discovery_part)(const AdapterDiscoveryConfig &cfg, const std::string &raw, size_t part, std::vector<DiscoveryMessage> *out);
 };

@@ -531,3 +531,4 @@
 #define LBA_T_VIC_KEY_SET "(key set)"
 #define LBA_T_CFG_H_VIC_MAC "Victron devices: <MAC> <key> adds or replaces, <MAC> alone removes"
 #define LBA_T_CFG_H_VIC_INTERVAL "seconds between two MQTT updates per Victron device"
+#define LBA_T_VIC_TYPE_UNKNOWN "(type not yet known)"

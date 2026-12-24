@@ -24,6 +24,13 @@ BtHost::BtHost(BtLink *link, std::function<uint32_t()> now_ms, size_t max_conn) 
   }
 }
 
+const BtDevice *BtHost::device(const std::string &id) const {
+  for (const auto &e : entries_)
+    if (id == e.dev->id())
+      return e.dev;
+  return nullptr;
+}
+
 void BtHost::add(BtDevice *dev, const BtDeviceDesc *desc, const std::vector<BtAddr> &macs) {
   const size_t idx = entries_.size();
   entries_.push_back({dev, desc});

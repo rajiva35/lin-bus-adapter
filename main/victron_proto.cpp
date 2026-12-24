@@ -1,5 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #include "victron_proto.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "bt_types.h"
@@ -243,6 +249,70 @@ bool victron_key_parse(const std::string &hex, uint8_t key[16]) {
     key[i / 2] = static_cast<uint8_t>(i % 2 ? (key[i / 2] | d) : (d << 4));
   }
   return true;
+}
+
+void victron_put_be(std::vector<uint8_t> *o, int64_t value, size_t len) {
+  for (size_t i = len; i > 0; i--)
+    o->push_back(static_cast<uint8_t>(static_cast<uint64_t>(value) >> (8 * (i - 1))));
+}
+
+std::vector<VicBlockField> victron_block_layout(const VicType &t) {
+  std::vector<VicBlockField> out;
+  uint8_t off = 0;
+  for (size_t i = 0; i < t.n; i++) {
+    const VicField &f = t.fields[i];
+    if (f.kind == VicKind::SKIP)
+      continue;
+    VicBlockField b{f.key, off, 0, false, f.decimals};
+    if (f.kind == VicKind::AUX) {
+      b = {"aux", off, 5, true, 2};
+    } else {
+      // Wertebereich in Ausgabeeinheiten bestimmt Breite und Vorzeichen
+      const double span = static_cast<double>(1ull << f.bits);
+      double lo = f.kind == VicKind::S ? -span / 2 + 1 : 0, hi = f.kind == VicKind::S ? span / 2 - 1 : span - 1;
+      if (f.na != kVicNoNa && f.na == static_cast<uint32_t>(hi))
+        hi -= 1;
+      const double p = std::pow(10.0, f.decimals);
+      const double a = (lo * f.scale + f.offset) * p, z = (hi * f.scale + f.offset) * p;
+      const double mn = a < z ? a : z, mx = a < z ? z : a;
+      b.is_signed = mn < -0.5;
+      const bool flags = !b.is_signed && f.na == kVicNoNa && f.scale == 1 && f.offset == 0;
+      for (b.len = 1; b.len < 4; b.len *= 2) {
+        const double full = static_cast<double>(1ull << (8 * b.len));
+        if (b.is_signed ? (mn > -full / 2 + 0.5 && mx < full / 2 - 0.5) : (flags ? mx < full - 0.5 : mx < full - 1.5))
+          break;
+      }
+    }
+    off = static_cast<uint8_t>(off + b.len);
+    out.push_back(b);
+  }
+  return out;
+}
+
+std::vector<uint8_t> victron_block(const VicType &t, const std::vector<VicValue> &values) {
+  std::vector<uint8_t> o;
+  for (const VicBlockField &b : victron_block_layout(t)) {
+    const bool aux = strcmp(b.key, "aux") == 0;
+    const VicValue *v = nullptr;
+    int mode = 3;
+    for (const VicValue &x : values) {
+      if (!aux && strcmp(x.field->key, b.key) == 0)
+        v = &x;
+      for (int m = 0; aux && m < 3; m++)
+        if (x.field == &kAux[m]) {
+          v = &x;
+          mode = m;
+        }
+    }
+    const size_t len = aux ? 4 : b.len;
+    if (aux)
+      o.push_back(static_cast<uint8_t>(mode));
+    const uint64_t na = b.is_signed ? (1ull << (8 * len - 1)) : (1ull << (8 * len)) - 1;
+    const bool ok = v != nullptr && v->valid;
+    const double p = std::pow(10.0, aux ? v != nullptr ? v->field->decimals : 0 : b.decimals);
+    victron_put_be(&o, ok ? std::llround(v->number * p) : static_cast<int64_t>(na), len);
+  }
+  return o;
 }
 
 std::vector<const VicField *> victron_all_fields() {

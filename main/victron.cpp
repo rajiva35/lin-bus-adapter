@@ -1,5 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #include "victron.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -174,6 +180,19 @@ bool victron_cfg_check(const std::string &value, std::string *err) {
   return victron_entries_parse(value, &e, err);
 }
 
+std::string victron_list_show(const std::string &raw, const BtDevice *dev) {
+  VictronEntries e;
+  std::string err, s;
+  victron_entries_parse(raw, &e, &err);
+  for (size_t i = 0; i < e.size(); i++) {
+    if (!e[i].used)
+      continue;
+    std::string type = dev != nullptr ? static_cast<const VictronDevice *>(dev)->type_name(e[i].mac) : std::string();
+    s += "\n    " + num((long) i + 1) + ": " + bt_addr_str(e[i].mac) + "  " + (type.empty() ? LBA_T_VIC_TYPE_UNKNOWN : type.c_str()) + " " + LBA_T_VIC_KEY_SET;
+  }
+  return s;
+}
+
 std::string victron_cfg_show(const std::string &raw) {
   VictronEntries e;
   std::string err, s;
@@ -238,6 +257,8 @@ void VictronDevice::on_advert(const BtAdvert &a) {
       continue;
     s.rssi = a.rssi;
     const VicType *t = victron_type(h.record);
+    s.seen = t;
+    s.heard = true;
     uint8_t plain[kVictronMaxData];
     size_t len = 0;
     if (t == nullptr) {
@@ -249,6 +270,7 @@ void VictronDevice::on_advert(const BtAdvert &a) {
       s.model = h.model;
       victron_decode(*t, plain, len, &s.values);
       s.status = "ok";
+      s.data_ms = now();
       s.rev++;
       live_[i].seen(now());
     }
@@ -262,6 +284,79 @@ bool VictronDevice::bus_fault() const {
     if (slots_[i].cfg.used && live_[i].fault(t))
       return true;
   return false;
+}
+
+std::string VictronDevice::type_name(const BtAddr &mac) const {
+  std::lock_guard<std::mutex> l(mu_);
+  for (const Slot &s : slots_)
+    if (s.cfg.used && s.cfg.mac == mac && s.heard)
+      return s.seen != nullptr ? s.seen->name : "?";
+  return std::string();
+}
+
+bool VictronDevice::rs485_online() const {
+  std::lock_guard<std::mutex> l(mu_);
+  const uint32_t t = now();
+  for (size_t i = 0; i < kVictronSlots; i++)
+    if (slots_[i].cfg.used && slots_[i].rev != 0 && !live_[i].fault(t))
+      return true;
+  return false;
+}
+
+uint8_t VictronDevice::rs485_read_bytes(uint8_t fn, std::vector<uint8_t> *out) {
+  if (fn < kFnBase)
+    return rs485_dev::UNKNOWN_FUNCTION;
+  const size_t i = static_cast<size_t>(fn - kFnBase) / kFnPerSlot;
+  const uint8_t field = static_cast<uint8_t>((fn - kFnBase) % kFnPerSlot);
+  if (i >= kVictronSlots || field >= kFieldCount)
+    return rs485_dev::UNKNOWN_FUNCTION;
+  std::lock_guard<std::mutex> l(mu_);
+  const Slot &s = slots_[i];
+  if (!s.cfg.used)
+    return rs485_dev::UNKNOWN_FUNCTION;
+  std::vector<uint8_t> o;
+  if (field == F_HEAD) {  // immer lesbar, auch zur Fehlersuche
+    const uint8_t status = strcmp(s.status, "ok") == 0 ? 0 : strcmp(s.status, "no data") == 0 ? 1 : strcmp(s.status, "wrong key") == 0 ? 2 : 3;
+    const uint32_t age = s.rev != 0 ? static_cast<uint32_t>(now() - s.data_ms) / 1000u : 0xFFFF;
+    o.push_back(s.seen != nullptr ? s.seen->record : 0);
+    o.push_back(status);
+    victron_put_be(&o, s.model, 2);
+    victron_put_be(&o, age > 0xFFFF ? 0xFFFF : age > 0xFFFE && s.rev != 0 ? 0xFFFE : age, 2);
+    o.push_back(s.heard ? static_cast<uint8_t>(s.rssi) : 0x80);
+    o.push_back(live_[i].fault(now()) ? 1 : 0);
+  } else if (s.rev == 0 || s.type == nullptr) {
+    return rs485_dev::OFFLINE;
+  } else if (field == F_ALL) {
+    o = victron_block(*s.type, s.values);
+  } else {
+    // Werte, die bei jedem Typ dasselbe bedeuten: der erste passende Name zählt
+    struct Common {
+      const char *keys[3];
+      double factor;
+      uint8_t len;
+      bool is_signed;
+    };
+    static const Common kCommon[] = {{{"voltage", "output_voltage", "output_voltage_1"}, 100, 2, true},
+                                     {{"current", "output_current", "output_current_1"}, 1000, 4, true},
+                                     {{"soc", nullptr, nullptr}, 10, 2, false},
+                                     {{"temperature", nullptr, nullptr}, 10, 2, true},
+                                     {{"pv_power", nullptr, nullptr}, 1, 2, false},
+                                     {{"ac_out_power", nullptr, nullptr}, 1, 4, true},
+                                     {{"state", nullptr, nullptr}, 1, 1, false},
+                                     {{"error", nullptr, nullptr}, 1, 1, false}};
+    const Common &c = kCommon[field - F_VOLTAGE];
+    const VicValue *hit = nullptr;
+    for (const char *key : c.keys)
+      for (const VicValue &x : s.values)
+        if (hit == nullptr && key != nullptr && strcmp(x.field->key, key) == 0)
+          hit = &x;
+    if (hit == nullptr)
+      return rs485_dev::UNKNOWN_FUNCTION;  // diesen Wert hat der Gerätetyp nicht
+    const int64_t na = c.is_signed ? (int64_t) (1ull << (8 * c.len - 1)) : (int64_t) ((1ull << (8 * c.len)) - 1);
+    victron_put_be(&o, hit->valid ? static_cast<int64_t>(llround(hit->number * c.factor)) : na, c.len);
+  }
+  *out = std::move(o);
+  return rs485_dev::OK;
 }
 
 // Entitäten eines Platzes: die Felder, die das letzte Paket geliefert hat; alle anderen werden einmal je Start entfernt.
@@ -372,7 +467,10 @@ void VictronDevice::collect(bool full, std::vector<MqttOut> *out) {
 
 namespace {
 
+constexpr size_t kDiscChunks = 4;
+
 BtDevice *victron_create() { return new VictronDevice(); }
+Rs485Device *victron_rs485(BtDevice *d) { return static_cast<VictronDevice *>(d); }
 MqttDevice *victron_mqtt(BtDevice *d) { return static_cast<VictronDevice *>(d); }
 void victron_apply_interval(BtDevice *d, long s) { static_cast<VictronDevice *>(d)->set_publish_interval_s(s); }
 const BtSetting kSettings[] = {{"period", VictronDevice::kPublishS, 1, 3600, LBA_T_CFG_H_VIC_INTERVAL, victron_apply_interval}};
@@ -380,21 +478,27 @@ const BtSetting kSettings[] = {{"period", VictronDevice::kPublishS, 1, 3600, LBA
 void victron_setup(BtDevice *d, const std::string &raw) { static_cast<VictronDevice *>(d)->set_entries(raw); }
 void victron_set_node(BtDevice *d, const AdapterDiscoveryConfig &cfg) { static_cast<VictronDevice *>(d)->set_node(cfg); }
 
-// Beim Verbinden, ein Teil je Platz: belegt = feste Entitäten anlegen, frei = alles entfernen (die Typ-Entitäten belegter Plätze sendet das Gerät).
-void victron_discovery_part(const AdapterDiscoveryConfig &cfg, const std::string &raw, size_t slot, std::vector<DiscoveryMessage> *out) {
+// Beim Verbinden, kDiscChunks Teile je Platz (wenig Heap je Teil): belegt = feste Entitäten anlegen, frei = alles entfernen
+// (die Typ-Entitäten belegter Plätze sendet das Gerät).
+void victron_discovery_part(const AdapterDiscoveryConfig &cfg, const std::string &raw, size_t part, std::vector<DiscoveryMessage> *out) {
+  const size_t slot = part / kDiscChunks, chunk = part % kDiscChunks;
   VictronEntries e;
   std::string err;
   victron_entries_parse(raw, &e, &err);
   const bool used = e[slot].used;
-  for (const Ent &x : kFixed)
-    out->push_back({disc_topic(cfg, slot, x), used ? disc_payload(cfg, slot, x, e[slot].mac, nullptr) : std::string()});
-  if (!used)
-    for (const VicField *f : victron_all_fields())
-      out->push_back({disc_topic(cfg, slot, ent_of(*f)), std::string(), true});
+  if (chunk == 0)
+    for (const Ent &x : kFixed)
+      out->push_back({disc_topic(cfg, slot, x), used ? disc_payload(cfg, slot, x, e[slot].mac, nullptr) : std::string()});
+  if (used)
+    return;
+  const std::vector<const VicField *> all = victron_all_fields();
+  for (size_t i = chunk; i < all.size(); i += kDiscChunks)
+    out->push_back({disc_topic(cfg, slot, ent_of(*all[i])), std::string(), true});
 }
 
 const BtCustom kCustom = {victron_cfg_merge, victron_cfg_check, victron_cfg_show, victron_mac_list, victron_slot_of,
-                          victron_setup, victron_set_node, static_cast<uint8_t>(kVictronSlots), victron_discovery_part};
+                          victron_setup, victron_set_node, victron_list_show,
+                          static_cast<uint8_t>(kVictronSlots * kDiscChunks), victron_discovery_part};
 
 }  // namespace
 
@@ -405,6 +509,8 @@ const BtDeviceDesc &victron_descriptor() {
     x.name = VictronDevice::kName;
     x.version = VictronDevice::kVersion;
     x.kind = BtKind::ADVERTISE;
+    x.rs485_id = 3;  // Ca, Adresse 3
+    x.rs485_of = victron_rs485;
     x.max_macs = static_cast<uint8_t>(kVictronSlots);
     x.create = victron_create;
     x.mqtt_of = victron_mqtt;

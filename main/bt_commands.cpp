@@ -46,7 +46,7 @@ std::string device_text(const BtCommandContext &c, const BtDeviceDesc &d, bool d
   }
   const std::string macs = c.cfg.macs ? c.cfg.macs(d.id) : std::string();
   if (d.custom != nullptr && c.cfg.raw && !macs.empty()) {  // eigene Form mit festen Plätzen
-    out += std::string("\n  ") + bt_mac_key(d.id) + ":" + d.custom->cfg_show(c.cfg.raw(d.id));
+    out += std::string("\n  ") + bt_mac_key(d.id) + ":" + d.custom->list_show(c.cfg.raw(d.id), c.host != nullptr ? c.host->device(d.id) : nullptr);
   } else {
     snprintf(b, sizeof(b), LBA_T_BT_LIST_MACS, bt_mac_key(d.id).c_str(), macs.empty() ? LBA_T_BT_LIST_MAC_UNSET : macs.c_str());
     out += std::string("\n") + b;

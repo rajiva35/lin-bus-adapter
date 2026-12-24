@@ -99,6 +99,7 @@ class BtHost : public BtLinkEvents {
 
   // Ein aktives BT-Device anmelden (vor start()). dev gehört dem Aufrufer. macs: die MACs aus der Konfiguration.
   void add(BtDevice *dev, const BtDeviceDesc *desc, const std::vector<BtAddr> &macs);
+  const BtDevice *device(const std::string &id) const;  // eingebundenes Gerät oder nullptr
   // Stack starten (einmal; weitere Aufrufe tun nichts). Gibt zurück, ob der Stack läuft. Ein Fehler wird gemerkt (failed()), die Geräte bleiben angemeldet und
   // melden dann über ihre Frist einen BT-Busfehler.
   bool start();

@@ -22,9 +22,9 @@ sensors. They run **in every role** (master or slave), also next to the one slav
 |---|---|---|---|---|
 | Ruuvi sensors (up to 8) | `ruuvi` | passive | `Ca` 1 | [BT_RUUVI.en.md](BT_RUUVI.en.md) |
 | Tire pressure sensors (up to 8) | `tpms` | passive | `Ca` 2 | [BT_TPMS.en.md](BT_TPMS.en.md) |
+| Victron devices (up to 8) | `victron` | passive | `Ca` 3 | [BT_VICTRON.en.md](BT_VICTRON.en.md) |
 | Truma Cooler C44 | `cooler_c44` | connected | `CA` 1 | [BT_COOLER.en.md](BT_COOLER.en.md) |
-| Truma Cooler C69, C96 | `cooler_c69` | connected | `CA` 2 | [BT_COOLER.en.md](BT_COOLER.en.md) |
-| Victron devices (up to 8) | `victron` | passive | none | [BT_VICTRON.en.md](BT_VICTRON.en.md) |
+| Truma Cooler C69, C96| `cooler_c69` | connected | `CA` 2 | [BT_COOLER.en.md](BT_COOLER.en.md) |
 
 ## 1. Switching a BT device on
 

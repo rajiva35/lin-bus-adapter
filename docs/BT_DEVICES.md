@@ -22,10 +22,9 @@ Welche BT-Devices die Firmware kennt, zeigt `bt list`. Jedes Gerät hat ein eige
 |---|---|---|---|---|
 | Ruuvi-Sensoren (bis 8) | `ruuvi` | passiv | `Ca` 1 | [BT_RUUVI.md](BT_RUUVI.md) |
 | Reifendrucksensoren (bis 8) | `tpms` | passiv | `Ca` 2 | [BT_TPMS.md](BT_TPMS.md) |
+| Victron-Geräte (bis 8) | `victron` | passiv | `Ca` 3 | [BT_VICTRON.md](BT_VICTRON.md) |
 | Truma Cooler C44 | `cooler_c44` | verbunden | `CA` 1 | [BT_COOLER.md](BT_COOLER.md) |
 | Truma Cooler C69, C96| `cooler_c69` | verbunden | `CA` 2 | [BT_COOLER.md](BT_COOLER.md) |
-| Victron-Geräte (bis 8) | `victron` | passiv | keins | [BT_VICTRON.md](BT_VICTRON.md) |
-
 ## 1. BT-Device einschalten
 
 Ein BT-Device braucht die **MAC-Adresse** des Geräts, das es ansprechen soll (`AA:BB:CC:DD:EE:FF`). Die Reihenfolge ist wichtig: Ohne gültige MAC lehnt `cfg set dev.<id> on` ab.

@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
+// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
+// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
+
 #pragma once
 // BT-Device „victron“: liest die Instant-Readout-Werbepakete von bis zu 8 Victron-Geräten passiv mit (keine Verbindung).
 // Konfiguration: <cfg set victron.mac <MAC> <Schlüssel>> legt an oder ersetzt den Schlüssel, ohne Schlüssel wird der Eintrag entfernt.
@@ -32,10 +37,11 @@ std::string victron_entries_format(const VictronEntries &e);
 bool victron_cfg_merge(const std::string &current, const std::string &input, std::string *out, std::string *err);
 bool victron_cfg_check(const std::string &value, std::string *err);
 std::string victron_cfg_show(const std::string &raw);  // ohne Schlüssel
+std::string victron_list_show(const std::string &raw, const BtDevice *dev);  // bt list: mit Gerätetyp; dev darf nullptr sein
 std::string victron_mac_list(const std::string &raw);
 int victron_slot_of(const std::string &raw, const BtAddr &mac);  // 1..8, 0 = nicht eingetragen
 
-class VictronDevice : public BtDevice, public MqttDevice {
+class VictronDevice : public BtDevice, public Rs485Device, public MqttDevice {
  public:
   static constexpr const char *kId = "victron";
   static constexpr const char *kName = "Victron Instant Readout";
@@ -51,6 +57,17 @@ class VictronDevice : public BtDevice, public MqttDevice {
   void set_entries(const std::string &raw);
   void set_publish_interval_s(long s) { publish_ms_ = static_cast<uint32_t>(s < 1 ? 1 : s > 3600 ? 3600 : s) * 1000u; }
 
+  // RS485 (Ca, Adresse 3): Funktion = 0x10 + Platz*16 + Feld (docs/BT_VICTRON.md)
+  static constexpr uint8_t kFnBase = 0x10, kFnPerSlot = 16;
+  enum Field : uint8_t { F_HEAD = 0, F_ALL, F_VOLTAGE, F_CURRENT, F_SOC, F_TEMP, F_PV, F_AC_OUT, F_STATE, F_ERROR, kFieldCount };
+  bool rs485_online() const override;
+  bool rs485_bus_fault() const override { return bus_fault(); }
+  uint8_t rs485_write_state() const override { return 0; }
+  uint8_t rs485_read(uint8_t, uint16_t *) override { return rs485_dev::UNKNOWN_FUNCTION; }
+  uint8_t rs485_write(uint8_t fn, uint8_t) override { return fn >= kFnBase ? rs485_dev::BAD_PARAM : rs485_dev::UNKNOWN_FUNCTION; }
+  uint8_t rs485_read_bytes(uint8_t fn, std::vector<uint8_t> *out) override;
+  std::string type_name(const BtAddr &mac) const;  // leer = noch kein Paket empfangen
+
   const char *id() const override { return kId; }
   void configure(const std::vector<BtAddr> &macs, std::function<uint32_t()> now_ms) override;
   void on_advert(const BtAdvert &a) override;
@@ -64,6 +81,9 @@ class VictronDevice : public BtDevice, public MqttDevice {
     VictronEntry cfg;
     uint8_t key[16] = {};
     const VicType *type = nullptr;
+    const VicType *seen = nullptr;  // Typ aus dem Kopf, auch bei falschem Schlüssel
+    uint32_t data_ms = 0;           // letztes entschlüsseltes Paket
+    bool heard = false;
     uint16_t model = 0;
     std::vector<VicValue> values;
     const char *status = "no data";

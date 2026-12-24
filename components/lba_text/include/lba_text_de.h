@@ -531,3 +531,4 @@
 #define LBA_T_VIC_KEY_SET "(Schlüssel gesetzt)"
 #define LBA_T_CFG_H_VIC_MAC "Victron-Geräte: <MAC> <Schlüssel> legt an oder ersetzt, nur <MAC> entfernt"
 #define LBA_T_CFG_H_VIC_INTERVAL "Sekunden zwischen zwei MQTT-Meldungen je Victron-Gerät"
+#define LBA_T_VIC_TYPE_UNKNOWN "(Typ noch unbekannt)"
