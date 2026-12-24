@@ -4,6 +4,7 @@
 // NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
 
 #include "bt_host.h"
+#include "victron_proto.h"
 
 #include <algorithm>
 
@@ -204,6 +205,13 @@ void BtHost::handle_advert(const BtAdvert &a, uint32_t now) {
         it->addr = a.addr;
       }
       if (it != scan_.end()) {
+        const uint8_t *vd;
+        size_t vn;
+        VicHeader vh;
+        if (victron_find(a.data, &vd, &vn, &vh)) {
+          const VicType *t = victron_type(vh.record);
+          it->hint = std::string("Victron ") + (t != nullptr ? t->name : "?");
+        }
         it->rssi = a.rssi;
         it->count++;
         it->connectable = it->connectable || a.connectable;

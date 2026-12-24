@@ -49,6 +49,7 @@ HANDOVER.md
 # Host-Tests (eigenständiger Bereich, nicht Teil der Firmware)
 host_test/
 
-# Own files (nicht Teil der Firmware)
+# Own helper files and simulators (nicht Teil der Firmware)
 tools/update-external.sh
 tools/cooler_sim/
+tools/victron_sim/

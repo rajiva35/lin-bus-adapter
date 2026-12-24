@@ -45,8 +45,12 @@ std::string device_text(const BtCommandContext &c, const BtDeviceDesc &d, bool d
     out += std::string("\n") + LBA_T_BT_LIST_RS485_NONE;
   }
   const std::string macs = c.cfg.macs ? c.cfg.macs(d.id) : std::string();
-  snprintf(b, sizeof(b), LBA_T_BT_LIST_MACS, bt_mac_key(d.id).c_str(), macs.empty() ? LBA_T_BT_LIST_MAC_UNSET : macs.c_str());
-  out += std::string("\n") + b;
+  if (d.custom != nullptr && c.cfg.raw && !macs.empty()) {  // eigene Form mit festen Plätzen
+    out += std::string("\n  ") + bt_mac_key(d.id) + ":" + d.custom->cfg_show(c.cfg.raw(d.id));
+  } else {
+    snprintf(b, sizeof(b), LBA_T_BT_LIST_MACS, bt_mac_key(d.id).c_str(), macs.empty() ? LBA_T_BT_LIST_MAC_UNSET : macs.c_str());
+    out += std::string("\n") + b;
+  }
   const BtSelection now = resolve_bt_devices(*c.table, c.cfg, c.max_conn);
   const BtState st = bt_state(d, *c.boot, now);
   snprintf(b, sizeof(b), LBA_T_BT_LIST_STATE, bt_state_text(st, d, c.max_conn).c_str());
@@ -91,7 +95,8 @@ std::string configured_marker(const BtCommandContext &c, const BtAddr &addr) {
     for (size_t i = 0; i < list.size(); i++) {
       if (bt_addr_str(list[i]) != want)
         continue;
-      snprintf(b, sizeof(b), LBA_T_BT_SCAN_CONFIGURED, d->id, (unsigned) (i + 1));
+      const int slot = d->custom != nullptr && c.cfg.raw ? d->custom->slot_of(c.cfg.raw(d->id), addr) : (int) i + 1;
+      snprintf(b, sizeof(b), LBA_T_BT_SCAN_CONFIGURED, d->id, (unsigned) slot);
       std::string s = b;
       if (c.cfg.enabled && !c.cfg.enabled(d->id)) {
         snprintf(b, sizeof(b), LBA_T_BT_SCAN_CONFIGURED_OFF, bt_enable_key(d->id).c_str());
@@ -179,7 +184,8 @@ void register_bt_commands(Console &console, BtCommandContext &ctx) {
         con->print(LBA_T_BT_SCAN_NONE);
       } else {
         for (const BtHost::ScanEntry &e : r) {
-          snprintf(b, sizeof(b), LBA_T_BT_SCAN_LINE, bt_addr_str(e.addr).c_str(), (int) e.rssi, e.name.empty() ? "-" : e.name.c_str(), e.connectable ? LBA_T_BT_SCAN_CONNECTABLE : "");
+          const std::string label = e.hint.empty() ? e.name : e.name.empty() ? e.hint : e.name + " [" + e.hint + "]";
+          snprintf(b, sizeof(b), LBA_T_BT_SCAN_LINE, bt_addr_str(e.addr).c_str(), (int) e.rssi, label.empty() ? "-" : label.c_str(), e.connectable ? LBA_T_BT_SCAN_CONNECTABLE : "");
           con->print(std::string(b) + configured_marker(*c, e.addr));
         }
         snprintf(b, sizeof(b), LBA_T_BT_SCAN_DONE, (unsigned) r.size());

@@ -33,6 +33,7 @@ struct AdapterDiscoveryConfig {
 struct DiscoveryMessage {
   std::string topic;    // <prefix>/<komponente>/<node_id>/<objekt>/config
   std::string payload;  // JSON; leer = Entität in Home Assistant entfernen
+  bool only_known = false;  // Löschung nur, wenn diese Firmware das Topic nachweislich gesendet hat (viele mögliche Topics, z. B. victron)
 };
 
 // MQTT-Topics der OTA-Befehle (Nutzlast "PRESS"), unterhalb von base_topic.

@@ -5,7 +5,7 @@ idf_component_register(
          "pin_control.cpp" "pin_hw.cpp" "boot_guard.cpp" "boot_store_nvs.cpp"
          "master_registry.cpp" "master_devices.cpp" "dometic_fridge.cpp" "dometic_proto.cpp" "dometic_discovery.cpp" "alde_proto.cpp" "alde_bus.cpp" "alde_bus_mqtt.cpp" "alde_tap.cpp" "lin_edge.cpp" "lin_edge_port.cpp" "alde_ci.cpp" "alde_discovery.cpp" "thetford_proto.cpp" "thetford_fridge.cpp" "thetford_discovery.cpp" "dometic_absorber_proto.cpp" "dometic_absorber.cpp" "dometic_absorber_discovery.cpp" "master_commands.cpp"
          "slave_registry.cpp" "slave_devices.cpp" "slave_commands.cpp" "lin_observer.cpp" "lin_observer_port.cpp"
-         "bt_types.cpp" "bt_registry.cpp" "bt_host.cpp" "bt_commands.cpp" "bt_devices.cpp" "bt_nimble.cpp" "ruuvi.cpp" "ruuvi_proto.cpp" "tpms.cpp" "tpms_proto.cpp" "bt_cooler.cpp" "bt_cooler_proto.cpp" "discovery_memory.cpp" "discovery_memory_nvs.cpp"
+         "bt_types.cpp" "bt_registry.cpp" "bt_host.cpp" "bt_commands.cpp" "bt_devices.cpp" "bt_nimble.cpp" "ruuvi.cpp" "ruuvi_proto.cpp" "tpms.cpp" "victron.cpp" "victron_proto.cpp" "tpms_proto.cpp" "bt_cooler.cpp" "bt_cooler_proto.cpp" "discovery_memory.cpp" "discovery_memory_nvs.cpp"
     INCLUDE_DIRS "."
     REQUIRES truma_inetbox esphome_compat lin_master lin_slave lba_text esp_wifi esp_netif esp_event nvs_flash mqtt esp-tls esp_timer driver app_update esp_https_ota esp_http_client bt
 )

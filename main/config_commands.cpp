@@ -20,6 +20,8 @@ std::string lower(std::string s) {
 }
 
 std::string show(const CfgKey &k, const std::string &v) {
+  if (k.show != nullptr)
+    return k.show(v);
   if (k.secret)  // Geheimnisse (z. B. Zugriffstoken) nie ausgeben: sie landen sonst in Terminal-Mitschnitten
     return v.empty() ? "\"\"" : LBA_T_CC_SECRET_SET_A + std::to_string(v.size()) + LBA_T_CC_SECRET_SET_B;
   return k.type == CfgType::STR ? "\"" + v + "\"" : v;
@@ -84,6 +86,16 @@ void register_config_commands(Console &console, Config &config, ConfigChangedFn 
       con->print(out);
     } else if (sub == "get") {
       const CfgKey *k = a.size() == 2 ? cfg->find(a[1]) : nullptr;
+      if (!k && a.size() == 2) {  // "cfg get <Gerät>": alle Schlüssel dieses Geräts
+        std::string out;
+        for (const auto &x : cfg->keys())
+          if (std::string(x.name) == "dev." + a[1] || std::string(x.name).compare(0, a[1].size() + 1, a[1] + ".") == 0)
+            out += (out.empty() ? "" : "\n") + list_line(*cfg, x);
+        if (!out.empty()) {
+          con->print(out);
+          return;
+        }
+      }
       if (!k) {
         con->print(a.size() == 2 ? LBA_T_CC_UNKNOWN_KEY_A + a[1] + LBA_T_CC_UNKNOWN_KEY_B : LBA_T_CC_USAGE_GET);
         return;

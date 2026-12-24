@@ -50,6 +50,7 @@ class MqttTransport {
   virtual int pending_bytes() const { return 0; }
   // false: eine Discovery-Löschung für dieses Topic würde nie gesendet, der Aufrufer braucht sie nicht aufzuheben.
   virtual bool removal_needed(const std::string &) { return true; }
+  virtual bool published_before(const std::string &) { return true; }
 };
 
 }  // namespace lin_bus_adapter

@@ -321,8 +321,10 @@ bool Config::set(const std::string &name, const std::string &value, std::string 
       *err = LBA_T_CFG_UNKNOWN_KEY;
     return false;
   }
-  std::string norm;
-  if (!validate(*k, value, &norm, err))
+  std::string norm, merged;
+  if (k->merge != nullptr && !k->merge(value_[name], value, &merged, err))
+    return false;
+  if (!validate(*k, k->merge != nullptr ? merged : value, &norm, err))
     return false;
   for (const auto &g : guards_)
     if (g && !g(name, norm, err))

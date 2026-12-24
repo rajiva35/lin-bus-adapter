@@ -212,9 +212,21 @@ static Rs485Port *s_rs485 = nullptr;
 // event jede Einstellung/jeden Handler). Sie bleiben bei INFO, solange niemand einen Tag ausdrücklich setzt (log level debug <tag>).
 static const char *const kQuietTags[] = {"wifi", "wifi_init", "esp_netif_handlers", "mqtt_client", "transport_base", "esp-tls", "mbedtls", "phy_init",
                                          "esp_netif_lwip", "phy_comm", "nvs", "event", "esp_netif_objects", "wifi_init_default", "efuse"};
-static void quiet_noisy_tags() {
-  for (const char *t : kQuietTags)
-    esp_log_level_set(t, ESP_LOG_INFO);
+// Bei info (Normalbetrieb) sieht man nur die Meldungen des Adapters; fremde Komponenten melden nur Warnungen und Fehler.
+static const char *const kForeignTags[] = {"NimBLE", "BTDM_INIT", "coexist", "wifi", "wifi_init", "wifi_init_default", "esp_netif_handlers", "esp_netif_lwip",
+                                           "esp_netif_objects", "phy_init", "phy_comm", "pp", "net80211", "mqtt_client", "transport_base", "esp-tls", "mbedtls",
+                                           "nvs", "event", "efuse", "gpio", "intr_alloc", "outbox", "main_task"};
+static void set_tag_levels(esp_log_level_t lvl) {
+  if (lvl == ESP_LOG_INFO) {
+    for (const char *t : kForeignTags)
+      esp_log_level_set(t, ESP_LOG_WARN);
+  } else if (lvl > ESP_LOG_INFO) {
+    esp_log_level_set("NimBLE", ESP_LOG_INFO);
+    for (const char *t : kQuietTags)
+      esp_log_level_set(t, ESP_LOG_INFO);
+    if (lvl == ESP_LOG_DEBUG)
+      esp_log_level_set("outbox", ESP_LOG_INFO);  // erst bei verbose
+  }
 }
 
 static void apply_log_level(int l, const std::string &tag) {
@@ -224,8 +236,7 @@ static void apply_log_level(int l, const std::string &tag) {
     return;
   }
   esp_log_level_set("*", lvl);
-  if (lvl > ESP_LOG_INFO)
-    quiet_noisy_tags();
+  set_tag_levels(lvl);
 }
 
 // ---------------------------------------------------------------- Master
@@ -625,7 +636,14 @@ static bool bt_heap_allows_connect() {
 static BtCfgView bt_cfg_view() {  // aktueller (RAM-)Stand der Konfiguration
   BtCfgView v;
   v.enabled = [](const std::string &id) { return s_cfg != nullptr && s_cfg->get_bool(bt_enable_key(id)); };
-  v.macs = [](const std::string &id) { return s_cfg != nullptr ? s_cfg->get(bt_mac_key(id)) : std::string(); };
+  v.raw = [](const std::string &id) { return s_cfg != nullptr ? s_cfg->get(bt_mac_key(id)) : std::string(); };
+  v.macs = [](const std::string &id) {
+    const std::string raw = s_cfg != nullptr ? s_cfg->get(bt_mac_key(id)) : std::string();
+    for (const BtDeviceDesc *d : s_bt_table)
+      if (d->custom != nullptr && id == d->id)
+        return d->custom->mac_list(raw);
+    return raw;
+  };
   v.number = [](const std::string &key) { return s_cfg != nullptr ? s_cfg->get_int(key) : 0L; };
   return v;
 }
@@ -664,6 +682,8 @@ static void setup_bt_devices() {
       const BtSetting &st = p.desc->settings[i];
       st.apply(dev.get(), s_cfg != nullptr ? s_cfg->get_int(bt_setting_key(p.desc->id, st.suffix)) : st.def);
     }
+    if (p.desc->custom != nullptr)
+      p.desc->custom->setup(dev.get(), p.raw);
     s_bt_host->add(dev.get(), p.desc, p.macs);
     Rs485Device *r = p.desc->rs485_of != nullptr ? p.desc->rs485_of(dev.get()) : nullptr;
     if (r != nullptr && p.desc->rs485_id != 0)
@@ -687,6 +707,8 @@ static void register_bt_mqtt(MasterMqtt *mq, const AdapterDiscoveryConfig &ac) {
     if (r.desc->mqtt_of == nullptr)
       continue;
     BtDevice *d = r.dev.get();
+    if (r.desc->custom != nullptr)
+      r.desc->custom->set_discovery(d, ac);
     mq->add_device(r.desc->id, r.desc->mqtt_of(d), [d]() { return d->bus_fault(); }, "bt");
   }
 }
@@ -1026,8 +1048,6 @@ extern "C" void app_main(void) {
   else
     log_save_clear(&s_saved_log);
   apply_log_level(restored_level >= 0 ? restored_level : CONFIG_LBA_LOG_DEFAULT_LEVEL, "");
-  if (CONFIG_LBA_LIN_CORE_LOG_LEVEL > 3)  // Netzwerk-Stack nicht mit VERBOSE fluten
-    quiet_noisy_tags();
 
   if (restored_level >= 0)
     ESP_LOGI(TAG, LBA_T_MAIN_LOG_RESTORED, log_level_name(restored_level));

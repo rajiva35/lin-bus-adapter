@@ -51,6 +51,9 @@ struct CfgKey {
   const char *note = nullptr;  // nur reboot == false: statt "wirkt sofort" dieser Hinweis (z. B. "gilt beim nächsten Einschalten von WLAN")
   bool secret = false;         // Wert wird in cfg list/get/set nie angezeigt (nur "gesetzt, N Zeichen"), z. B. Zugriffstoken
   const char *tag = nullptr;   // nur Geräteschalter dev.<id>: Hinweis hinter der Zeile in "cfg list" (z. B. "BT-Gerät, passiv"); nullptr = Rolle aus scope
+  // optional: die Eingabe mit dem aktuellen Wert zusammenführen (z. B. einen Eintrag einer Liste anlegen oder entfernen) und eigene Anzeige
+  bool (*merge)(const std::string &current, const std::string &input, std::string *out, std::string *err) = nullptr;
+  std::string (*show)(const std::string &value) = nullptr;
 };
 
 // Speicher hinter der Konfiguration (NVS auf dem ESP32, Fake im Test).

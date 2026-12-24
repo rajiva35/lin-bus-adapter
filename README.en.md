@@ -193,6 +193,8 @@ For the Thetford CI bus we thank the projects **horchi/linux-homectld**, **skreb
 
 For the Dometic absorption refrigerator (RM 10, CI bus) we thank **YpsilonTM/esphome-caravan-fridge-cibus** (see [CIBUS_DOMETIC.en.md](docs/CIBUS_DOMETIC.en.md), part 2); only protocol knowledge is taken, no code.
 
+The field layouts of the Victron devices (BT device `victron`) come from [victron-ble](https://github.com/keshavdv/victron-ble) by **keshavdv** and [esphome-victron_ble](https://github.com/Fabian-Schmidt/esphome-victron_ble) by **Fabian Schmidt**, who is also the source of the screenshots in the guide.
+
 ## Feedback & Testing
 
 If you give this component a try, your feedback is very welcome!

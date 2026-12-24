@@ -41,6 +41,19 @@ struct BtSetting {
   void (*apply)(BtDevice *dev, long value);
 };
 
+// Für Geräte mit eigener Konfigurationsform und typabhängiger Discovery (victron); sonst nullptr.
+struct BtCustom {
+  bool (*cfg_merge)(const std::string &current, const std::string &input, std::string *out, std::string *err);  // cfg set <id>.mac ...
+  bool (*cfg_check)(const std::string &value, std::string *err);                                              // gespeicherte Form
+  std::string (*cfg_show)(const std::string &raw);                                                            // Anzeige ohne Geheimnisse
+  std::string (*mac_list)(const std::string &raw);                                                            // MACs mit Komma
+  int (*slot_of)(const std::string &raw, const BtAddr &mac);                                                  // 1.., 0 = fehlt
+  void (*setup)(BtDevice *dev, const std::string &raw);                                                        // nach configure()
+  void (*set_discovery)(BtDevice *dev, const AdapterDiscoveryConfig &cfg);
+  uint8_t discovery_parts;                                                                                    // Discovery in Teilen (Heap)
+  void (*discovery_part)(const AdapterDiscoveryConfig &cfg, const std::string &raw, size_t part, std::vector<DiscoveryMessage> *out);
+};
+
 struct BtDeviceDesc {
   const char *id;       // z. B. "cooler_c44": Konfiguration (dev.<id>, <id>.mac), MQTT-Topics (<base>/bt/<id>/...), 1..11 Zeichen (master_id_valid)
   const char *name;     // Anzeigename
@@ -59,6 +72,7 @@ struct BtDeviceDesc {
   Rs485Device *(*rs485_of)(BtDevice *dev) = nullptr;
   const BtSetting *settings = nullptr;  // optionale Einstellungen (Feld mit n_settings Einträgen)
   size_t n_settings = 0;
+  const BtCustom *custom = nullptr;
 };
 
 using BtTable = std::vector<const BtDeviceDesc *>;
@@ -73,6 +87,7 @@ struct BtCfgView {
   std::function<bool(const std::string &id)> enabled;       // dev.<id> an?
   std::function<std::string(const std::string &id)> macs;   // <id>.mac (Rohtext)
   std::function<long(const std::string &key)> number;       // Wert einer INT-Einstellung (<id>.<suffix>); nicht gesetzt = Standardwert
+  std::function<std::string(const std::string &id)> raw;  // nur Geräte mit custom: gespeicherter Wert von <id>.mac (macs liefert dann nur die MACs)
 };
 
 // Prüft die Tabelle: Kennungen gültig (master_id_valid) und über Master-, Slave- und BT-Tabelle hinweg eindeutig, Name/Version/create vorhanden, max_macs 1..8,
@@ -103,6 +118,7 @@ struct BtPick {
   bool active = false;
   BtReason reason = BtReason::NONE;  // wenn nicht aktiv: warum
   std::vector<BtAddr> macs;          // wenn aktiv
+  std::string raw;                   // nur custom: gespeicherte Konfiguration beim Start
 };
 
 struct BtSelection {

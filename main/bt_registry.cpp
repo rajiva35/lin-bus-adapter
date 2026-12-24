@@ -75,6 +75,15 @@ void append_bt_cfg_keys(std::vector<CfgKey> *keys, const BtTable &t) {
     keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, CFG_BOTH, "0", 0, 1, nullptr, true, LBA_T_CFG_H_BT_DEV_ENABLE, nullptr, nullptr, false, tag});
     names.push_back(bt_mac_key(d->id));
     keys->push_back(CfgKey{names.back().c_str(), CfgType::STR, CFG_BOTH, "", 17, kBtMaxMacs * 18.0 - 1, nullptr, true, LBA_T_CFG_H_BT_MAC, bt_mac_list_check});
+    if (d->custom != nullptr) {  // eigene Form: eigene Prüfung, Zusammenführen und Anzeige
+      CfgKey &k = keys->back();
+      k.min = 0;
+      k.max = kBtMaxMacs * 51.0;
+      k.check = d->custom->cfg_check;
+      k.help = LBA_T_CFG_H_VIC_MAC;
+      k.merge = d->custom->cfg_merge;
+      k.show = d->custom->cfg_show;
+    }
     for (size_t i = 0; i < d->n_settings; i++) {
       const BtSetting &s = d->settings[i];
       names.push_back(bt_setting_key(d->id, s.suffix));
@@ -148,7 +157,7 @@ bool check_bt_config(const BtTable &t, const std::string &key, const std::string
     }
     if (key == bt_mac_key(d->id)) {
       std::vector<BtAddr> macs;
-      const BtListErr e = bt_addr_list_parse(normalized, d->max_macs, &macs);
+      const BtListErr e = bt_addr_list_parse(d->custom != nullptr ? d->custom->mac_list(normalized) : normalized, d->max_macs, &macs);
       if (e == BtListErr::TOO_MANY)
         return fail(LBA_T_CFG_BT_ERR_MAC_COUNT, (unsigned) d->max_macs);
       if (e == BtListErr::DUPLICATE)
@@ -197,6 +206,8 @@ BtSelection resolve_bt_devices(const BtTable &t, const BtCfgView &v, size_t max_
         if (d->kind == BtKind::CONNECT)
           sel.slots_used += macs.size();
         p.macs = std::move(macs);
+        if (d->custom != nullptr && v.raw)
+          p.raw = v.raw(d->id);
       }
     }
     sel.picks.push_back(std::move(p));
@@ -232,10 +243,20 @@ std::string bt_state_text(BtState s, const BtDeviceDesc &d, size_t max_conn) {
 
 void for_each_bt_discovery_group(const BtTable &t, const BtSelection &sel, const std::function<void(bool, DiscoveryGen)> &sink) {
   for (const BtDeviceDesc *d : t) {
-    if (d->discovery == nullptr)
-      continue;
     const BtPick *pick = sel.find(d->id);
     const bool active = pick != nullptr && pick->active;
+    if (d->custom != nullptr) {
+      auto part = d->custom->discovery_part;
+      const std::string raw = active ? pick->raw : std::string();
+      for (size_t i = 0; i < d->custom->discovery_parts; i++)
+        sink(active, [part, raw, i](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
+          out->clear();
+          if (cfg.enabled)
+            part(cfg, raw, i, out);
+        });
+    }
+    if (d->discovery == nullptr)
+      continue;
     auto fn = d->discovery;
     std::vector<BtAddr> macs = active ? pick->macs : std::vector<BtAddr>();
     sink(active, [fn, macs](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
@@ -249,6 +270,19 @@ void for_each_bt_discovery(const BtTable &t, const BtSelection &sel, const Adapt
   if (!cfg.enabled)
     return;
   for (const BtDeviceDesc *d : t) {
+    if (d->custom != nullptr) {
+      const BtPick *p = sel.find(d->id);
+      const bool on = p != nullptr && p->active;
+      for (size_t i = 0; i < d->custom->discovery_parts; i++) {
+        std::vector<DiscoveryMessage> part;
+        d->custom->discovery_part(cfg, on ? p->raw : std::string(), i, &part);
+        for (auto &m : part) {
+          if (!on)
+            m.payload.clear();
+          sink(std::move(m));
+        }
+      }
+    }
     if (d->discovery == nullptr)
       continue;
     std::vector<DiscoveryMessage> msgs;

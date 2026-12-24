@@ -8,11 +8,12 @@
 #include "bt_cooler.h"
 #include "ruuvi.h"
 #include "tpms.h"
+#include "victron.h"
 
 namespace lin_bus_adapter {
 
 const BtTable &bt_device_table() {
-  static const BtTable table = {&ruuvi_descriptor(), &tpms_descriptor(), &cooler_c44_descriptor(), &cooler_c69_descriptor()};
+  static const BtTable table = {&ruuvi_descriptor(), &tpms_descriptor(), &cooler_c44_descriptor(), &cooler_c69_descriptor(), &victron_descriptor()};
   return table;
 }
 

@@ -522,3 +522,12 @@
 #define LBA_T_MAIN_BT_STACK_FAIL "Bluetooth stack could not be started: the BT devices report a BT bus fault"
 #define LBA_T_MAIN_LOG_RESTORED "Log level %s restored (saved with log level save before the last software restart; log level save off removes it)"
 #define LBA_T_MAIN_BT_STOPPED_OTA "Firmware update: Bluetooth stopped to free memory (the BT devices report a BT bus fault until the next reboot)"
+
+// Victron
+#define LBA_T_VIC_FORMAT "format: cfg set victron.mac <MAC> <key>"
+#define LBA_T_VIC_KEY "the key has 32 characters 0-9 a-f"
+#define LBA_T_VIC_UNKNOWN "this MAC is not configured (give the key to add it)"
+#define LBA_T_VIC_FULL "all 8 slots are in use"
+#define LBA_T_VIC_KEY_SET "(key set)"
+#define LBA_T_CFG_H_VIC_MAC "Victron devices: <MAC> <key> adds or replaces, <MAC> alone removes"
+#define LBA_T_CFG_H_VIC_INTERVAL "seconds between two MQTT updates per Victron device"

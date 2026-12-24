@@ -522,3 +522,12 @@
 #define LBA_T_MAIN_BT_STACK_FAIL "Bluetooth-Stack konnte nicht gestartet werden: die BT-Geräte melden einen BT-Busfehler"
 #define LBA_T_MAIN_LOG_RESTORED "Log-Level %s wiederhergestellt (vor dem letzten Softwareneustart mit log level save gesichert; log level save off löscht ihn)"
 #define LBA_T_MAIN_BT_STOPPED_OTA "Firmware-Update: Bluetooth beendet, um Speicher freizugeben (die BT-Geräte melden bis zum nächsten Neustart einen BT-Busfehler)"
+
+// Victron
+#define LBA_T_VIC_FORMAT "Format: cfg set victron.mac <MAC> <Schlüssel>"
+#define LBA_T_VIC_KEY "der Schlüssel hat 32 Zeichen 0-9 a-f"
+#define LBA_T_VIC_UNKNOWN "diese MAC ist nicht eingetragen (zum Anlegen den Schlüssel angeben)"
+#define LBA_T_VIC_FULL "alle 8 Plätze sind belegt"
+#define LBA_T_VIC_KEY_SET "(Schlüssel gesetzt)"
+#define LBA_T_CFG_H_VIC_MAC "Victron-Geräte: <MAC> <Schlüssel> legt an oder ersetzt, nur <MAC> entfernt"
+#define LBA_T_CFG_H_VIC_INTERVAL "Sekunden zwischen zwei MQTT-Meldungen je Victron-Gerät"

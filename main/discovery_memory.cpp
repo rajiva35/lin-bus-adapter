@@ -33,6 +33,15 @@ void DiscoveryMemory::load_() {
   initialized_ = true;
 }
 
+bool DiscoveryMemory::published_before(const std::string &topic) {
+  std::lock_guard<std::mutex> l(mu_);
+  load_();
+  if (overflow_ || (initialized_ && std::binary_search(known_.begin(), known_.end(), fnv1a(topic))))
+    return true;
+  skipped_++;
+  return false;
+}
+
 bool DiscoveryMemory::removal_needed(const std::string &topic) {
   std::lock_guard<std::mutex> l(mu_);
   load_();

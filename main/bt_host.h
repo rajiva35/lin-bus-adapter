@@ -82,6 +82,7 @@ class BtHost : public BtLinkEvents {
     int8_t rssi = 0;  // zuletzt
     bool connectable = false;
     std::string name;
+    std::string hint;  // bekanntes Format im Werbepaket (z. B. Victron-Gerätetyp)
     uint32_t count = 0;
   };
 
