@@ -1,10 +1,8 @@
 <div align="center">
 
-<p align="center" style="text-align: center; margin-bottom: 0;">
-  <a href="https://youtu.be/T6CQ9DqDVfM">
-    <img src="docs/images/overview_en.png" width="400" alt="LIN-Bus-Adapter Ready" />
-  </a>
-</p>
+<p style="text-align: center;">
+  <img src="docs/images/overview_en.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
+ </p>
 <p align="left" style="font-size: smaller; margin-top: 0;"><a href="https://youtu.be/T6CQ9DqDVfM">Video about the project</a></p>
 
 ---
