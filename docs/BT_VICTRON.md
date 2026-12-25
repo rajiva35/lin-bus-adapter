@@ -28,8 +28,10 @@ Jedes Gerät verschlüsselt seine Daten mit einem eigenen Schlüssel (32 Zeichen
 2. **Instant readout via Bluetooth** einschalten und bei **Encryption data** auf **SHOW** tippen.
 3. **MAC Address** und **Encryption Key** notieren.
 4. Die Verbindung der App zum Gerät trennen: Ein verbundenes Gerät sendet keine Werbepakete.
-
-<img src="images/victron_1_settings.png" width="200" alt="Einstellungen, Product info"> <img src="images/victron_2_product_info.png" width="200" alt="Instant readout und Encryption data"> <img src="images/victron_3_key.png" width="200" alt="MAC-Adresse und Schlüssel">
+<br /><br />
+![VictronConnect App Settings page](images/victron_1_settings.png)
+![VictronConnect App Product info page](images/victron_2_product_info.png)
+![VictronConnect App Instant readout encryption data](images/victron_3_key.png)
 
 Wird die Bluetooth-PIN geändert oder zurückgesetzt, ändert sich auch der Schlüssel. Den Schlüssel nicht weitergeben.<br />
 Bildschirmfotos: aus [esphome-victron_ble](https://github.com/Fabian-Schmidt/esphome-victron_ble) von Fabian Schmidt (GPL-3.0).
