@@ -1,8 +1,11 @@
 <div align="center">
 
-<p style="text-align: center;">
-  <img src="docs/images/overview_de.png" style="width: 400; height: auto;" alt="LIN-Bus-Adapter Ready" />
- </p>
+<p align="center" style="text-align: center; margin-bottom: 0;">
+  <a href="https://youtu.be/T6CQ9DqDVfM">
+    <img src="docs/images/overview_de.png" width="400" alt="LIN-Bus-Adapter Ready" />
+  </a>
+</p>
+<p align="left" style="font-size: smaller; margin-top: 0;"><a href="https://youtu.be/T6CQ9DqDVfM">Video zum Projekt</a></p>
 
 ---
 # LIN-Bus Adapter (MQTT, RS485, ESP32-WROOM, ESP-IDF)
@@ -197,7 +200,7 @@ Die Feldlayouts der Victron-Geräte (BT-Device `victron`) stammen aus [victron-b
 
 ## Rückmeldungen & Tests
 
-Rückmeldungen von allen, die diese Komponente ausprobieren, sind sehr willkommen.
+Rückmeldungen von allen, die diese Komponente ausprobieren, sind sehr willkommen. Gerne könnt ihr auch in der [Telegram Supportgruppe](<https://telegram.me/SmartCamperControl>) vorbeischauen und die Autoren dort persönlich anschreiben!
 
 Bitte mit dem eigenen Aufbau testen und mitteilen, wie es läuft — ob alles reibungslos funktioniert oder Probleme auftreten. Einfach ein [Issue](../../issues) mit den Ergebnissen, Fehlerberichten oder Verbesserungsvorschlägen öffnen. Jeder Bericht hilft, dieses Projekt für alle besser zu machen. Vor einem PR bitte zuerst ein [Issue öffnen](../../issues), siehe [CONTRIBUTING.md](CONTRIBUTING.md).
 
