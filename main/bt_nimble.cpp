@@ -55,6 +55,7 @@ ble_addr_t to_ble(const BtAddr &a) {
 class Nimble : public BtLink {
  public:
   void set_events(BtLinkEvents *e) override { events_ = e; }
+  void set_active_scan(bool on) override { active_scan_ = on; }
   bool start() override;
   void stop() override;
   std::string debug_info() override;
@@ -62,6 +63,8 @@ class Nimble : public BtLink {
   void disconnect(const BtAddr &peer) override;
   bool write(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len, bool with_response) override;
   bool subscribe(const BtAddr &peer, uint16_t cccd_handle) override;
+  bool read_uuid(const BtAddr &peer, const BtUuid &uuid) override;
+  bool write_uuid(const BtAddr &peer, const BtUuid &uuid, const uint8_t *data, size_t len) override;
   size_t max_connections() const override { return CONFIG_BT_NIMBLE_MAX_CONNECTIONS; }
 
   static Nimble &instance() {
@@ -81,11 +84,33 @@ class Nimble : public BtLink {
   void on_sync();
   int on_gap(struct ble_gap_event *ev);
   void start_scan();
+  // Ein Auftrag über UUID zugleich (nur die eine POLL-Verbindung nutzt das).
+  struct GattOp {
+    BtAddr peer;
+    ble_uuid128_t uuid{};
+    uint8_t data[8] = {};
+    uint16_t len = 0, val_handle = 0;
+    bool got = false;
+  };
+  GattOp op_;
+  void gatt_done(bool ok, const uint8_t *data, size_t len) {
+    if (events_ != nullptr)
+      events_->on_gatt(op_.peer, ok, data, len);
+  }
+  static int read_cb_(uint16_t, const struct ble_gatt_error *error, struct ble_gatt_attr *attr, void *) { return instance().on_read(error, attr); }
+  static int chr_cb_(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_chr *chr, void *) { return instance().on_chr(conn, error, chr); }
+  static int write_cb_(uint16_t, const struct ble_gatt_error *error, struct ble_gatt_attr *, void *) {
+    instance().gatt_done(error->status == 0, nullptr, 0);
+    return 0;
+  }
+  int on_read(const struct ble_gatt_error *error, struct ble_gatt_attr *attr);
+  int on_chr(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_chr *chr);
   bool conn_of(const BtAddr &peer, uint16_t *handle);
 
   BtLinkEvents *events_ = nullptr;
   uint8_t own_addr_type_ = BLE_OWN_ADDR_PUBLIC;
   std::atomic<bool> started_{false}, stopped_{false};  // start() lief / stop() lief; nach stop() startet der Stack nicht wieder
+  std::atomic<bool> active_scan_{false};
   std::atomic<bool> synced_{false};  // gesetzt im Host-Task (on_sync), gelesen in der Main-Loop
 
   std::mutex mu_;  // schützt die Verbindungsliste (Host-Task schreibt, Main-Loop liest)
@@ -165,13 +190,13 @@ void Nimble::on_sync() {
   synced_ = true;
   LBA_HEAP_MARK(TAG, LBA_T_HEAP_BT_AFTER);
   start_scan();
-  ESP_LOGI(TAG, "Bluetooth ready, passive scan");
+  ESP_LOGI(TAG, "Bluetooth ready, %s scan", active_scan_ ? "active" : "passive");
 }
 
 void Nimble::start_scan() {
   struct ble_gap_disc_params dp;
   memset(&dp, 0, sizeof(dp));
-  dp.passive = 1;            // keine Scan-Anfragen senden: nur zuhören
+  dp.passive = active_scan_ ? 0 : 1;  // Scan-Anfragen nur, wenn ein laufendes Gerät Scan-Antworten braucht
   dp.filter_duplicates = 0;  // jedes Werbepaket zählt (Messwerte ändern sich)
   dp.itvl = 160;             // 100 ms
   dp.window = 96;            // 60 ms (Rest bleibt WLAN)
@@ -243,6 +268,57 @@ bool Nimble::subscribe(const BtAddr &peer, uint16_t cccd_handle) {
     return false;
   const uint8_t on[2] = {0x01, 0x00};  // Meldungen (Notifications) einschalten
   return ble_gattc_write_flat(h, cccd_handle, on, sizeof(on), nullptr, nullptr) == 0;
+}
+
+// Lesen über UUID: je Treffer ein Aufruf mit Daten, danach einer mit BLE_HS_EDONE.
+bool Nimble::read_uuid(const BtAddr &peer, const BtUuid &uuid) {
+  uint16_t h;
+  if (!conn_of(peer, &h))
+    return false;
+  op_ = GattOp();
+  op_.peer = peer;
+  op_.uuid.u.type = BLE_UUID_TYPE_128;
+  memcpy(op_.uuid.value, uuid.data(), uuid.size());
+  return ble_gattc_read_by_uuid(h, 1, 0xFFFF, &op_.uuid.u, read_cb_, nullptr) == 0;
+}
+
+int Nimble::on_read(const struct ble_gatt_error *error, struct ble_gatt_attr *attr) {
+  if (error->status == 0 && attr != nullptr && attr->om != nullptr) {
+    uint8_t buf[32];
+    const uint16_t len = OS_MBUF_PKTLEN(attr->om);
+    if (!op_.got && len <= sizeof(buf) && os_mbuf_copydata(attr->om, 0, len, buf) == 0) {
+      op_.got = true;
+      gatt_done(true, buf, len);
+    }
+  } else if (!op_.got) {
+    op_.got = true;
+    gatt_done(false, nullptr, 0);
+  }
+  return 0;
+}
+
+// Schreiben über UUID: erst das Merkmal suchen (BLE_HS_EDONE = Suche fertig), dann mit Antwort schreiben.
+bool Nimble::write_uuid(const BtAddr &peer, const BtUuid &uuid, const uint8_t *data, size_t len) {
+  uint16_t h;
+  if (len > sizeof(op_.data) || !conn_of(peer, &h))
+    return false;
+  op_ = GattOp();
+  op_.peer = peer;
+  op_.uuid.u.type = BLE_UUID_TYPE_128;
+  memcpy(op_.uuid.value, uuid.data(), uuid.size());
+  memcpy(op_.data, data, len);
+  op_.len = static_cast<uint16_t>(len);
+  return ble_gattc_disc_chrs_by_uuid(h, 1, 0xFFFF, &op_.uuid.u, chr_cb_, nullptr) == 0;
+}
+
+int Nimble::on_chr(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_chr *chr) {
+  if (error->status == 0 && chr != nullptr) {
+    op_.val_handle = chr->val_handle;
+  } else if (error->status != BLE_HS_EDONE || op_.val_handle == 0 ||
+             ble_gattc_write_flat(conn, op_.val_handle, op_.data, op_.len, write_cb_, nullptr) != 0) {
+    gatt_done(false, nullptr, 0);
+  }
+  return 0;
 }
 
 int Nimble::on_gap(struct ble_gap_event *ev) {

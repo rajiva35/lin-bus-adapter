@@ -37,7 +37,9 @@ std::string device_text(const BtCommandContext &c, const BtDeviceDesc &d, bool d
   std::string out;
   snprintf(b, sizeof(b), LBA_T_BT_LIST_DEV, d.id, d.name, d.version);
   out += b;
-  out += std::string("\n") + (d.kind == BtKind::CONNECT ? LBA_T_BT_LIST_KIND_CONNECT : LBA_T_BT_LIST_KIND_ADV);
+  out += std::string("\n") + (d.kind == BtKind::CONNECT ? LBA_T_BT_LIST_KIND_CONNECT : d.kind == BtKind::POLL ? LBA_T_BT_LIST_KIND_POLL : LBA_T_BT_LIST_KIND_ADV);
+  if (d.active_scan)
+    out += std::string("\n") + LBA_T_BT_LIST_ACTIVE_SCAN;
   if (d.rs485_id != 0) {
     snprintf(b, sizeof(b), LBA_T_BT_LIST_RS485, d.writable ? "CA" : "Ca", (unsigned) d.rs485_id);
     out += std::string("\n") + b;

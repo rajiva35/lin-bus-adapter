@@ -181,6 +181,7 @@ const BtDeviceDesc &tpms_descriptor() {
     x.writable = false;  // nur Daten
     x.create = tpms_create;
     x.discovery = tpms_discovery;
+    x.discovery_per_mac = sizeof(kEntities) / sizeof(kEntities[0]);
     x.mqtt_of = tpms_mqtt;
     x.rs485_of = tpms_rs485;
     x.settings = kTpmsSettings;
@@ -191,11 +192,14 @@ const BtDeviceDesc &tpms_descriptor() {
 }
 
 void tpms_discovery(const AdapterDiscoveryConfig &cfg, const std::vector<BtAddr> &macs, std::vector<DiscoveryMessage> *out) {
+  size_t index = 0;
   for (size_t slot = 1; slot <= TpmsDevice::kMaxSensors; slot++) {
     const std::string node = cfg.node_id + "_tpms_" + std::to_string(slot);
     const std::string root = cfg.base_topic + "/bt/" + TpmsDevice::kId + "/" + std::to_string(slot);
     const bool used = slot <= macs.size();
     for (const Entity &e : kEntities) {
+      if (!cfg.in_part(index++))
+        continue;
       DiscoveryMessage m;
       m.topic = cfg.discovery_prefix + "/" + e.component + "/" + node + "/" + e.object + "/config";
       if (used) {  // sonst leer = in Home Assistant entfernen

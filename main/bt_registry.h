@@ -26,6 +26,7 @@ namespace lin_bus_adapter {
 enum class BtKind : uint8_t {
   CONNECT,    // aktive GATT-Verbindung (belegt einen Verbindungsplatz je MAC), z. B. Truma Cooler
   ADVERTISE,  // nur passiv: wertet Werbepakete aus, keine Verbindung (kein Platz belegt), z. B. Ruuvi
+  POLL,       // verbindet kurz je Messung; alle POLL-Geräte zusammen belegen einen Platz, z. B. Truma LevelControl
 };
 
 constexpr uint8_t kBtMaxMacs = 8;                     // so viele MACs trägt ein Gerät höchstens (Schlüssel <id>.mac, ein Wert mit Kommas)
@@ -53,6 +54,7 @@ struct BtCustom {
   std::string (*list_show)(const std::string &raw, const BtDevice *dev);                                      // bt list; dev = nullptr: läuft nicht
   uint8_t discovery_parts;                                                                                    // Discovery in Teilen (Heap)
   void (*discovery_part)(const AdapterDiscoveryConfig &cfg, const std::string &raw, size_t part, std::vector<DiscoveryMessage> *out);
+  const char *mac_help;                                                                                        // Hilfetext zu <id>.mac
 };
 
 struct BtDeviceDesc {
@@ -71,6 +73,8 @@ struct BtDeviceDesc {
   void (*discovery)(const AdapterDiscoveryConfig &cfg, const std::vector<BtAddr> &macs, std::vector<DiscoveryMessage> *out);
   MqttDevice *(*mqtt_of)(BtDevice *dev) = nullptr;
   Rs485Device *(*rs485_of)(BtDevice *dev) = nullptr;
+  uint8_t discovery_per_mac = 0;  // > 0: discovery() liefert je Platz so viele Nachrichten und beachtet AdapterDiscoveryConfig::in_part
+  bool active_scan = false;  // braucht Scan-Antworten (govee): der Adapter sendet dann Scan-Anfragen, solange das Gerät läuft
   const BtSetting *settings = nullptr;  // optionale Einstellungen (Feld mit n_settings Einträgen)
   size_t n_settings = 0;
   const BtCustom *custom = nullptr;
@@ -152,6 +156,9 @@ enum class BtState : uint8_t { OFF, ACTIVE, ACTIVE_OFF_AFTER_REBOOT, ON_AFTER_RE
 // Zustand eines Geräts für bt list: boot = Auswahl beim Start (was läuft), now = Auswahl aus dem aktuellen RAM-Stand (was nach einem Neustart liefe).
 BtState bt_state(const BtDeviceDesc &d, const BtSelection &boot, const BtSelection &now);
 std::string bt_state_text(BtState s, const BtDeviceDesc &d, size_t max_conn);
+
+// Nachrichten je Teil: mit Inhalt (rund 1 KB je Nachricht) bzw. für freie Plätze (nur Topics)
+constexpr size_t kBtDiscoveryPartUsed = 2, kBtDiscoveryPartFree = 10;
 
 // Discovery-Nachrichten (aktive mit Entitäten, inaktive leer = in Home Assistant entfernen). cfg.enabled == false: keine.
 std::vector<DiscoveryMessage> build_bt_discovery(const BtTable &t, const BtSelection &sel, const AdapterDiscoveryConfig &cfg);

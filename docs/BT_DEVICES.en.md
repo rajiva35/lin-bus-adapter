@@ -23,8 +23,14 @@ sensors. They run **in every role** (master or slave), also next to the one slav
 | Ruuvi sensors (up to 8) | `ruuvi` | passive | `Ca` 1 | [BT_RUUVI.en.md](BT_RUUVI.en.md) |
 | Tire pressure sensors (up to 8) | `tpms` | passive | `Ca` 2 | [BT_TPMS.en.md](BT_TPMS.en.md) |
 | Victron devices (up to 8) | `victron` | passive | `Ca` 3 | [BT_VICTRON.en.md](BT_VICTRON.en.md) |
+| Rotarex DIMES / SRG WAVE (up to 8) | `dimes` | passive | `Ca` 4 | [BT_GAS.en.md](BT_GAS.en.md) |
+| Mopeka Pro (up to 8) | `mopeka` | passive | `Ca` 5 | [BT_GAS.en.md](BT_GAS.en.md) |
+| Mopeka Standard (up to 8) | `mopeka_std` | passive | `Ca` 6 | [BT_GAS.en.md](BT_GAS.en.md) |
+| Senso4s bottle scales (up to 8) | `senso4s` | passive | `Ca` 7 | [BT_GAS.en.md](BT_GAS.en.md) |
+| Govee thermometers (up to 8) | `govee` | no connection, active scan | `Ca` 8 | [BT_GOVEE.en.md](BT_GOVEE.en.md) |
+| Truma LevelControl (up to 8) | `truma_lc` | short connection per measurement, one slot together | `Ca` 9 | [BT_GAS.en.md](BT_GAS.en.md) |
 | Truma Cooler C44 | `cooler_c44` | connected | `CA` 1 | [BT_COOLER.en.md](BT_COOLER.en.md) |
-| Truma Cooler C69, C96| `cooler_c69` | connected | `CA` 2 | [BT_COOLER.en.md](BT_COOLER.en.md) |
+| Truma Cooler C69, C96 | `cooler_c69` | connected | `CA` 2 | [BT_COOLER.en.md](BT_COOLER.en.md) |
 
 ## 1. Switching a BT device on
 

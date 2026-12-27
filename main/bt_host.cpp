@@ -4,6 +4,9 @@
 // NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
 
 #include "bt_host.h"
+#include "gas_proto.h"
+#include "govee.h"
+#include "lc_proto.h"
 #include "victron_proto.h"
 
 #include <algorithm>
@@ -15,6 +18,18 @@ bool BtHost::Conn::write(uint16_t handle, const uint8_t *data, size_t len, bool 
   return p_->state == PeerState::CONNECTED && h_->link_->write(p_->addr, handle, data, len, with_response);
 }
 bool BtHost::Conn::subscribe(uint16_t cccd_handle) { return p_->state == PeerState::CONNECTED && h_->link_->subscribe(p_->addr, cccd_handle); }
+
+bool BtHost::Conn::read_uuid(const BtUuid &u) { return p_->state == PeerState::CONNECTED && !p_->closing && h_->link_->read_uuid(p_->addr, u); }
+bool BtHost::Conn::write_uuid(const BtUuid &u, const uint8_t *data, size_t len) {
+  return p_->state == PeerState::CONNECTED && !p_->closing && h_->link_->write_uuid(p_->addr, u, data, len);
+}
+void BtHost::Conn::close() {
+  if (p_->state != PeerState::CONNECTED || p_->closing)
+    return;
+  p_->closing = true;
+  p_->close_ms = h_->now_();
+  h_->link_->disconnect(p_->addr);
+}
 
 BtHost::BtHost(BtLink *link, std::function<uint32_t()> now_ms, size_t max_conn) : link_(link), now_(std::move(now_ms)), max_conn_(max_conn) {
   if (link_ != nullptr) {
@@ -34,11 +49,13 @@ const BtDevice *BtHost::device(const std::string &id) const {
 void BtHost::add(BtDevice *dev, const BtDeviceDesc *desc, const std::vector<BtAddr> &macs) {
   const size_t idx = entries_.size();
   entries_.push_back({dev, desc});
+  if (desc->active_scan && link_ != nullptr)
+    link_->set_active_scan(true);
   for (const BtAddr &m : macs) {
     Peer p;
     p.entry = idx;
     p.addr = m;
-    p.state = desc->kind == BtKind::CONNECT ? PeerState::IDLE : PeerState::LISTEN;
+    p.state = desc->kind == BtKind::ADVERTISE ? PeerState::LISTEN : PeerState::IDLE;
     peers_.push_back(std::move(p));
     peers_.back().conn = std::make_unique<Conn>(this, &peers_.back());
     watch_.push_back(m);
@@ -83,6 +100,7 @@ bool BtHost::shutdown() {
       entries_[p.entry].dev->on_disconnected(p.addr);
     p.state = p.state == PeerState::LISTEN ? PeerState::LISTEN : PeerState::IDLE;
     p.seen = false;
+    p.closing = false;
     p.next_try_ms = now;
   }
   stop_req_ = false;
@@ -151,6 +169,27 @@ void BtHost::on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data,
   ctrl_.push_back(std::move(c));
 }
 
+void BtHost::on_gatt(const BtAddr &peer, bool ok, const uint8_t *data, size_t len) {
+  std::lock_guard<std::mutex> l(mu_);
+  if (ctrl_.size() >= kMaxCtrl)
+    return;  // das Gerät bricht nach seiner Frist selbst ab
+  Ctrl c;
+  c.kind = Ctrl::GATT;
+  c.peer = peer;
+  c.handle = ok ? 1 : 0;
+  if (data != nullptr)
+    c.data.assign(data, data + len);
+  ctrl_.push_back(std::move(c));
+}
+
+// Art POLL: Ende der Verbindung ist der Normalfall, kein Fehler: kein Backoff, die nächste Messung bestimmt das Gerät.
+void BtHost::poll_closed(Peer *p) {
+  p->state = PeerState::IDLE;
+  p->closing = false;
+  p->backoff_ms = kInitialBackoffMs;
+  entries_[p->entry].dev->on_disconnected(p->addr);
+}
+
 BtHost::Peer *BtHost::peer_of(const BtAddr &a) {
   for (Peer &p : peers_)
     if (p.addr == a)
@@ -182,7 +221,9 @@ void BtHost::handle_ctrl(const Ctrl &c, uint32_t now) {
         fail_peer(p, now);
       break;
     case Ctrl::DISCONNECTED:
-      if (p->state == PeerState::CONNECTED) {
+      if (p->state == PeerState::CONNECTED && is_poll(*p)) {
+        poll_closed(p);
+      } else if (p->state == PeerState::CONNECTED) {
         const bool good = static_cast<uint32_t>(now - p->since_ms) >= kGoodConnectionMs;
         if (good)
           p->backoff_ms = kInitialBackoffMs;
@@ -193,6 +234,10 @@ void BtHost::handle_ctrl(const Ctrl &c, uint32_t now) {
       } else if (p->state == PeerState::CONNECTING) {
         fail_peer(p, now);
       }
+      break;
+    case Ctrl::GATT:
+      if (p->state == PeerState::CONNECTED && !p->closing)
+        dev->on_gatt(p->addr, c.handle != 0, c.data.data(), c.data.size());
       break;
     case Ctrl::NOTIFY:
       if (p->state == PeerState::CONNECTED)
@@ -219,6 +264,20 @@ void BtHost::handle_advert(const BtAdvert &a, uint32_t now) {
           const VicType *t = victron_type(vh.record);
           it->hint = std::string("Victron ") + (t != nullptr ? t->name : "?");
         }
+        GasReading gr;
+        if (gas_decode_mopeka_pro(a.data, a.addr, 100, &gr))
+          it->hint = "Mopeka Pro";
+        else if (gas_decode_mopeka_std(a.data, a.addr, 100, &gr))
+          it->hint = "Mopeka Standard";
+        else if (gas_decode_senso4s(a.data, a.addr, 100, &gr))
+          it->hint = "Senso4s";
+        else if (gas_decode_dimes(a.data, a.addr, 100, &gr))
+          it->hint = "Rotarex DIMES";
+        else if (lc_advert(a.data))
+          it->hint = "Truma LevelControl";
+        GoveeRecord gv;  // Kennung 0x0001 (H510x) nutzen auch andere Geräte: dort kein Hinweis
+        if (govee_decode_adv(a.data, &gv) && gv.model != GoveeModel::H510X)
+          it->hint = "Govee";
         it->rssi = a.rssi;
         it->count++;
         it->connectable = it->connectable || a.connectable;
@@ -241,7 +300,7 @@ void BtHost::handle_advert(const BtAdvert &a, uint32_t now) {
 
 void BtHost::schedule(uint32_t now) {
   size_t busy = 0;
-  bool connecting = false;
+  bool connecting = false, polling = false;
   for (Peer &p : peers_) {
     if (p.state == PeerState::CONNECTING) {
       busy++;
@@ -254,7 +313,17 @@ void BtHost::schedule(uint32_t now) {
       }
     } else if (p.state == PeerState::CONNECTED) {
       busy++;
+      if (is_poll(p)) {
+        if (p.closing && static_cast<uint32_t>(now - p.close_ms) >= kCloseTimeoutMs) {
+          poll_closed(&p);
+          busy--;
+        } else if (!p.closing && static_cast<uint32_t>(now - p.since_ms) >= kPollMaxMs) {
+          p.conn->close();
+        }
+      }
     }
+    if (is_poll(p) && (p.state == PeerState::CONNECTING || p.state == PeerState::CONNECTED))
+      polling = true;
   }
   if (connecting || peers_.empty() || busy >= max_conn_)
     return;  // nur ein Aufbau gleichzeitig, und nie mehr Verbindungen als Plätze
@@ -266,6 +335,8 @@ void BtHost::schedule(uint32_t now) {
       continue;
     if (!p.seen || static_cast<uint32_t>(now - p.seen_ms) > kSeenMaxAgeMs)
       continue;  // das Gerät wirbt nicht (ausgeschaltet, außer Reichweite oder schon verbunden)
+    if (is_poll(p) && (polling || !entries_[p.entry].dev->wants_connection(p.addr)))
+      continue;  // alle POLL-Geräte teilen sich einen Verbindungsplatz
     if (gate_ && !gate_())
       return;  // kein Fehlversuch: beim nächsten Durchlauf erneut
     p.state = PeerState::CONNECTING;

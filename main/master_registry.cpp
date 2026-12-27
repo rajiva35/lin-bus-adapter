@@ -262,10 +262,15 @@ void for_each_master_discovery_group(const MasterTable &t, const MasterSelection
     if (d->discovery == nullptr)
       continue;
     auto fn = d->discovery;
-    sink(sel.active(d->id), [fn](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
-      if (cfg.enabled)
-        fn(cfg, out);
-    });
+    for (size_t first = 0; first < kMasterDiscoveryMax; first += kMasterDiscoveryPart)  // in Teilen: weniger RAM beim Senden
+      sink(sel.active(d->id), [fn, first](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
+        if (!cfg.enabled)
+          return;
+        AdapterDiscoveryConfig part = cfg;
+        part.part_first = first;
+        part.part_count = kMasterDiscoveryPart;
+        fn(part, out);
+      });
   }
 }
 

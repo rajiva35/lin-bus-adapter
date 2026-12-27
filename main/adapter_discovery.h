@@ -28,6 +28,11 @@ struct AdapterDiscoveryConfig {
   // Globale Entität "BT bus fault" (binary_sensor, <base>/bt/bus_fault, ON/OFF): nur wenn BT-Devices laufen; sonst wird sie mit leerer retained Nachricht entfernt.
   // Die Einzelwerte stehen in den Geräten (<base>/bt/<id>/bus_fault). Die LED zeigt LIN- oder BT-Fehler, <base>/lin/bus_fault nur LIN-Fehler.
   bool bt_bus_fault = false;
+  // Ausschnitt für BT-Devices mit vielen Entitäten: nur die Nachrichten [part_first, part_first + part_count) erzeugen (Standard: alle).
+  // So liegt nie der Text aller Sensoren zugleich im RAM (for_each_bt_discovery_group).
+  size_t part_first = 0;
+  size_t part_count = static_cast<size_t>(-1);
+  bool in_part(size_t index) const { return index >= part_first && index - part_first < part_count; }
 };
 
 struct DiscoveryMessage {
@@ -47,5 +52,7 @@ inline std::string ota_cancel_topic(const std::string &base) { return base + "/o
 using DiscoveryGen = std::function<void(const AdapterDiscoveryConfig &, std::vector<DiscoveryMessage> *)>;
 
 std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConfig &cfg);
+// Höchstzahl der Nachrichten daraus und die Zahl je Teil (MasterMqtt)
+constexpr size_t kAdapterDiscoveryMessages = 11, kAdapterDiscoveryPart = 2;
 
 }  // namespace lin_bus_adapter

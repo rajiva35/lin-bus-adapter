@@ -23,8 +23,15 @@ Welche BT-Devices die Firmware kennt, zeigt `bt list`. Jedes Gerät hat ein eige
 | Ruuvi-Sensoren (bis 8) | `ruuvi` | passiv | `Ca` 1 | [BT_RUUVI.md](BT_RUUVI.md) |
 | Reifendrucksensoren (bis 8) | `tpms` | passiv | `Ca` 2 | [BT_TPMS.md](BT_TPMS.md) |
 | Victron-Geräte (bis 8) | `victron` | passiv | `Ca` 3 | [BT_VICTRON.md](BT_VICTRON.md) |
+| Rotarex DIMES / SRG WAVE (bis 8) | `dimes` | passiv | `Ca` 4 | [BT_GAS.md](BT_GAS.md) |
+| Mopeka Pro (bis 8) | `mopeka` | passiv | `Ca` 5 | [BT_GAS.md](BT_GAS.md) |
+| Mopeka Standard (bis 8) | `mopeka_std` | passiv | `Ca` 6 | [BT_GAS.md](BT_GAS.md) |
+| Senso4s Flaschenwaagen (bis 8) | `senso4s` | passiv | `Ca` 7 | [BT_GAS.md](BT_GAS.md) |
+| Govee-Thermometer (bis 8) | `govee` | ohne Verbindung, aktiver Scan | `Ca` 8 | [BT_GOVEE.md](BT_GOVEE.md) |
+| Truma LevelControl (bis 8) | `truma_lc` | kurze Verbindung je Messung, zusammen ein Platz | `Ca` 9 | [BT_GAS.md](BT_GAS.md) |
 | Truma Cooler C44 | `cooler_c44` | verbunden | `CA` 1 | [BT_COOLER.md](BT_COOLER.md) |
-| Truma Cooler C69, C96| `cooler_c69` | verbunden | `CA` 2 | [BT_COOLER.md](BT_COOLER.md) |
+| Truma Cooler C69, C96 | `cooler_c69` | verbunden | `CA` 2 | [BT_COOLER.md](BT_COOLER.md) |
+
 ## 1. BT-Device einschalten
 
 Ein BT-Device braucht die **MAC-Adresse** des Geräts, das es ansprechen soll (`AA:BB:CC:DD:EE:FF`). Die Reihenfolge ist wichtig: Ohne gültige MAC lehnt `cfg set dev.<id> on` ab.

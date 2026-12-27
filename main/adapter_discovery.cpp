@@ -91,34 +91,42 @@ std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConf
   std::vector<DiscoveryMessage> out;
   if (!cfg.enabled)
     return out;
+  // Nur die Nachrichten des verlangten Ausschnitts erzeugen (cfg.in_part): so liegt nie der Text aller zugleich im RAM.
+  size_t index = 0;
+  auto add = [&](auto make) {
+    if (cfg.in_part(index++))
+      out.push_back(make());
+  };
   // Keine Firmware-Entität: die Adapter-Version steht schon im Gerät (sw_version). Das Topic <base>/info/version bleibt.
   // Keine Entität für Slot und Status: Die Topics <base>/info/slot und <base>/info/fw_status werden aber publiziert.
-  out.push_back(sensor(cfg, "info/role", "Role", "", ""));
-  out.push_back(sensor(cfg, "info/ip", "IP Address", "", ""));
-  out.push_back(sensor(cfg, "info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength"));
-  out.push_back(sensor(cfg, "info/uptime", "Uptime", "s", "duration"));
+  add([&] { return sensor(cfg, "info/role", "Role", "", ""); });
+  add([&] { return sensor(cfg, "info/ip", "IP Address", "", ""); });
+  add([&] { return sensor(cfg, "info/wifi_rssi", "WiFi Signal", "dBm", "signal_strength"); });
+  add([&] { return sensor(cfg, "info/uptime", "Uptime", "s", "duration"); });
   if (cfg.bus_fault)
-    out.push_back(binary_sensor(cfg, "lin/bus_fault", "LIN bus fault", "problem"));
-  {  // BT: nur mit laufenden BT-Devices; sonst die Entität entfernen, falls sie früher angelegt wurde
+    add([&] { return binary_sensor(cfg, "lin/bus_fault", "LIN bus fault", "problem"); });
+  add([&] {  // BT: nur mit laufenden BT-Devices; sonst die Entität entfernen, falls sie früher angelegt wurde
     DiscoveryMessage bt = binary_sensor(cfg, "bt/bus_fault", "BT bus fault", "problem");
     if (!cfg.bt_bus_fault)
       bt.payload.clear();
-    out.push_back(std::move(bt));
-  }
+    return bt;
+  });
 
   // OTA über MQTT: nur mit ota.mqtt. Ohne: leere retained Nachricht entfernt Entitäten, die früher angelegt wurden (sonst bliebe ein
   // toter Button in Home Assistant stehen, der nichts mehr auslöst).
-  std::vector<DiscoveryMessage> ota;
-  ota.push_back(button(cfg, "ota_start", "Firmware Update", ota_start_topic(cfg.base_topic)));
-  ota.push_back(button(cfg, "ota_cancel", "Cancel Firmware Update", ota_cancel_topic(cfg.base_topic)));
-  ota.push_back(sensor(cfg, "info/ota", "OTA State", "", ""));
-  ota.push_back(sensor(cfg, "info/ota_progress", "OTA Progress", "%", ""));
-  ota.push_back(sensor(cfg, "info/ota_message", "OTA Message", "", ""));
-  for (auto &m : ota) {
-    if (!cfg.ota_mqtt)
-      m.payload.clear();
-    out.push_back(m);
-  }
+  auto ota = [&](auto make) {
+    add([&] {
+      DiscoveryMessage m = make();
+      if (!cfg.ota_mqtt)
+        m.payload.clear();
+      return m;
+    });
+  };
+  ota([&] { return button(cfg, "ota_start", "Firmware Update", ota_start_topic(cfg.base_topic)); });
+  ota([&] { return button(cfg, "ota_cancel", "Cancel Firmware Update", ota_cancel_topic(cfg.base_topic)); });
+  ota([&] { return sensor(cfg, "info/ota", "OTA State", "", ""); });
+  ota([&] { return sensor(cfg, "info/ota_progress", "OTA Progress", "%", ""); });
+  ota([&] { return sensor(cfg, "info/ota_message", "OTA Message", "", ""); });
   return out;
 }
 

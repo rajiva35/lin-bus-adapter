@@ -196,6 +196,10 @@ For the Dometic absorption refrigerator (RM 10, CI bus) we thank **YpsilonTM/esp
 
 The field layouts of the Victron devices (BT device `victron`) come from [victron-ble](https://github.com/keshavdv/victron-ble) by **keshavdv** and [esphome-victron_ble](https://github.com/Fabian-Schmidt/esphome-victron_ble) by **Fabian Schmidt**, who is also the source of the screenshots in the guide.
 
+The protocols of the gas level sensors (BT devices `truma_lc`, `dimes`, `mopeka`, `mopeka_std`, `senso4s`) come from [HAOS-Truma-Levelcontrol-Integration](https://github.com/cyclemat/HAOS-Truma-Levelcontrol-Integration) by **cyclemat**, [rotarex-dimes-ble](https://github.com/Rotarex-Innovation/rotarex-dimes-ble) by **Rotarex**, [mopeka-iot-ble](https://github.com/Bluetooth-Devices/mopeka-iot-ble), [ESPHome](https://github.com/esphome/esphome) and [senso4s_ble](https://github.com/ksanislo/senso4s_ble) by **Ken Sanislo**.
+
+The formats of the Govee thermometers (BT device `govee`) come from [govee-ble](https://github.com/Bluetooth-Devices/govee-ble).
+
 ## Feedback & Testing
 
 If you give this component a try, your feedback is very welcome. You are also welcome to join the [Telegram support group](<https://telegram.me/SmartCamperControl>) and message the authors there directly!

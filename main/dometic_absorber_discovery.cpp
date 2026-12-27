@@ -17,6 +17,7 @@ struct Ctx {
   const AdapterDiscoveryConfig &cfg;
   std::string root;  // <base>/master/dom_rm10
   std::string node;  // <node_id>_dom_rm10
+  mutable size_t index = 0;  // laufende Nachricht (AdapterDiscoveryConfig::in_part)
 };
 
 Json device_block(const Ctx &c) {
@@ -53,6 +54,12 @@ DiscoveryMessage msg(const Ctx &c, const char *component, const char *object, co
   return DiscoveryMessage{c.cfg.discovery_prefix + "/" + component + "/" + c.node + "/" + object + "/config", j.str()};
 }
 
+// Nur die Nachrichten des verlangten Ausschnitts behalten: so liegt nie der Text aller Entitäten zugleich im RAM.
+void push(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *component, const char *object, const Json &j) {
+  if (c.cfg.in_part(c.index++))
+    out->push_back(msg(c, component, object, j));
+}
+
 std::string onoff(const char *path) { return std::string("{{ 'ON' if ") + path + " else 'OFF' }}"; }
 
 void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const std::string &tmpl, const char *dev_class,
@@ -61,7 +68,7 @@ void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object
   j.s("value_template", tmpl);
   if (dev_class != nullptr)
     j.s("device_class", dev_class);
-  out->push_back(msg(c, "binary_sensor", object, j));
+  push(c, out, "binary_sensor", object, j);
 }
 
 void text_sensor(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const char *path, bool diagnostic,
@@ -70,7 +77,7 @@ void text_sensor(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *o
   j.s("value_template", std::string("{{ ") + path + " }}");
   if (diagnostic)
     j.s("entity_category", "diagnostic");
-  out->push_back(msg(c, "sensor", object, j));
+  push(c, out, "sensor", object, j);
 }
 
 }  // namespace
@@ -89,7 +96,7 @@ void dometic_rm10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<Disco
   {  // Busfehler (Diagnose): eigenes Topic, unabhängig vom Gerätestatus; der globale Wert steht am Adapter (<base>/lin/bus_fault)
     Json j = base(c, "bus_fault", "LIN bus fault", false, "lin/bus_fault");
     j.s("payload_on", "ON").s("payload_off", "OFF").s("device_class", "problem").s("entity_category", "diagnostic");
-    out->push_back(msg(c, "binary_sensor", "bus_fault", j));
+    push(c, out, "binary_sensor", "bus_fault", j);
   }
 }
 

@@ -53,3 +53,4 @@ host_test/
 tools/update-external.sh
 tools/cooler_sim/
 tools/victron_sim/
+tools/sensor_sim/

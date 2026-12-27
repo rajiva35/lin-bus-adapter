@@ -17,6 +17,7 @@ struct Ctx {
   const AdapterDiscoveryConfig &cfg;
   std::string root;  // <base>/master/dom_rc10
   std::string node;  // <node_id>_dom_rc10
+  mutable size_t index = 0;  // laufende Nachricht (AdapterDiscoveryConfig::in_part)
 };
 
 Json device_block(const Ctx &c) {
@@ -53,6 +54,12 @@ DiscoveryMessage msg(const Ctx &c, const char *component, const char *object, co
   return DiscoveryMessage{c.cfg.discovery_prefix + "/" + component + "/" + c.node + "/" + object + "/config", j.str()};
 }
 
+// Nur die Nachrichten des verlangten Ausschnitts behalten: so liegt nie der Text aller Entitäten zugleich im RAM.
+void push(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *component, const char *object, const Json &j) {
+  if (c.cfg.in_part(c.index++))
+    out->push_back(msg(c, component, object, j));
+}
+
 std::string onoff(const char *path) { return std::string("{{ 'ON' if ") + path + " else 'OFF' }}"; }
 
 void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const std::string &tmpl, const char *dev_class,
@@ -65,7 +72,7 @@ void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object
     j.s("icon", icon);  // überschreibt das Standardsymbol der Geräteklasse in Home Assistant
   if (diagnostic)
     j.s("entity_category", "diagnostic");
-  out->push_back(msg(c, "binary_sensor", object, j));
+  push(c, out, "binary_sensor", object, j);
 }
 
 }  // namespace
@@ -77,19 +84,19 @@ void dometic_rc10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<Disco
     Json j = base(c, "power", "Power", true);
     j.s("value_template", onoff("value_json.status.power_on")).s("command_topic", c.root + "/power/set");
     j.s("payload_on", "ON").s("payload_off", "OFF").s("state_on", "ON").s("state_off", "OFF");
-    out->push_back(msg(c, "switch", "power", j));
+    push(c, out, "switch", "power", j);
   }
   {  // Select Mode
     Json j = base(c, "mode", "Mode", true);
     j.s("value_template", "{{ value_json.status.user_mode }}").s("command_topic", c.root + "/mode/set");
     j.arr("options", {"performance", "silent", "turbo"});
-    out->push_back(msg(c, "select", "mode", j));
+    push(c, out, "select", "mode", j);
   }
   {  // Select Setting (Kühlstufe 1..5)
     Json j = base(c, "setting", "Setting", true);
     j.s("value_template", "{{ value_json.status.set_step }}").s("command_topic", c.root + "/setting/set");
     j.arr("options", {"1", "2", "3", "4", "5"});
-    out->push_back(msg(c, "select", "setting", j));
+    push(c, out, "select", "setting", j);
   }
   binary(c, out, "compressor", "Compressor running", onoff("value_json.status.compressor_on"), "running", false, true, "mdi:fridge-industrial");
   binary(c, out, "door", "Door", onoff("value_json.status.door_status"), "door", false);
@@ -101,22 +108,22 @@ void dometic_rc10_discovery(const AdapterDiscoveryConfig &cfg, std::vector<Disco
     Json j = base(c, "power_source", "Power source", true);
     j.s("value_template", "{{ value_json.status.power_source }}").s("device_class", "enum");
     j.arr("options", {"AC", "DC12", "DC24", "unknown"});
-    out->push_back(msg(c, "sensor", "power_source", j));
+    push(c, out, "sensor", "power_source", j);
   }
   {  // Busfehler dieses Geräts (Diagnose): eigenes Topic, unabhängig vom Gerätestatus; der globale Wert steht am Adapter (<base>/lin/bus_fault)
     Json j = base(c, "bus_fault", "LIN bus fault", false, "lin/bus_fault");
     j.s("payload_on", "ON").s("payload_off", "OFF").s("device_class", "problem").s("entity_category", "diagnostic");
-    out->push_back(msg(c, "binary_sensor", "bus_fault", j));
+    push(c, out, "binary_sensor", "bus_fault", j);
   }
   {  // Sensor Error code
     Json j = base(c, "error_code", "Error code", true);
     j.s("value_template", "{{ value_json.diagnostics.error_code }}").s("entity_category", "diagnostic");
-    out->push_back(msg(c, "sensor", "error_code", j));
+    push(c, out, "sensor", "error_code", j);
   }
   {  // Sensor Error (Text)
     Json j = base(c, "error", "Error", false);  // nur vom Adapter abhängig: zeigt auch bei offline den Text "No response from fridge"
     j.s("value_template", "{{ value_json.diagnostics.error }}");
-    out->push_back(msg(c, "sensor", "error", j));
+    push(c, out, "sensor", "error", j);
   }
 }
 

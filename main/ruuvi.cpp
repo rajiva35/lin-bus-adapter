@@ -224,6 +224,7 @@ const BtDeviceDesc &ruuvi_descriptor() {
     x.writable = false;  // nur Daten
     x.create = ruuvi_create;
     x.discovery = ruuvi_discovery;
+    x.discovery_per_mac = sizeof(kEntities) / sizeof(kEntities[0]) + 1;
     x.mqtt_of = ruuvi_mqtt;
     x.rs485_of = ruuvi_rs485;
     x.settings = kRuuviSettings;
@@ -243,11 +244,14 @@ static Json ruuvi_device_block(const AdapterDiscoveryConfig &cfg, const std::str
 }
 
 void ruuvi_discovery(const AdapterDiscoveryConfig &cfg, const std::vector<BtAddr> &macs, std::vector<DiscoveryMessage> *out) {
+  size_t index = 0;
   for (size_t slot = 1; slot <= RuuviDevice::kMaxTags; slot++) {
     const std::string node = cfg.node_id + "_ruuvi_" + num(static_cast<long>(slot));
     const std::string root = cfg.base_topic + "/bt/" + RuuviDevice::kId + "/" + num(static_cast<long>(slot));
     const bool used = slot <= macs.size();
     for (const Entity &e : kEntities) {
+      if (!cfg.in_part(index++))
+        continue;
       DiscoveryMessage m;
       m.topic = cfg.discovery_prefix + "/sensor/" + node + "/" + e.object + "/config";
       if (used) {  // belegter Platz: Entität anlegen, sonst bleibt die Nachricht leer (= in Home Assistant entfernen)
@@ -277,23 +281,25 @@ void ruuvi_discovery(const AdapterDiscoveryConfig &cfg, const std::vector<BtAddr
       out->push_back(std::move(m));
     }
     // Busfehler dieses Sensors (kein Werbepaket mehr innerhalb der Frist): Binärsensor Problem, Diagnose
-    DiscoveryMessage bf;
-    bf.topic = cfg.discovery_prefix + "/binary_sensor/" + node + "/bus_fault/config";
-    if (used) {
-      const BtAddr &mac = macs[slot - 1];
-      char suffix[8];
-      snprintf(suffix, sizeof(suffix), "%02X%02X", mac.b[4], mac.b[5]);
-      Json j;
-      j.s("name", "Bus fault").s("unique_id", node + "_bus_fault");
-      Json av;
-      av.s("topic", cfg.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
-      j.raw("availability", "[" + av.str() + "]");
-      j.s("state_topic", root + "/bus_fault").s("payload_on", "ON").s("payload_off", "OFF").s("device_class", "problem").s("entity_category", "diagnostic");
-      Json dev = ruuvi_device_block(cfg, node, mac, suffix);
-      j.obj("device", dev);
-      bf.payload = j.str();
+    if (cfg.in_part(index++)) {
+      DiscoveryMessage bf;
+      bf.topic = cfg.discovery_prefix + "/binary_sensor/" + node + "/bus_fault/config";
+      if (used) {
+        const BtAddr &mac = macs[slot - 1];
+        char suffix[8];
+        snprintf(suffix, sizeof(suffix), "%02X%02X", mac.b[4], mac.b[5]);
+        Json j;
+        j.s("name", "Bus fault").s("unique_id", node + "_bus_fault");
+        Json av;
+        av.s("topic", cfg.base_topic + "/status").s("payload_available", "online").s("payload_not_available", "offline");
+        j.raw("availability", "[" + av.str() + "]");
+        j.s("state_topic", root + "/bus_fault").s("payload_on", "ON").s("payload_off", "OFF").s("device_class", "problem").s("entity_category", "diagnostic");
+        Json dev = ruuvi_device_block(cfg, node, mac, suffix);
+        j.obj("device", dev);
+        bf.payload = j.str();
+      }
+      out->push_back(std::move(bf));
     }
-    out->push_back(std::move(bf));
   }
 }
 

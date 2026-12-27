@@ -196,6 +196,10 @@ Für den Dometic-Absorber (RM 10, CI-Bus) danken wir **YpsilonTM/esphome-caravan
 
 Die Feldlayouts der Victron-Geräte (BT-Device `victron`) stammen aus [victron-ble](https://github.com/keshavdv/victron-ble) von **keshavdv** und [esphome-victron_ble](https://github.com/Fabian-Schmidt/esphome-victron_ble) von **Fabian Schmidt**, von dem auch die Bildschirmfotos der Anleitung stammen.
 
+Die Protokolle der Gasfüllstandssensoren (BT-Devices `truma_lc`, `dimes`, `mopeka`, `mopeka_std`, `senso4s`) stammen aus [HAOS-Truma-Levelcontrol-Integration](https://github.com/cyclemat/HAOS-Truma-Levelcontrol-Integration) von **cyclemat**, [rotarex-dimes-ble](https://github.com/Rotarex-Innovation/rotarex-dimes-ble) von **Rotarex**, [mopeka-iot-ble](https://github.com/Bluetooth-Devices/mopeka-iot-ble), [ESPHome](https://github.com/esphome/esphome) und [senso4s_ble](https://github.com/ksanislo/senso4s_ble) von **Ken Sanislo**.
+
+Die Formate der Govee-Thermometer (BT-Device `govee`) stammen aus [govee-ble](https://github.com/Bluetooth-Devices/govee-ble).
+
 ## Rückmeldungen & Tests
 
 Rückmeldungen von allen, die diese Komponente ausprobieren, sind sehr willkommen. Gerne könnt ihr auch in der [Telegram Supportgruppe](<https://telegram.me/SmartCamperControl>) vorbeischauen und die Autoren dort persönlich anschreiben!

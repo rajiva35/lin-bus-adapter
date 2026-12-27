@@ -20,6 +20,7 @@ struct Ctx {
   const char *name;
   const char *model;
   alde::Caps caps;
+  mutable size_t index = 0;  // laufende Nachricht (AdapterDiscoveryConfig::in_part)
 };
 
 Json device_block(const Ctx &c) {
@@ -56,6 +57,12 @@ DiscoveryMessage msg(const Ctx &c, const char *component, const char *object, co
   return DiscoveryMessage{c.cfg.discovery_prefix + "/" + component + "/" + c.node + "/" + object + "/config", j.str()};
 }
 
+// Nur die Nachrichten des verlangten Ausschnitts behalten: so liegt nie der Text aller Entitäten zugleich im RAM.
+void push(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *component, const char *object, const Json &j) {
+  if (c.cfg.in_part(c.index++))
+    out->push_back(msg(c, component, object, j));
+}
+
 std::string onoff(const char *path) { return std::string("{{ 'ON' if ") + path + " else 'OFF' }}"; }
 
 void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const std::string &tmpl, const char *dev_class,
@@ -68,27 +75,27 @@ void binary(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object
     j.s("icon", icon);
   if (diagnostic)
     j.s("entity_category", "diagnostic");
-  out->push_back(msg(c, "binary_sensor", object, j));
+  push(c, out, "binary_sensor", object, j);
 }
 
 void sw(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const char *path, const char *cmd) {
   Json j = base(c, object, name, true);
   j.s("value_template", onoff(path)).s("command_topic", c.root + "/" + cmd);
   j.s("payload_on", "ON").s("payload_off", "OFF").s("state_on", "ON").s("state_off", "OFF");
-  out->push_back(msg(c, "switch", object, j));
+  push(c, out, "switch", object, j);
 }
 
 void temperature(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const char *path) {
   Json j = base(c, object, name, true);
   j.s("value_template", std::string("{{ ") + path + " }}").s("device_class", "temperature").s("unit_of_measurement", "°C").s("state_class", "measurement");
-  out->push_back(msg(c, "sensor", object, j));
+  push(c, out, "sensor", object, j);
 }
 
 void setpoint(const Ctx &c, std::vector<DiscoveryMessage> *out, const char *object, const char *name, const char *path, const char *cmd) {
   Json j = base(c, object, name, true);
   j.s("value_template", std::string("{{ ") + path + " }}").s("command_topic", c.root + "/" + cmd);
   j.n("min", 5).n("max", 30).n("step", 0.5).s("mode", "box").s("device_class", "temperature").s("unit_of_measurement", "°C");
-  out->push_back(msg(c, "number", object, j));
+  push(c, out, "number", object, j);
 }
 
 void alde_discovery(const Ctx &c, std::vector<DiscoveryMessage> *out) {
@@ -101,7 +108,7 @@ void alde_discovery(const Ctx &c, std::vector<DiscoveryMessage> *out) {
     Json j = base(c, "electric", "Electric power", true);
     j.s("value_template", "{{ value_json.status.electric_power }}").s("command_topic", c.root + "/electric/set");
     j.arr("options", {"off", "1kW", "2kW", "3kW"});
-    out->push_back(msg(c, "select", "electric", j));
+    push(c, out, "select", "electric", j);
   }
   {  // Select Water mode
     Json j = base(c, "water", "Water mode", true);
@@ -110,7 +117,7 @@ void alde_discovery(const Ctx &c, std::vector<DiscoveryMessage> *out) {
       j.arr("options", {"off", "normal", "boost", "auto"});
     else
       j.arr("options", {"off", "normal", "boost"});
-    out->push_back(msg(c, "select", "water", j));
+    push(c, out, "select", "water", j);
   }
   if (c.caps.zone2) {
     setpoint(c, out, "setpoint2", "Setpoint zone 2", "value_json.status.zone2_setpoint", "setpoint2/set");
@@ -127,7 +134,7 @@ void alde_discovery(const Ctx &c, std::vector<DiscoveryMessage> *out) {
   {  // Busfehler dieses Geräts (Diagnose): eigenes Topic, unabhängig vom Gerätestatus; der globale Wert steht am Adapter (<base>/lin/bus_fault)
     Json j = base(c, "bus_fault", "LIN bus fault", false, "lin/bus_fault");
     j.s("payload_on", "ON").s("payload_off", "OFF").s("device_class", "problem").s("entity_category", "diagnostic");
-    out->push_back(msg(c, "binary_sensor", "bus_fault", j));
+    push(c, out, "binary_sensor", "bus_fault", j);
   }
 }
 

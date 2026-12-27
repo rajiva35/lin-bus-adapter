@@ -10,6 +10,7 @@
 //
 // Threads: Alle Ereignisse (on_*) und tick() laufen in der Main-Loop, nie im Bluetooth-Task. Rs485Device/MqttDevice/bus_fault() des Geräts werden aus dem
 // RS485-Task, dem MQTT-Task bzw. der Main-Loop gerufen: der gemeinsame Zustand liegt im Gerät hinter seiner Sperre (wie bei den Master- und Slave-Devices).
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +22,9 @@
 namespace lin_bus_adapter {
 
 // Eine aufgebaute Verbindung (vom BT-Host an das Gerät gereicht). Nur aus der Main-Loop benutzen; gültig bis on_disconnected().
+// 128-Bit-UUID eines GATT-Merkmals, niederwertigstes Byte zuerst (wie auf dem Funkweg)
+using BtUuid = std::array<uint8_t, 16>;
+
 class BtConn {
  public:
   virtual ~BtConn() = default;
@@ -29,6 +33,10 @@ class BtConn {
   virtual bool write(uint16_t handle, const uint8_t *data, size_t len, bool with_response) = 0;
   // Meldungen (Notifications) eines Merkmals einschalten: schreibt 0x0001 in den Konfigurationsdeskriptor (cccd_handle).
   virtual bool subscribe(uint16_t cccd_handle) = 0;
+  // Für Art POLL: Merkmal über seine UUID lesen bzw. (mit Antwort) beschreiben. Ergebnis über BtDevice::on_gatt; immer nur ein Auftrag zugleich.
+  virtual bool read_uuid(const BtUuid &) { return false; }
+  virtual bool write_uuid(const BtUuid &, const uint8_t *, size_t) { return false; }
+  virtual void close() {}  // Verbindung beenden (POLL: nach der Messung)
 };
 
 // Busfehler-Frist der BT-Devices: Ein BT-Device gilt als gestört, wenn seit dem Start oder dem letzten gültigen Datensatz kStaleMs vergangen sind
@@ -74,6 +82,18 @@ class BtDevice {
   virtual void on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len) {
     (void) peer;
     (void) handle;
+    (void) data;
+    (void) len;
+  }
+  // Art POLL: soll jetzt eine Verbindung zu dieser MAC aufgebaut werden?
+  virtual bool wants_connection(const BtAddr &peer) {
+    (void) peer;
+    return false;
+  }
+  // Ergebnis von BtConn::read_uuid / write_uuid (data nur beim Lesen)
+  virtual void on_gatt(const BtAddr &peer, bool ok, const uint8_t *data, size_t len) {
+    (void) peer;
+    (void) ok;
     (void) data;
     (void) len;
   }

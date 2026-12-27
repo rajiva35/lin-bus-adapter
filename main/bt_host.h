@@ -36,6 +36,7 @@ class BtLinkEvents {
   virtual void on_connect_result(const BtAddr &peer, bool ok) = 0;  // Antwort auf BtLink::connect
   virtual void on_disconnected(const BtAddr &peer) = 0;             // eine stehende (oder gerade aufgebaute) Verbindung ist weg
   virtual void on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len) = 0;
+  virtual void on_gatt(const BtAddr &, bool, const uint8_t *, size_t) {}  // Antwort auf BtLink::read_uuid / write_uuid
 };
 
 // Der Bluetooth-Stack hinter dem Host (ESP: bt_nimble.cpp, Test: Fake). Aufrufe kommen nur aus der Main-Loop und kehren sofort zurück.
@@ -43,6 +44,7 @@ class BtLink {
  public:
   virtual ~BtLink() = default;
   virtual void set_events(BtLinkEvents *e) = 0;
+  virtual void set_active_scan(bool) {}  // vor start(): Scan-Anfragen senden (Standard: nur zuhören)
   // Zeilen für "status" bei Log-Stufe debug (z. B. Auslastung der Stack-Puffer); leer = nichts anzuzeigen. Nur aufrufen, solange der Stack läuft.
   virtual std::string debug_info() { return std::string(); }
   virtual void stop() = 0;   // Stack beenden und seinen Heap freigeben (Verbindungen und Scan enden ohne weitere Ereignisse); nach stop() kein start() mehr
@@ -51,6 +53,8 @@ class BtLink {
   virtual void disconnect(const BtAddr &peer) = 0;   // Verbindung beenden oder einen laufenden Aufbau abbrechen
   virtual bool write(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len, bool with_response) = 0;
   virtual bool subscribe(const BtAddr &peer, uint16_t cccd_handle) = 0;
+  virtual bool read_uuid(const BtAddr &, const BtUuid &) { return false; }
+  virtual bool write_uuid(const BtAddr &, const BtUuid &, const uint8_t *, size_t) { return false; }
   virtual size_t max_connections() const = 0;        // wie viele Verbindungen der Stack hält (Obergrenze für max_conn)
 };
 
@@ -64,6 +68,8 @@ class BtHost : public BtLinkEvents {
   static constexpr uint32_t kSeenMaxAgeMs = 20000;      // nur verbinden, wenn das Gerät so kurz vorher beworben hat
   static constexpr size_t kMaxAdverts = 32;             // Warteschlange der Werbepakete (überzählige gehen verloren, zählt dropped())
   static constexpr size_t kMaxCtrl = 64;
+  static constexpr uint32_t kPollMaxMs = 45000;         // Art POLL: eine Verbindung hält höchstens so lange
+  static constexpr uint32_t kCloseTimeoutMs = 5000;     // Trennmeldung bleibt aus: als getrennt werten
   static constexpr size_t kMaxScan = 48;                // Geräte im Suchlauf
 
   enum class PeerState : uint8_t { LISTEN, IDLE, CONNECTING, CONNECTED, BACKOFF };  // LISTEN: Art ADVERTISE, keine Verbindung
@@ -131,6 +137,7 @@ class BtHost : public BtLinkEvents {
   void on_connect_result(const BtAddr &peer, bool ok) override;
   void on_disconnected(const BtAddr &peer) override;
   void on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len) override;
+  void on_gatt(const BtAddr &peer, bool ok, const uint8_t *data, size_t len) override;
 
  private:
   struct Entry {
@@ -145,6 +152,9 @@ class BtHost : public BtLinkEvents {
     BtAddr peer() const override;
     bool write(uint16_t handle, const uint8_t *data, size_t len, bool with_response) override;
     bool subscribe(uint16_t cccd_handle) override;
+    bool read_uuid(const BtUuid &u) override;
+    bool write_uuid(const BtUuid &u, const uint8_t *data, size_t len) override;
+    void close() override;
 
    private:
     BtHost *h_;
@@ -160,16 +170,20 @@ class BtHost : public BtLinkEvents {
     uint32_t next_try_ms = 0;
     uint32_t backoff_ms = kInitialBackoffMs;
     uint32_t since_ms = 0;  // CONNECTING: Beginn; CONNECTED: Beginn der Verbindung
+    bool closing = false;   // Art POLL: Trennen verlangt
+    uint32_t close_ms = 0;
     std::unique_ptr<Conn> conn;
   };
   struct Ctrl {
-    enum Kind : uint8_t { CONNECT_OK, CONNECT_FAIL, DISCONNECTED, NOTIFY } kind;
+    enum Kind : uint8_t { CONNECT_OK, CONNECT_FAIL, DISCONNECTED, NOTIFY, GATT } kind;
     BtAddr peer;
     uint16_t handle = 0;
     std::vector<uint8_t> data;
   };
 
   Peer *peer_of(const BtAddr &a);
+  bool is_poll(const Peer &p) const { return entries_[p.entry].desc->kind == BtKind::POLL; }
+  void poll_closed(Peer *p);
   void handle_ctrl(const Ctrl &c, uint32_t now);
   void handle_advert(const BtAdvert &a, uint32_t now);
   void fail_peer(Peer *p, uint32_t now);

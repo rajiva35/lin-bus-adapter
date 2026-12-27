@@ -5,6 +5,8 @@
 
 #include "bt_registry.h"
 
+#include <cstdarg>
+#include <algorithm>
 #include <memory>
 #include <cstdio>
 #include <deque>
@@ -71,7 +73,7 @@ void append_bt_cfg_keys(std::vector<CfgKey> *keys, const BtTable &t) {
   static std::deque<std::string> names;  // deque: die Adressen bleiben beim Anhängen gültig (CfgKey::name und def zeigen hinein)
   for (const BtDeviceDesc *d : t) {
     // Hinweis hinter dem Schalter in "cfg list": ein BT-Gerät ist weder Master- noch Slave-Gerät, sondern passiv (liest Werbepakete) oder aktiv (verbindet sich)
-    const char *tag = d->kind == BtKind::CONNECT ? LBA_T_CC_DEV_BT_ACTIVE : LBA_T_CC_DEV_BT_PASSIVE;
+    const char *tag = d->kind == BtKind::CONNECT ? LBA_T_CC_DEV_BT_ACTIVE : d->kind == BtKind::POLL ? LBA_T_CC_DEV_BT_POLL : LBA_T_CC_DEV_BT_PASSIVE;
     names.push_back(bt_enable_key(d->id));
     keys->push_back(CfgKey{names.back().c_str(), CfgType::BOOL, CFG_BOTH, "0", 0, 1, nullptr, true, LBA_T_CFG_H_BT_DEV_ENABLE, nullptr, nullptr, false, tag});
     names.push_back(bt_mac_key(d->id));
@@ -81,7 +83,7 @@ void append_bt_cfg_keys(std::vector<CfgKey> *keys, const BtTable &t) {
       k.min = 0;
       k.max = kBtMaxMacs * 51.0;
       k.check = d->custom->cfg_check;
-      k.help = LBA_T_CFG_H_VIC_MAC;
+      k.help = d->custom->mac_help;
       k.merge = d->custom->cfg_merge;
       k.show = d->custom->cfg_show;
     }
@@ -123,36 +125,47 @@ std::vector<BtAddr> macs_of(const BtDeviceDesc &d, const BtCfgView &v) {
 bool is_enabled(const BtDeviceDesc &d, const BtCfgView &v) { return v.enabled && v.enabled(d.id); }
 }  // namespace
 
+namespace {
+// Setzt *err und liefert false. Echte Variadik mit format-Attribut: der Compiler prüft Text gegen Argumente.
+__attribute__((format(printf, 2, 3))) bool cfg_fail(std::string *err, const char *fmt, ...) {
+  if (err != nullptr) {
+    char b[200];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    *err = b;
+  }
+  return false;
+}
+}  // namespace
+
 size_t bt_slots_used(const BtTable &t, const BtCfgView &v, const std::string &skip_id) {
   size_t n = 0;
+  bool poll = false;
   for (const BtDeviceDesc *d : t) {
-    if (d->kind != BtKind::CONNECT || skip_id == d->id || !is_enabled(*d, v))
+    if (d->kind == BtKind::ADVERTISE || skip_id == d->id || !is_enabled(*d, v))
       continue;
-    n += macs_of(*d, v).size();
+    if (d->kind == BtKind::POLL)
+      poll = poll || !macs_of(*d, v).empty();
+    else
+      n += macs_of(*d, v).size();
   }
-  return n;
+  return n + (poll ? 1 : 0);
 }
 
 bool check_bt_config(const BtTable &t, const std::string &key, const std::string &normalized, const BtCfgView &v, size_t max_conn, std::string *err) {
-  auto fail = [&](const char *fmt, auto... args) {
-    if (err != nullptr) {
-      char b[200];
-      snprintf(b, sizeof(b), fmt, args...);
-      *err = b;
-    }
-    return false;
-  };
   for (const BtDeviceDesc *d : t) {
     if (key == bt_enable_key(d->id)) {
       if (normalized != "1")
         return true;  // ausschalten ist immer erlaubt
       const std::vector<BtAddr> macs = macs_of(*d, v);
       if (macs.empty())
-        return fail(LBA_T_CFG_BT_ERR_NO_MAC, bt_mac_key(d->id).c_str());
-      if (d->kind == BtKind::CONNECT) {
+        return cfg_fail(err, LBA_T_CFG_BT_ERR_NO_MAC, bt_mac_key(d->id).c_str());
+      if (d->kind != BtKind::ADVERTISE) {
         const size_t used = bt_slots_used(t, v, d->id);
-        if (used + macs.size() > max_conn)
-          return fail(LBA_T_CFG_BT_ERR_SLOTS, (unsigned) used, (unsigned) max_conn);
+        if (used + (d->kind == BtKind::POLL ? 1 : macs.size()) > max_conn)
+          return cfg_fail(err, LBA_T_CFG_BT_ERR_SLOTS, (unsigned) used, (unsigned) max_conn);
       }
       return true;
     }
@@ -160,26 +173,26 @@ bool check_bt_config(const BtTable &t, const std::string &key, const std::string
       std::vector<BtAddr> macs;
       const BtListErr e = bt_addr_list_parse(d->custom != nullptr ? d->custom->mac_list(normalized) : normalized, d->max_macs, &macs);
       if (e == BtListErr::TOO_MANY)
-        return fail(LBA_T_CFG_BT_ERR_MAC_COUNT, (unsigned) d->max_macs);
+        return cfg_fail(err, LBA_T_CFG_BT_ERR_MAC_COUNT, (unsigned) d->max_macs);
       if (e == BtListErr::DUPLICATE)
-        return fail("%s", LBA_T_CFG_BT_ERR_MAC_LIST_DUP);
+        return cfg_fail(err, "%s", LBA_T_CFG_BT_ERR_MAC_LIST_DUP);
       if (e != BtListErr::OK)
-        return fail("%s", LBA_T_CFG_BT_ERR_MAC_FORMAT);
+        return cfg_fail(err, "%s", LBA_T_CFG_BT_ERR_MAC_FORMAT);
       for (const BtDeviceDesc *o : t) {  // eine MAC gehört genau einem Gerät
         if (o == d)
           continue;
         for (const BtAddr &m : macs_of(*o, v))
           for (const BtAddr &x : macs)
             if (m == x)
-              return fail(LBA_T_CFG_BT_ERR_MAC_DUP, bt_addr_str(x).c_str(), o->id);
+              return cfg_fail(err, LBA_T_CFG_BT_ERR_MAC_DUP, bt_addr_str(x).c_str(), o->id);
       }
       if (is_enabled(*d, v)) {
         if (macs.empty())
-          return fail(LBA_T_CFG_BT_ERR_MAC_EMPTY_ON, d->id);
-        if (d->kind == BtKind::CONNECT) {
+          return cfg_fail(err, LBA_T_CFG_BT_ERR_MAC_EMPTY_ON, d->id, d->id);
+        if (d->kind != BtKind::ADVERTISE) {
           const size_t used = bt_slots_used(t, v, d->id);
-          if (used + macs.size() > max_conn)
-            return fail(LBA_T_CFG_BT_ERR_SLOTS, (unsigned) used, (unsigned) max_conn);
+          if (used + (d->kind == BtKind::POLL ? 1 : macs.size()) > max_conn)
+            return cfg_fail(err, LBA_T_CFG_BT_ERR_SLOTS, (unsigned) used, (unsigned) max_conn);
         }
       }
       return true;
@@ -190,6 +203,7 @@ bool check_bt_config(const BtTable &t, const std::string &key, const std::string
 
 BtSelection resolve_bt_devices(const BtTable &t, const BtCfgView &v, size_t max_conn) {
   BtSelection sel;
+  bool poll_slot = false;  // der gemeinsame Platz der POLL-Geräte ist schon belegt
   for (const BtDeviceDesc *d : t) {
     BtPick p;
     p.desc = d;
@@ -200,12 +214,16 @@ BtSelection resolve_bt_devices(const BtTable &t, const BtCfgView &v, size_t max_
       std::vector<BtAddr> macs = macs_of(*d, v);
       if (macs.empty()) {
         p.reason = BtReason::NO_MAC;
-      } else if (d->kind == BtKind::CONNECT && sel.slots_used + macs.size() > max_conn) {
+      } else if ((d->kind == BtKind::CONNECT && sel.slots_used + macs.size() > max_conn) || (d->kind == BtKind::POLL && !poll_slot && sel.slots_used + 1 > max_conn)) {
         p.reason = BtReason::NO_SLOT;
       } else {
         p.active = true;
         if (d->kind == BtKind::CONNECT)
           sel.slots_used += macs.size();
+        if (d->kind == BtKind::POLL && !poll_slot) {
+          poll_slot = true;
+          sel.slots_used++;
+        }
         p.macs = std::move(macs);
         if (d->custom != nullptr && v.raw)
           p.raw = v.raw(d->id);
@@ -259,11 +277,24 @@ void for_each_bt_discovery_group(const BtTable &t, const BtSelection &sel, const
     if (d->discovery == nullptr)
       continue;
     auto fn = d->discovery;
-    std::vector<BtAddr> macs = active ? pick->macs : std::vector<BtAddr>();
-    sink(active, [fn, macs](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
-      if (cfg.enabled)
-        fn(cfg, macs, out);
-    });
+    const auto macs = std::make_shared<const std::vector<BtAddr>>(active ? pick->macs : std::vector<BtAddr>());  // eine Kopie für alle Teile
+    const size_t per_mac = d->discovery_per_mac;
+    const size_t total = per_mac * d->max_macs, used = per_mac * macs->size();
+    size_t first = 0;
+    do {  // ohne discovery_per_mac ein Teil mit allem
+      size_t count = static_cast<size_t>(-1);
+      if (per_mac != 0)
+        count = first < used ? std::min(kBtDiscoveryPartUsed, used - first) : std::min(kBtDiscoveryPartFree, total - first);
+      sink(active, [fn, macs, first, count](const AdapterDiscoveryConfig &cfg, std::vector<DiscoveryMessage> *out) {
+        if (!cfg.enabled)
+          return;
+        AdapterDiscoveryConfig part = cfg;
+        part.part_first = first;
+        part.part_count = count;
+        fn(part, *macs, out);
+      });
+      first += per_mac != 0 ? count : total;
+    } while (first < total);
   }
 }
 

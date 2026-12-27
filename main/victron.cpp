@@ -1,8 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// SPDX-FileCopyrightText: Copyright 2026 Rajiva Stevenson - https://github.com/rajiva35/lin-bus-adapter
-// GNU GPL v3 with additional terms (section 7); see LICENSE and README.md
-// NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
-
 #include "victron.h"
 
 #include <cmath>
@@ -498,7 +493,7 @@ void victron_discovery_part(const AdapterDiscoveryConfig &cfg, const std::string
 
 const BtCustom kCustom = {victron_cfg_merge, victron_cfg_check, victron_cfg_show, victron_mac_list, victron_slot_of,
                           victron_setup, victron_set_node, victron_list_show,
-                          static_cast<uint8_t>(kVictronSlots * kDiscChunks), victron_discovery_part};
+                          static_cast<uint8_t>(kVictronSlots * kDiscChunks), victron_discovery_part, LBA_T_CFG_H_VIC_MAC};
 
 }  // namespace
 

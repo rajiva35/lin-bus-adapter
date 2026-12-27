@@ -9,7 +9,13 @@ namespace lin_bus_adapter {
 
 MasterMqtt::MasterMqtt(MqttTransport *transport, const AdapterDiscoveryConfig &cfg)
     : transport_(transport), cfg_(cfg) {
-  add_discovery_source([](const AdapterDiscoveryConfig &c, std::vector<DiscoveryMessage> *out) { *out = build_adapter_discovery(c); });
+  for (size_t first = 0; first < kAdapterDiscoveryMessages; first += kAdapterDiscoveryPart)  // in Teilen: weniger RAM beim Senden
+    add_discovery_source([first](const AdapterDiscoveryConfig &c, std::vector<DiscoveryMessage> *out) {
+      AdapterDiscoveryConfig part = c;
+      part.part_first = first;
+      part.part_count = kAdapterDiscoveryPart;
+      *out = build_adapter_discovery(part);
+    });
 }
 
 void MasterMqtt::add_discovery_source(DiscoveryGen gen) {
