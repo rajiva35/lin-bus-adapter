@@ -98,6 +98,18 @@ werden mit einer leeren retained Nachricht aus Home Assistant entfernt.
   laufendes Update wird nicht doppelt gestartet.
 * Funktioniert in beiden Rollen (Slave und Master).
 
+### 3.2 Update-Modus
+
+Ein Auslöser lädt nicht sofort. Der Adapter merkt den Auftrag im RTC-Speicher, startet neu und lädt in einem Start **ohne LIN (Master und Slave), Bluetooth, Geräte und Discovery**. So stehen TLS große zusammenhängende Heap-Blöcke zur Verfügung. Während dieser Zeit werden LIN- und BT-Geräte nicht bedient.
+
+* Aktiv sind WLAN, die USB-Konsole (`ota`, `ota cancel`, `reboot`) und RS485. MQTT läuft nur, wenn es beim Auslösen verbunden war und `ota.mqtt` an ist; dann werden nur Verfügbarkeit, `info/ota*` und der Abbruch bedient.
+* Der Modus **endet immer mit einem Neustart**: nach Erfolg, Fehler, Abbruch, ohne WLAN nach 60 s, spätestens nach rund 10 Minuten. Nach einem Fehlschlag zeigen Status, RS485 und `info/ota_message` den Grund bis zum nächsten Neustart.
+* Ein Absturz im Update-Modus führt in den normalen Start zurück (Meldung „Update unterbrochen“), nicht in eine Schleife. Nach dem Ausschalten ist kein Auftrag mehr vorhanden.
+* **Nicht gespeicherte Einstellungen gehen verloren** (vorher `cfg save`), auch ein nicht gespeichertes WLAN.
+* Solange das laufende Image noch nicht bestätigt ist (etwa 30 s nach einem Update), wird ein neues Update abgelehnt.
+
+**Neustart aus Home Assistant:** Der Button *Restart* (`<base>/restart`, Nutzlast `PRESS`, retained wird ignoriert) startet den Adapter neu, unabhängig von `ota.mqtt`. Während eines Updates wird er abgelehnt.
+
 ## 4. Schnittstelle (`main/ota_update.h`)
 
 ```cpp
@@ -220,13 +232,7 @@ OTA ersetzt USB nicht, es kommt dazu. Die Befehle (immer `esptool.py`) stehen in
 
 ## 8. Wichtige Einschränkungen und Risiken
 
-**LIN während des Updates.** Beim Schreiben und Löschen des Flashs wird der Flash-Cache kurzzeitig abgeschaltet. Der
-UART-Interrupt des LIN-Kerns liegt nicht im IRAM (`CONFIG_UART_ISR_IN_IRAM` ist nicht gesetzt, damit das
-Zeitverhalten unverändert bleibt). Während eines Updates können deshalb LIN-Frames verloren gehen oder verspätet
-bearbeitet werden. Wie `esp_https_ota` das Löschen und Schreiben der Sektoren zeitlich verteilt, habe ich nicht
-geprüft, und Messwerte dazu habe ich nicht. Empfehlung: Updates nur bei ruhender Heizung ausführen und beim ersten echten Versuch beobachten
-(`lin/cp_plus_connected`, Log). Zeigt sich ein Problem, wäre `CONFIG_UART_ISR_IN_IRAM` der nächste Schritt; das
-verändert aber die Interrupt-Belegung des LIN-Kerns und müsste dann gesondert bewertet werden.
+**LIN während des Updates.** Im Update-Modus (Abschnitt 3.2) läuft kein LIN. Updates deshalb nur starten, wenn die Geräte so lange ohne den Adapter auskommen.
 
 **Zugriffsschutz.** Der Updater prüft **nicht, wer ihn auslöst**, und das Image ist **nicht signiert**. Das Update lässt sich
 per RS485-Kommando auslösen (jeder, der den RS485-Bus erreicht), über die USB-Konsole (jeder mit USB-Zugang) und, wenn `ota.mqtt` an ist,

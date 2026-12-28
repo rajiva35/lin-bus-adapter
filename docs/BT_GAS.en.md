@@ -78,6 +78,14 @@ LevelControl sends no values in its advertisements. The adapter therefore connec
 - The Truma app cannot connect to the sensor while a measurement is running. If the app connects first, the adapter reports a bus fault after the time limit.
 - Bus fault: three missed measurements, at the earliest after 30 minutes.
 
+**Console messages:**
+
+- After 3 failed attempts in a row the warning `LevelControl <MAC> delivers no measurement (<reason>)` appears once, and after the next successful measurement `LevelControl <MAC> is measuring again`. Single dropouts stay silent at level `info`.
+- With `log level debug` every measurement (level, gas, battery, temperature) and every failed attempt with its reason is shown as well.
+- A sensor that does not advertise at all (off, out of range) causes no connection attempt and therefore no warning; the bus fault (section 4) covers this.
+
+**Status in `bt list truma_lc`:** `last measurement … s ago, next in … s`, after a failure `retry in … s`, when a measurement is due but no connection is available yet `measurement due, waiting for the connection`.
+
 ## 2. Values
 
 | Topic | Value | Present for |

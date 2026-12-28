@@ -1,6 +1,6 @@
 idf_component_register(
     SRCS "main.cpp" "wifi.cpp" "mqtt_esp.cpp" "ota_update.cpp" "truma_bridge.cpp" "truma_bridge_discovery.cpp" "truma_rs485.cpp"
-         "role.cpp" "console.cpp" "console_port.cpp" "debug_commands.cpp" "rs485.cpp" "rs485_port.cpp" "master_mqtt.cpp" "adapter_discovery.cpp" "adapter_identity.cpp" "ota_control.cpp"
+         "role.cpp" "console.cpp" "console_port.cpp" "debug_commands.cpp" "rs485.cpp" "rs485_port.cpp" "master_mqtt.cpp" "adapter_discovery.cpp" "adapter_identity.cpp" "ota_control.cpp" "update_mode.cpp"
          "config.cpp" "config_nvs.cpp" "config_apply.cpp" "config_commands.cpp" "net_control.cpp" "rs485_commands.cpp" "github_asset.cpp" "github_resolve.cpp" "clock_ctl.cpp"
          "pin_control.cpp" "pin_hw.cpp" "boot_guard.cpp" "boot_store_nvs.cpp"
          "master_registry.cpp" "master_devices.cpp" "dometic_fridge.cpp" "dometic_proto.cpp" "dometic_discovery.cpp" "alde_proto.cpp" "alde_bus.cpp" "alde_bus_mqtt.cpp" "alde_tap.cpp" "lin_edge.cpp" "lin_edge_port.cpp" "alde_ci.cpp" "alde_discovery.cpp" "thetford_proto.cpp" "thetford_fridge.cpp" "thetford_discovery.cpp" "dometic_absorber_proto.cpp" "dometic_absorber.cpp" "dometic_absorber_discovery.cpp" "master_commands.cpp"

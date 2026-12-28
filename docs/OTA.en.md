@@ -88,6 +88,18 @@ If `ota.mqtt` is off, **none of this is published**; entities created earlier ar
   operation the iNet Box is missing for that time). Restrict access to the broker (ACL, authentication). A running update is not started twice.
 * Works in both roles (slave and master).
 
+### 3.2 Update mode
+
+A trigger does not download right away. The adapter keeps the request in RTC memory, restarts and downloads in a start **without LIN (master and slave), Bluetooth, devices and discovery**, so that TLS finds large contiguous heap blocks. LIN and BT devices are not served during this time.
+
+* Active are Wi-Fi, the USB console (`ota`, `ota cancel`, `reboot`) and RS485. MQTT runs only if it was connected when the update was triggered and `ota.mqtt` is on; it then serves only availability, `info/ota*` and the cancel command.
+* The mode **always ends with a restart**: after success, failure or cancel, after 60 s without Wi-Fi, at the latest after about 10 minutes. After a failure the status, RS485 and `info/ota_message` show the reason until the next restart.
+* A crash in update mode leads back to the normal start (message "update interrupted"), not into a loop. After a power cycle no request is left.
+* **Unsaved settings are lost** (run `cfg save` first), including unsaved Wi-Fi settings.
+* While the running image is not confirmed yet (about 30 s after an update), a new update is refused.
+
+**Restart from Home Assistant:** the *Restart* button (`<base>/restart`, payload `PRESS`, retained is ignored) restarts the adapter, independent of `ota.mqtt`. It is refused during an update.
+
 ## 4. Interface (`main/ota_update.h`)
 
 ```cpp
@@ -226,11 +238,7 @@ OTA does not replace USB, it is an addition. The commands (always `esptool.py`) 
 
 ## 8. Important limitations and risks
 
-**LIN during the update.** While writing and erasing flash the flash cache is briefly disabled. The LIN core's UART interrupt is not in IRAM
-(`CONFIG_UART_ISR_IN_IRAM` is not set so the timing stays unchanged). During an update LIN frames can therefore be lost or processed late. How
-`esp_https_ota` distributes erasing and writing of sectors over time I have not checked, and I have no measurements. Recommendation: run updates only while the
-heater is idle and observe the first real attempt (`lin/cp_plus_connected`, log). If a problem shows up, `CONFIG_UART_ISR_IN_IRAM` would be the next step; but
-this changes the interrupt allocation of the LIN core and would need to be assessed separately.
+**LIN during the update.** No LIN runs in update mode (section 3.2). Start updates only when the devices can do without the adapter for that time.
 
 **Access protection.** The updater does **not check who triggers it**, and the image is **not signed**. The update can be triggered by an RS485 command (anyone who can reach the RS485 bus), via the USB console (anyone with USB access) and, if `ota.mqtt`
 is on, via MQTT (anyone allowed to write to `<base>/ota/start`). Restrict the latter's access (broker ACL, authentication). Secure boot and flash encryption are

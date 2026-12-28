@@ -82,6 +82,8 @@ class BtHost : public BtLinkEvents {
     int8_t rssi = 0;
     uint32_t seen_ago_ms = 0;   // seit dem letzten Werbepaket
     uint32_t retry_in_ms = 0;   // bei BACKOFF: bis zum nächsten Versuch
+    bool has_poll = false;      // Art POLL: poll gilt
+    BtPollInfo poll;
   };
   struct ScanEntry {
     BtAddr addr;

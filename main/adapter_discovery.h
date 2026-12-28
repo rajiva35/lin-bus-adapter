@@ -44,6 +44,7 @@ struct DiscoveryMessage {
 // MQTT-Topics der OTA-Befehle (Nutzlast "PRESS"), unterhalb von base_topic.
 inline std::string ota_start_topic(const std::string &base) { return base + "/ota/start"; }
 inline std::string ota_cancel_topic(const std::string &base) { return base + "/ota/cancel"; }
+inline std::string restart_topic(const std::string &base) { return base + "/restart"; }
 
 // Alle Discovery-Nachrichten des Adapter-Geräts (leer, wenn cfg.enabled == false). Publish: QoS 1, retained.
 // Erzeugt die Discovery-Nachrichten einer Quelle (Adapter, ein Master-Gerät, ein BT-Device) bei Bedarf. Der Aufruf liefert bei gleicher Konfiguration
@@ -53,6 +54,6 @@ using DiscoveryGen = std::function<void(const AdapterDiscoveryConfig &, std::vec
 
 std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConfig &cfg);
 // Höchstzahl der Nachrichten daraus und die Zahl je Teil (MasterMqtt)
-constexpr size_t kAdapterDiscoveryMessages = 11, kAdapterDiscoveryPart = 2;
+constexpr size_t kAdapterDiscoveryMessages = 12, kAdapterDiscoveryPart = 2;
 
 }  // namespace lin_bus_adapter

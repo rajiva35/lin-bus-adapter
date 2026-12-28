@@ -208,15 +208,32 @@ void Nimble::start_scan() {
 bool Nimble::connect(const BtAddr &peer) {
   if (!synced_)
     return false;
+  const ble_addr_t a = to_ble(peer);
+  bool pending;
   {
     std::lock_guard<std::mutex> l(mu_);
-    if (connecting_)
+    pending = connecting_;
+  }
+  if (pending) {
+    // Der BT-Host baut nie zwei Verbindungen zugleich auf: ist der Merker noch gesetzt und läuft im Stack nichts mehr, kam das Ergebnis nie an.
+    if (ble_gap_conn_active())
       return false;
+    ESP_LOGD(TAG, LBA_T_BT_LOG_STALE);
+  }
+  struct ble_gap_conn_desc desc;
+  if (ble_gap_conn_find_by_addr(&a, &desc) == 0) {  // der Stack hält noch eine Verbindung, von der der BT-Host nichts weiß
+    ESP_LOGD(TAG, LBA_T_BT_LOG_ORPHAN, (unsigned) desc.conn_handle);
+    ble_gap_terminate(desc.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+    std::lock_guard<std::mutex> l(mu_);
+    connecting_ = false;
+    return false;  // der nächste Versuch verbindet neu
+  }
+  {
+    std::lock_guard<std::mutex> l(mu_);
     connecting_ = true;
     connecting_peer_ = peer;
   }
   ble_gap_disc_cancel();  // Aufbau und Scan gleichzeitig geht auf dem Controller nicht; der Scan läuft nach dem Ergebnis weiter
-  const ble_addr_t a = to_ble(peer);
   const int rc = ble_gap_connect(own_addr_type_, &a, 10000, nullptr, gap_event_, nullptr);
   if (rc != 0) {
     ESP_LOGW(TAG, "connect %d", rc);
@@ -250,8 +267,17 @@ void Nimble::disconnect(const BtAddr &peer) {
     std::lock_guard<std::mutex> l(mu_);
     was_connecting = connecting_ && connecting_peer_ == peer;
   }
-  if (was_connecting)
-    ble_gap_conn_cancel();  // das Ergebnis kommt als Verbindungsereignis mit Fehler
+  if (!was_connecting)
+    return;
+  const int rc = ble_gap_conn_cancel();  // bei 0 kommt das Ergebnis als Verbindungsereignis mit Fehler
+  if (rc != 0) {                         // nichts mehr abzubrechen: es kommt kein Ereignis, also selbst aufräumen
+    ESP_LOGD(TAG, LBA_T_BT_LOG_CANCEL, rc);
+    {
+      std::lock_guard<std::mutex> l(mu_);
+      connecting_ = false;
+    }
+    start_scan();
+  }
 }
 
 bool Nimble::write(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len, bool with_response) {
@@ -356,6 +382,9 @@ int Nimble::on_gap(struct ble_gap_event *ev) {
           }
         }
       }
+      ESP_LOGD(TAG, LBA_T_BT_LOG_CONNECT_EV, ev->connect.status, known ? 1 : 0, (unsigned) ev->connect.conn_handle);
+      if (!known && ev->connect.status == 0)
+        ble_gap_terminate(ev->connect.conn_handle, BLE_ERR_REM_USER_CONN_TERM);  // verspätet: niemand wartet darauf
       start_scan();
       if (known)
         events_->on_connect_result(peer, ev->connect.status == 0);
@@ -375,6 +404,7 @@ int Nimble::on_gap(struct ble_gap_event *ev) {
           }
         }
       }
+      ESP_LOGD(TAG, LBA_T_BT_LOG_DISCONNECT_EV, ev->disconnect.reason, found ? 1 : 0, (unsigned) ev->disconnect.conn.conn_handle);
       start_scan();
       if (found)
         events_->on_disconnected(peer);

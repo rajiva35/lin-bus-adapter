@@ -285,6 +285,11 @@ void GasDevice::set_rssi(size_t slot, int8_t rssi) {
   slots_[slot].rssi = rssi;
 }
 
+long GasDevice::slot_mass_dg(size_t slot) const {
+  std::lock_guard<std::mutex> l(mu_);
+  return mass_dg(slots_[slot]);
+}
+
 void GasDevice::store(size_t slot, GasReading r) {
   std::lock_guard<std::mutex> l(mu_);
   Slot &s = slots_[slot];

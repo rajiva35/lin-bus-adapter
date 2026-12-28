@@ -4,9 +4,14 @@
 // NO WARRANTY - use at your own risk (disclaimer in LIN_BUS_ADAPTER.md)
 #include "truma_lc.h"
 
+#include "esp_log.h"
 #include "lba_text.h"
 
 namespace lin_bus_adapter {
+
+namespace {
+constexpr const char *TAG = "bt";
+}
 
 void TrumaLcDevice::set_poll_s(long s) {
   poll_ms_ = static_cast<uint32_t>(s < 60 ? 60 : s > 3600 ? 3600 : s) * 1000u;
@@ -33,12 +38,72 @@ void TrumaLcDevice::on_connected(BtConn *c) {
   conn_ = c;
   start_ms_ = clock();
   step_ = Step::PASSWORD;
+  if (slot_ >= 0)
+    addr_[slot_] = c->peer();
   if (slot_ < 0 || !c->read_uuid(kLcUuidPassword))
-    fail(start_ms_);
+    fail(start_ms_, step_reason());
 }
 
-void TrumaLcDevice::fail(uint32_t now) {
+const char *TrumaLcDevice::step_reason() const {
+  if (step_ == Step::PASSWORD)
+    return LBA_T_LC_R_PASSWORD;
+  if (step_ == Step::READ)
+    return LBA_T_LC_R_READ;
+  return LBA_T_LC_R_TRIGGER;
+}
+
+void TrumaLcDevice::count_failure(size_t slot, const char *reason) {
+  const std::string mac = bt_addr_str(addr_[slot]);
+  ESP_LOGD(TAG, LBA_T_LC_LOG_FAIL, mac.c_str(), reason);
+  if (fails_[slot] < kSilentFails)
+    fails_[slot]++;
+  if (fails_[slot] >= kSilentFails && !warned_[slot]) {
+    warned_[slot] = true;
+    ESP_LOGW(TAG, LBA_T_LC_LOG_SILENT, mac.c_str(), reason);
+  }
+}
+
+void TrumaLcDevice::measured(size_t slot, const GasReading &r) {
+  const std::string mac = bt_addr_str(addr_[slot]);
+  const long mass = slot_mass_dg(slot);
+  ok_ms_[slot] = clock();
+  measured_[slot] = true;
+  fails_[slot] = 0;
+  if (warned_[slot]) {
+    warned_[slot] = false;
+    ESP_LOGI(TAG, LBA_T_LC_LOG_BACK, mac.c_str());
+  }
+  char m[32] = "?";
+  if (mass >= 0)
+    snprintf(m, sizeof(m), "%ld.%ld", mass / 10, mass % 10);
+  ESP_LOGD(TAG, LBA_T_LC_LOG_VALUE, mac.c_str(), r.level_pm / 10, r.level_pm % 10, m, r.batt_pct, r.temp_c10 / 10);
+}
+
+void TrumaLcDevice::on_connect_failed(const BtAddr &peer) {
+  const int i = slot_of_mac(peer);
+  if (i < 0)
+    return;
+  addr_[i] = peer;
+  count_failure(static_cast<size_t>(i), LBA_T_LC_R_CONNECT);
+}
+
+bool TrumaLcDevice::poll_info(const BtAddr &peer, uint32_t now, BtPollInfo *out) const {
+  const int i = slot_of_mac(peer);
+  if (i < 0)
+    return false;
+  out->measured = measured_[i];
+  out->failed = fails_[i] != 0;
+  // now kann wenige Millisekunden vor der gespeicherten Zeit liegen
+  const int32_t age = static_cast<int32_t>(now - ok_ms_[i]);
+  out->age_ms = measured_[i] && age > 0 ? static_cast<uint32_t>(age) : 0;
+  const int32_t due = static_cast<int32_t>(next_ms_[i] - now);
+  out->due_in_ms = scheduled_[i] && due > 0 ? static_cast<uint32_t>(due) : 0;
+  return true;
+}
+
+void TrumaLcDevice::fail(uint32_t now, const char *reason) {
   if (slot_ >= 0) {
+    count_failure(static_cast<size_t>(slot_), reason);
     next_ms_[slot_] = now + kRetryMs;
     scheduled_[slot_] = true;
   }
@@ -55,13 +120,17 @@ void TrumaLcDevice::on_gatt(const BtAddr &peer, bool ok, const uint8_t *data, si
     return;
   const uint32_t now = clock();
   if (!ok) {
-    fail(now);
+    fail(now, step_reason());
     return;
   }
   if (step_ == Step::PASSWORD) {
+    if (!lc_key(data, len, key_)) {
+      fail(now, LBA_T_LC_R_PASSWORD);
+      return;
+    }
     step_ = Step::INIT;
-    if (!lc_key(data, len, key_) || !conn_->write_uuid(kLcUuidTrigger, &kLcTriggerInit, 1))
-      fail(now);
+    if (!conn_->write_uuid(kLcUuidTrigger, &kLcTriggerInit, 1))
+      fail(now, step_reason());
   } else if (step_ == Step::INIT) {
     step_ = Step::GAP;
     step_ms_ = now;
@@ -71,10 +140,11 @@ void TrumaLcDevice::on_gatt(const BtAddr &peer, bool ok, const uint8_t *data, si
   } else if (step_ == Step::READ) {
     GasReading r;
     if (!lc_decode(key_, data, len, &r)) {
-      fail(now);
+      fail(now, LBA_T_LC_R_DECODE);
       return;
     }
     store(static_cast<size_t>(slot_), r);
+    measured(static_cast<size_t>(slot_), r);
     next_ms_[slot_] = now + poll_ms_;
     scheduled_[slot_] = true;
     step_ = Step::IDLE;
@@ -90,22 +160,22 @@ void TrumaLcDevice::on_disconnected(const BtAddr &peer) {
   if (step_ == Step::IDLE || i != slot_)
     return;  // nach einer fertigen oder abgebrochenen Messung
   conn_ = nullptr;
-  fail(clock());
+  fail(clock(), step_reason());
 }
 
 void TrumaLcDevice::tick(uint32_t now) {
   if (step_ == Step::IDLE)
     return;
   if (static_cast<uint32_t>(now - start_ms_) >= kSessionMs) {
-    fail(now);
+    fail(now, step_reason());
   } else if (step_ == Step::GAP && static_cast<uint32_t>(now - step_ms_) >= kTriggerGapMs) {
     step_ = Step::GO;
     if (!conn_->write_uuid(kLcUuidTrigger, &kLcTriggerGo, 1))
-      fail(now);
+      fail(now, step_reason());
   } else if (step_ == Step::WAIT && static_cast<uint32_t>(now - step_ms_) >= kMeasureWaitMs) {
     step_ = Step::READ;
     if (!conn_->read_uuid(kLcUuidMeasure))
-      fail(now);
+      fail(now, step_reason());
   }
 }
 

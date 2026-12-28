@@ -21,10 +21,24 @@ std::string lower(std::string s) {
 }
 
 std::string peer_state_text(const BtHost::PeerInfo &p) {
-  char b[64];
+  char b[96];
   switch (p.state) {
     case BtHost::PeerState::LISTEN: return LBA_T_BT_PEER_LISTEN;
-    case BtHost::PeerState::IDLE: return LBA_T_BT_PEER_IDLE;
+    case BtHost::PeerState::IDLE:
+      if (p.has_poll) {
+        const unsigned long due = (p.poll.due_in_ms + 999) / 1000;
+        if (due != 0 && p.poll.failed) {
+          snprintf(b, sizeof(b), LBA_T_BT_PEER_BACKOFF, due);
+          return b;
+        }
+        if (due != 0 && p.poll.measured) {
+          snprintf(b, sizeof(b), LBA_T_BT_PEER_MEASURED, (unsigned long) ((p.poll.age_ms + 500) / 1000), due);
+          return b;
+        }
+        if (p.seen && p.seen_ago_ms <= BtHost::kSeenMaxAgeMs)
+          return LBA_T_BT_PEER_DUE;
+      }
+      return LBA_T_BT_PEER_IDLE;
     case BtHost::PeerState::CONNECTING: return LBA_T_BT_PEER_CONNECTING;
     case BtHost::PeerState::CONNECTED: return LBA_T_BT_PEER_CONNECTED;
     case BtHost::PeerState::BACKOFF: snprintf(b, sizeof(b), LBA_T_BT_PEER_BACKOFF, (unsigned long) ((p.retry_in_ms + 999) / 1000)); return b;

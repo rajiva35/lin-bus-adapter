@@ -198,6 +198,8 @@ BtHost::Peer *BtHost::peer_of(const BtAddr &a) {
 }
 
 void BtHost::fail_peer(Peer *p, uint32_t now) {
+  if (p->state == PeerState::CONNECTING && is_poll(*p))
+    entries_[p->entry].dev->on_connect_failed(p->addr);
   p->state = PeerState::BACKOFF;
   p->next_try_ms = now + p->backoff_ms;
   p->backoff_ms = std::min<uint32_t>(p->backoff_ms * 2, kMaxBackoffMs);
@@ -360,6 +362,8 @@ void BtHost::snapshot(uint32_t now) {
     i.rssi = p.rssi;
     i.seen_ago_ms = p.seen ? static_cast<uint32_t>(now - p.seen_ms) : 0;
     i.retry_in_ms = (p.state == PeerState::BACKOFF && static_cast<int32_t>(p.next_try_ms - now) > 0) ? p.next_try_ms - now : 0;
+    if (is_poll(p))
+      i.has_poll = entries_[p.entry].dev->poll_info(p.addr, now, &i.poll);
     v.push_back(i);
   }
   std::lock_guard<std::mutex> l(mu_);

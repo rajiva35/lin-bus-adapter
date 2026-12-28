@@ -112,6 +112,8 @@ std::vector<DiscoveryMessage> build_adapter_discovery(const AdapterDiscoveryConf
     return bt;
   });
 
+  add([&] { return button(cfg, "restart", "Restart", restart_topic(cfg.base_topic)); });
+
   // OTA über MQTT: nur mit ota.mqtt. Ohne: leere retained Nachricht entfernt Entitäten, die früher angelegt wurden (sonst bliebe ein
   // toter Button in Home Assistant stehen, der nichts mehr auslöst).
   auto ota = [&](auto make) {

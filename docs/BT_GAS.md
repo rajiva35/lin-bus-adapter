@@ -78,6 +78,14 @@ LevelControl sendet keine Werte im Werbepaket. Der Adapter verbindet sich deshal
 - Während einer Messung kann sich die Truma-App nicht mit dem Sensor verbinden. Verbindet sich die App zuerst, meldet der Adapter nach Ablauf der Frist einen Busfehler.
 - Busfehler: drei verpasste Messungen, frühestens nach 30 Minuten.
 
+**Meldungen (Konsole):**
+
+- Nach 3 Fehlversuchen in Folge erscheint einmal die Warnung `LevelControl <MAC> liefert keine Messung (<Grund>)`, nach der nächsten gelungenen Messung `LevelControl <MAC> misst wieder`. Einzelne Aussetzer bleiben bei Stufe `info` still.
+- Bei `log level debug` zusätzlich jede Messung (Füllstand, Gas, Batterie, Temperatur) und jeder Fehlversuch mit Grund.
+- Ein Sensor, der gar nicht wirbt (aus, außer Reichweite), löst keinen Verbindungsversuch und damit keine Warnung aus; dafür gibt es den Busfehler (Abschnitt 4).
+
+**Status in `bt list truma_lc`:** `letzte Messung vor … s, nächste in … s`, nach einem Fehlschlag `nächster Versuch in … s`, bei fälliger Messung ohne freie Verbindung `Messung fällig, wartet auf die Verbindung`.
+
 ## 2. Werte
 
 | Topic | Wert | Vorhanden bei |

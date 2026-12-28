@@ -30,6 +30,8 @@ static const char *const TAG = "lba_ota";
 
 // ------------------------------------------------------------------ Zustand
 static std::atomic<bool> s_active{false};  // ein Update läuft (Pull-Task aktiv)
+static std::atomic<bool> s_pending{false};  // angenommen, Download noch nicht gestartet
+static std::function<bool()> s_pending_cancel;
 static std::atomic<OtaState> s_state{OtaState::IDLE};
 static std::atomic<size_t> s_done{0};
 static std::atomic<size_t> s_total{0};
@@ -171,7 +173,25 @@ OtaStatus ota_status() {
   return s;
 }
 
-bool ota_busy() { return s_active; }
+bool ota_busy() { return s_active || s_pending; }
+
+static void set_state(OtaState st, const std::string &msg) {
+  std::lock_guard<std::mutex> lock(s_mutex);
+  s_state = st;
+  s_message = msg;
+}
+
+void ota_set_pending(std::function<bool()> cancel) {
+  s_pending_cancel = std::move(cancel);
+  s_done = 0;
+  s_total = 0;
+  set_state(OtaState::RECEIVING, "");
+  s_pending = true;
+}
+
+void ota_clear_pending() { s_pending = false; }
+
+void ota_set_last_failure(const std::string &message) { set_state(OtaState::FAILED, message); }
 
 // ------------------------------------------------------------------ Pull (HTTPS)
 namespace {
@@ -180,9 +200,6 @@ struct PullArg {
   OtaUrlResolver resolver;   // ... oder Resolver, der sie im Task bestimmt (ota_start_resolver)
 };
 }  // namespace
-
-static std::function<void()> s_prepare_hook;
-void ota_set_prepare_hook(std::function<void()> hook) { s_prepare_hook = std::move(hook); }
 
 static void pull_task(void *arg) {
   PullArg *pa = static_cast<PullArg *>(arg);
@@ -198,9 +215,6 @@ static void pull_task(void *arg) {
     vTaskDelete(nullptr);
     return;
   }
-
-  if (s_prepare_hook)
-    s_prepare_hook();  // z. B. Bluetooth beenden: die TLS-Puffer brauchen den Heap
 
   if (resolver) {  // URL erst jetzt bestimmen (z. B. GitHub-API); blockiert, aber nur dieser Task
     std::string why;
@@ -339,6 +353,13 @@ bool ota_start_resolver(OtaUrlResolver resolver) {
 int32_t ota_stack_free_min() { return s_stack_free_min; }
 
 bool ota_cancel() {
+  if (s_pending) {
+    if (s_pending_cancel && !s_pending_cancel())
+      return false;
+    s_pending = false;
+    set_state(OtaState::IDLE, "abgebrochen");
+    return true;
+  }
   if (!s_active)
     return false;
   int expected = 0;

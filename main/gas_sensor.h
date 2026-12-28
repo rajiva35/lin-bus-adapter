@@ -91,6 +91,7 @@ class GasDevice : public BtDevice, public Rs485Device, public MqttDevice {
   void store(size_t slot, GasReading r);  // neuer Messwert: Lebenszeichen und Veröffentlichung
   void set_stale_ms(uint32_t ms);
   uint32_t clock() const { return now(); }
+  long slot_mass_dg(size_t slot) const;  // Restinhalt wie veröffentlicht, -1 = unbekannt
 
  private:
   struct Slot {

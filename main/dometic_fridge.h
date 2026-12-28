@@ -36,7 +36,7 @@ class DometicFridge : public lin::MasterDevice, public MqttDevice, public Rs485D
  public:
   static constexpr const char *kId = "dom_rc10";
   static constexpr const char *kName = "Dometic RC 10";
-  static constexpr const char *kVersion = "0.1.0";
+  static constexpr const char *kVersion = "1.0.1";
   static constexpr uint8_t kRs485Id = 1;  // feste Adresse für #:CM (nie ändern)
   // RS485-Funktionen (ab 0x10, docs/RS485.md)
   static constexpr uint8_t kFnPower = 0x10;   // lesen/schreiben: 0 aus, 1 ein

@@ -68,6 +68,14 @@ class BtLiveness {
   std::atomic<bool> seen_{false}, started_{false};
 };
 
+// Art POLL: Messstand eines Sensors für "bt list <id>"
+struct BtPollInfo {
+  bool measured = false;   // age_ms gilt: es gab schon eine Messung
+  bool failed = false;     // der letzte Versuch ist gescheitert
+  uint32_t age_ms = 0;     // seit der letzten Messung
+  uint32_t due_in_ms = 0;  // bis zur nächsten Messung; 0 = fällig
+};
+
 class BtDevice {
  public:
   virtual ~BtDevice() = default;
@@ -88,6 +96,15 @@ class BtDevice {
   // Art POLL: soll jetzt eine Verbindung zu dieser MAC aufgebaut werden?
   virtual bool wants_connection(const BtAddr &peer) {
     (void) peer;
+    return false;
+  }
+  // Art POLL: der Aufbau zu dieser MAC ist gescheitert (es gab keine Verbindung)
+  virtual void on_connect_failed(const BtAddr &peer) { (void) peer; }
+  // Art POLL: Messstand; false = keine Angabe
+  virtual bool poll_info(const BtAddr &peer, uint32_t now_ms, BtPollInfo *out) const {
+    (void) peer;
+    (void) now_ms;
+    (void) out;
     return false;
   }
   // Ergebnis von BtConn::read_uuid / write_uuid (data nur beim Lesen)

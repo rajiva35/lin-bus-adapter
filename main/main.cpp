@@ -89,6 +89,7 @@
 #include "net_control.h"
 #include "ota_control.h"
 #include "ota_update.h"
+#include "update_mode.h"
 #include "pin_control.h"
 #include "pin_hw.h"
 #include "role.h"
@@ -916,9 +917,11 @@ static bool is_crash_reset() {
   }
 }
 
+static esp_timer_handle_t s_reboot_timer = nullptr;
+
 // Neustart nach delay_ms (RS485 #:CR>#): Die Antwort muss vorher noch gesendet werden, der RS485-Task blockiert dafür bis zum Ende der Übertragung.
 static void schedule_reboot(uint32_t delay_ms) {
-  static esp_timer_handle_t timer = nullptr;
+  esp_timer_handle_t &timer = s_reboot_timer;
   if (timer == nullptr) {
     esp_timer_create_args_t a = {};
     a.callback = [](void *) { esp_restart(); };
@@ -975,12 +978,36 @@ static std::string ota_asset() { return ota_asset_name(CONFIG_LBA_GITHUB_ASSET_P
 
 // OTA starten (RS485 #:CO>#, Konsole "ota start", MQTT-Button). Quelle: Token gesetzt -> GitHub-API (privates Repository), sonst direkter
 // Link (siehe github_asset.h). Token: cfg ota.token (optional im NVS, überlebt OTA) vor dem Standard aus menuconfig (nur im Image).
+static RTC_NOINIT_ATTR UpdateRecord s_update;
+static bool s_update_mode = false;
+
 static bool start_ota() {
+  if (ota_busy())
+    return false;
   const OtaToken tok = pick_ota_token(s_cfg->get("ota.token"), CONFIG_LBA_GITHUB_OTA_TOKEN);
   const GithubOtaSource src = choose_ota_source(tok.value, CONFIG_LBA_OTA_URL, CONFIG_LBA_GITHUB_REPO, ota_asset());
   if (!src.error.empty()) {
     ESP_LOGE("lba_main", LBA_T_MAIN_OTA_NOT_POSSIBLE, src.error.c_str());
     return false;
+  }
+  if (!s_update_mode) {  // erst in den Update-Modus neu starten, der lädt dann mit derselben Funktion
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY) {
+      ESP_LOGE("lba_main", LBA_T_UPD_NOT_CONFIRMED);  // ein Neustart würde jetzt auf das alte Image zurückfallen
+      return false;
+    }
+    if (s_cfg->any_dirty())
+      ESP_LOGW("lba_main", LBA_T_UPD_UNSAVED);
+    update_store_request(&s_update, s_ota_mqtt_poll && s_transport.connected());
+    ota_set_pending([]() {
+      if (s_reboot_timer != nullptr)
+        esp_timer_stop(s_reboot_timer);
+      update_clear(&s_update);
+      return true;
+    });
+    ESP_LOGI("lba_main", LBA_T_UPD_RESTARTING);
+    schedule_reboot(1500);
+    return true;
   }
   if (!src.github) {
     ESP_LOGI("lba_main", LBA_T_MAIN_OTA_SRC_DIRECT);
@@ -1038,6 +1065,127 @@ static bool restart_keeps_rtc() {
       return true;
     default:  // Einschalten, Brown-out, Reset-Taste/EN, Deep Sleep: Inhalt unbekannt
       return false;
+  }
+}
+
+static AdapterIdentity configured_identity() {
+  AdapterIdentity def;
+  def.base_topic = CONFIG_LBA_MQTT_BASE_TOPIC;
+  def.node_id = CONFIG_LBA_NODE_ID;
+  def.device_name = CONFIG_LBA_DEVICE_NAME;
+  def.client_id = CONFIG_LBA_MQTT_CLIENT_ID;
+  def.hostname = CONFIG_LBA_HOSTNAME;
+  return make_adapter_identity(def, s_cfg->get("id.suffix"));
+}
+
+// Update-Modus (update_mode.h): nur WLAN, auf Wunsch MQTT, Konsole, RS485 und der Download. Kehrt nicht zurück, der Modus endet immer mit einem Neustart.
+static void run_update_mode(bool with_mqtt) {
+  s_update_mode = true;
+  s_active = LinRole::SLAVE;  // IO27 bleibt hochohmig, LIN wird nicht gestartet
+  s_identity = configured_identity();
+  ESP_LOGI(TAG, LBA_T_UPD_ACTIVE);
+  const auto now = []() { return (uint32_t) (esp_timer_get_time() / 1000); };
+  static UpdateRun run(with_mqtt, now());
+  ota_init([]() -> bool { return true; });  // hierher kommt nur ein bestätigtes Image
+  ota_set_pending([]() {
+    if (!run.waiting())
+      return false;
+    run.fail((uint32_t) (esp_timer_get_time() / 1000), LBA_T_UPD_CANCELLED);
+    return true;
+  });
+
+#if CONFIG_LBA_ENABLE_USB_CONSOLE
+  s_console = new Console(console_stdout_write, CONFIG_LBA_CONSOLE_ECHO);
+  s_console->add("ota", "ota [cancel]", [](const std::vector<std::string> &args) {
+    if (!args.empty() && args.back() == "cancel")
+      ota_cancel();
+    return ota_state_text();
+  });
+  s_console->add("reboot", "reboot", [](const std::vector<std::string> &) {
+    schedule_reboot(300);
+    return std::string(LBA_T_UPD_REBOOT);
+  });
+  if (console_start_uart0(*s_console) != ESP_OK)
+    ESP_LOGW(TAG, LBA_T_MAIN_USB_CONSOLE_FAIL);
+#endif
+#if CONFIG_LBA_ENABLE_RS485
+  {
+    Rs485Env env;
+    env.wifi_state = []() -> uint8_t { return wifi_connected() ? 2 : 1; };
+    env.wifi_set = [](bool) -> uint8_t { return RS485_R_OTA_BUSY; };
+    env.ota_info = []() {
+      Rs485OtaInfo i;
+      i.busy = ota_busy();
+      i.status = ota_status();
+      return i;
+    };
+    env.ota_start = []() { return false; };
+    env.ota_cancel = []() { return ota_cancel(); };
+    env.reboot = []() { schedule_reboot(300); };
+    register_rs485_commands(s_rs485_dispatcher, env);
+    Rs485Config rc;
+    rc.uart_num = CONFIG_LBA_RS485_UART_NUM;
+    rc.tx_pin = CONFIG_LBA_RS485_TX_PIN;
+    rc.rx_pin = CONFIG_LBA_RS485_RX_PIN;
+    rc.baud = CONFIG_LBA_RS485_BAUD;
+    rc.cmd_timeout_ms = CONFIG_LBA_RS485_CMD_TIMEOUT_MS;
+    s_rs485 = new Rs485Port(s_rs485_dispatcher, rc);
+    if (s_rs485->start() != ESP_OK)
+      ESP_LOGW(TAG, LBA_T_MAIN_RS485_FAIL);
+  }
+#endif
+
+  net_worker_start();
+  {
+    WifiCredentials wc;
+    wc.ssid = s_cfg->get("wifi.ssid");
+    wc.pass = s_cfg->get("wifi.pass");
+    wc.ssid2 = s_cfg->get("wifi.ssid2");
+    wc.pass2 = s_cfg->get("wifi.pass2");
+    wc.hostname = s_identity.hostname;
+    run_on_net_worker([wc]() { wifi_start(wc); });
+  }
+  static UpdateMqtt mqtt(&s_transport, s_identity.base_topic, &s_adapter_cmds);
+  s_adapter_cmds.add(ota_cancel_topic(s_identity.base_topic), []() { ota_cancel(); });
+
+  bool mqtt_started = false;
+  std::string last_message;
+  while (true) {
+    vTaskDelay(pdMS_TO_TICKS(100));
+    const bool wifi = wifi_connected();
+    if (with_mqtt && wifi && !mqtt_started) {
+      mqtt_started = true;
+      MqttCredentials mq;
+      mq.uri = s_cfg->get("mqtt.uri");
+      mq.user = s_cfg->get("mqtt.user");
+      mq.pass = s_cfg->get("mqtt.pass");
+      mq.client_id = s_identity.client_id;
+      run_on_net_worker([mq]() { s_transport.start(&mqtt, s_identity.base_topic, mq); });
+    }
+    const OtaStatus o = ota_status();
+    switch (run.step(now(), wifi, s_transport.connected(), o, ota_busy())) {
+      case UpdateRun::Action::START:
+        ota_clear_pending();
+        if (!start_ota())
+          run.fail(now(), LBA_T_UPD_NOT_STARTED);
+        break;
+      case UpdateRun::Action::CANCEL: ota_cancel(); break;
+      case UpdateRun::Action::RESTART:
+        update_store_failure(&s_update, run.failure());
+        esp_restart();
+        break;
+      case UpdateRun::Action::NONE: break;
+    }
+    if (o.state == OtaState::REBOOTING)
+      update_clear(&s_update);  // Erfolg: nichts mehr zu melden
+    const std::string message = run.failure().empty() ? o.message : run.failure();
+    if (message != last_message && !run.failure().empty())
+      ESP_LOGW(TAG, LBA_T_UPD_FAILED, run.failure().c_str());
+    last_message = message;
+    if (with_mqtt) {
+      const OtaStatus cur = ota_status();
+      mqtt.loop(ota_state_word(run.failure().empty() ? cur.state : OtaState::FAILED), ota_progress_percent(cur), message);
+    }
   }
 }
 
@@ -1102,6 +1250,14 @@ extern "C" void app_main(void) {
   setenv("TZ", s_cfg->get("tz").c_str(), 1);
   tzset();
 
+  const UpdateBoot update = update_take(&s_update, restart_keeps_rtc(), esp_reset_reason() == ESP_RST_SW);
+  if (update.run) {
+    role_pin_release(CONFIG_LBA_ROLE_PIN);
+    run_update_mode(update.mqtt);
+  }
+  if (!update.failure.empty())
+    ota_set_last_failure(update.failure);
+
   // ---- Rolle wählen. IO27 sofort hochohmig: bis zur Entscheidung läuft die Hardware im Slave-Modus. ----
   role_pin_release(CONFIG_LBA_ROLE_PIN);
 #ifdef CONFIG_LBA_DEFAULT_ROLE_MASTER
@@ -1147,15 +1303,7 @@ extern "C" void app_main(void) {
 
   // ---- MQTT-Anbindung je nach aktiver Rolle ----
   // Kennung: Standard aus der Kconfig, mit id.suffix (NVS, überlebt OTA, gilt nach Neustart) für mehrere Adapter an einem Broker.
-  {
-    AdapterIdentity def;
-    def.base_topic = CONFIG_LBA_MQTT_BASE_TOPIC;
-    def.node_id = CONFIG_LBA_NODE_ID;
-    def.device_name = CONFIG_LBA_DEVICE_NAME;
-    def.client_id = CONFIG_LBA_MQTT_CLIENT_ID;
-    def.hostname = CONFIG_LBA_HOSTNAME;
-    s_identity = make_adapter_identity(def, s_cfg->get("id.suffix"));
-  }
+  s_identity = configured_identity();
   const bool ota_mqtt = s_cfg->get_bool("ota.mqtt");
   s_ota_mqtt_poll = ota_mqtt;  // gilt nach Neustart (cfg set + cfg save + reboot), siehe docs/OTA.md
   BridgeConfig cfg;
@@ -1178,8 +1326,7 @@ extern "C" void app_main(void) {
     if (const SlaveDeviceDesc *sd = s_slave_boot_sel.active_device(); sd != nullptr && sd->rs485_id != 0)
       s_rs485_slaves.push_back({sd->rs485_id, bridge.rs485()});  // #:CS, vor dem Start des RS485-Ports
     bridge.set_clock_control(s_clock);
-    if (ota_mqtt)
-      bridge.set_adapter_commands(&s_adapter_cmds);
+    bridge.set_adapter_commands(&s_adapter_cmds);
     bridge.set_discovery_hook([]() { log_discovery_step(1, 1); });
     bridge.setup();
     s_set_info = [](const std::string &k, const std::string &v) { s_bridge->set_info(k, v); };
@@ -1275,13 +1422,18 @@ extern "C" void app_main(void) {
       s_master_mqtt->add_device(rx->id, s_alde_bus, []() { return s_alde_bus->bus_fault(); }, "slave");
     }
     register_bt_mqtt(s_master_mqtt, ac);  // BT-Devices (<base>/bt/<id>/...)
-    if (ota_mqtt)
-      s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
+    s_master_mqtt->set_adapter_commands(&s_adapter_cmds);
     s_set_info = [](const std::string &k, const std::string &v) { s_master_mqtt->set_info(k, v); };
     listener = s_master_mqtt;
   }
   s_mqtt_listener = listener;
   s_mqtt_base_topic = cfg.base_topic;
+  s_adapter_cmds.add(restart_topic(cfg.base_topic), []() {
+    if (ota_busy())
+      ESP_LOGW(TAG, LBA_T_UPD_RESTART_BUSY);
+    else
+      schedule_reboot(500);
+  });
   if (ota_mqtt) {  // MQTT-Befehle OTA: keine URL im Befehl, die Quelle steht fest in der Firmware (siehe docs/OTA.md)
     s_adapter_cmds.add(ota_start_topic(cfg.base_topic), []() {
       const OtaTrigger r = ota_trigger_start(ota_control_ops());
@@ -1635,17 +1787,6 @@ extern "C" void app_main(void) {
     if (!s_slave_inetbox)
       return true;  // passive Slave-Rolle: kein LIN-Stack, die lebende Main-Loop genügt
     return s_uart != nullptr && !s_uart->is_failed() && s_app != nullptr && !s_app->is_failed();
-  });
-  // Vor dem Abruf (TLS braucht viel Heap): Bluetooth beenden. Die Main-Loop beendet den Stack (BtHost::request_shutdown), dieser Task wartet höchstens 3 s.
-  // Danach bleibt Bluetooth bis zum Neustart aus, auch wenn das Update scheitert (docs/BT_DEVICES.md).
-  ota_set_prepare_hook([]() {
-    if (s_bt_host == nullptr)
-      return;
-    const bool running = s_bt_host->request_shutdown();
-    for (int i = 0; running && i < 60 && !s_bt_host->stopped(); i++)
-      vTaskDelay(pdMS_TO_TICKS(50));
-    if (running && s_bt_host->stopped())
-      ESP_LOGI(TAG, LBA_T_MAIN_BT_STOPPED_OTA);
   });
   ESP_LOGI(TAG, LBA_T_MAIN_STARTED, role_name(s_active), role_name(s_requested),
            cfg.base_topic.c_str());

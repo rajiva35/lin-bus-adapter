@@ -44,11 +44,15 @@ void ota_init(OtaHealthCheck health);
 
 void ota_set_status_callback(OtaStatusCallback cb);
 
-// Wird im Update-Task aufgerufen, bevor die erste TLS-Verbindung (GitHub-API oder Download) aufgebaut wird: Platz, um Heap freizugeben (z. B. Bluetooth
-// beenden). Darf einige Sekunden dauern, aber nicht blockieren, solange nichts passiert. Nicht gesetzt = nichts.
-void ota_set_prepare_hook(std::function<void()> hook);
 OtaStatus ota_status();
 bool ota_busy();
+
+// Ein Update ist angenommen, der Download läuft noch nicht (Neustart in den Update-Modus bzw. Warten auf WLAN): Zustand RECEIVING, ota_busy() = true.
+// cancel wird von ota_cancel() gerufen (false = zu spät). ota_clear_pending() vor dem eigentlichen Start.
+void ota_set_pending(std::function<bool()> cancel);
+void ota_clear_pending();
+// Ergebnis des Updates vor dem Neustart wieder anzeigen (Zustand FAILED, message).
+void ota_set_last_failure(const std::string &message);
 
 // Lädt das Image per HTTPS (Zertifikatsprüfung über das CA-Bündel) und startet bei Erfolg neu.
 // false = es läuft schon ein Update oder die URL ist ungültig. Das Ergebnis kommt über Status/Callback.
