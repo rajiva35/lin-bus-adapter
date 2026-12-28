@@ -5,11 +5,13 @@ name: GitHub Pages (Browser-Flasher)
 # Er lädt lin_bus_adapter-full-de.bin / lin_bus_adapter-full-en.bin serverseitig herunter
 # (Release-Assets senden keine CORS-Header, der Browser dürfte sie aus JS nicht laden) und
 # deployt sie zusammen mit index.html + Manifesten. Die Seite flasht also immer das echte Release.
-# Auslöser: neues Release, manuell (workflow_dispatch) oder Änderung an tools/flasher/.
+# Auslöser: erfolgreicher Abschluss von "ESP-IDF Build und Release" (workflow_run),
+# manuell (workflow_dispatch) oder Änderung an tools/flasher/.
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["ESP-IDF Build und Release"]
+    types: [completed]
   workflow_dispatch:
   push:
     branches: [master]
@@ -27,6 +29,11 @@ concurrency:
 
 jobs:
   deploy:
+    # Bei workflow_run: nur ausführen, wenn "ESP-IDF Build und Release" erfolgreich war.
+    # Bei workflow_dispatch / push (Flasher-Änderungen) immer ausführen.
+    if: >
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

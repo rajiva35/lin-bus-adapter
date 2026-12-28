@@ -129,8 +129,6 @@ jobs:
 
       - name: Als GitHub Release veröffentlichen
         uses: softprops/action-gh-release@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.PAT_GH }}
         with:
           files: dist/*.bin
           fail_on_unmatched_files: true
