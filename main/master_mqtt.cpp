@@ -127,6 +127,21 @@ void MasterMqtt::set_info(const std::string &key, const std::string &value) {
   pending_[key] = value;
 }
 
+void MasterMqtt::request_full_() {
+  for (Dev &d : devs_)
+    d.full = true;
+}
+
+bool MasterMqtt::flush_devices_() {
+  while (!dev_out_.empty()) {
+    const Out &m = dev_out_.front();
+    if (!transport_->publish(m.topic, m.payload, m.qos, m.retained))
+      return false;  // später erneut (Reihenfolge bleibt erhalten)
+    dev_out_.pop_front();
+  }
+  return true;
+}
+
 void MasterMqtt::loop() {
   auto queue_subscriptions = [this]() {
     sub_pending_.clear();
@@ -156,11 +171,11 @@ void MasterMqtt::loop() {
   }
   if (disconnected || connected) {  // Geräte: Wartendes ist veraltet, nach dem Verbinden alle retained Werte vollständig erneut
     dev_out_.clear();
-    dev_full_ = true;
+    request_full_();
   }
   if (ha_online_event_.exchange(false) && synced_) {
     queue_discovery();
-    dev_full_ = true;  // auch die Discovery-Nachrichten der Geräte (MqttOut::absolute) und ihre Werte erneut
+    request_full_();   // auch die Discovery-Nachrichten der Geräte (MqttOut::absolute) und ihre Werte erneut
   }
   if (!transport_->connected())
     return;
@@ -194,39 +209,35 @@ void MasterMqtt::loop() {
       break;
     it = pending_.erase(it);
   }
-  // Werte der Master-Geräte: sammeln, dann in Reihenfolge veröffentlichen (bei Fehlschlag später erneut)
-  if (!devs_.empty()) {
-    for (Dev &d : devs_) {
-      std::vector<MqttOut> o;
-      d.dev->collect(dev_full_, &o);
-      if (d.bus_fault) {  // Busfehler des Geräts: nur bei Änderung, nach (erneutem) Verbinden immer
-        const int f = d.bus_fault() ? 1 : 0;
-        if (dev_full_ || f != d.last_fault)
-          o.push_back({d.fault_suffix, f ? "ON" : "OFF", true});
-        d.last_fault = f;
-      }
-      for (MqttOut &m : o) {
-        const std::string topic = m.absolute ? m.suffix : d.root + "/" + m.suffix;
-        if (m.retained)  // ein neuer Wert ersetzt einen noch wartenden desselben Topics
-          for (auto it = dev_out_.begin(); it != dev_out_.end();) {
-            if (it->retained && it->topic == topic)
-              it = dev_out_.erase(it);
-            else
-              ++it;
-          }
-        if (dev_out_.size() >= kMaxDevOut)
-          dev_out_.pop_front();
-        dev_out_.push_back({topic, std::move(m.payload), m.retained, m.qos});
-      }
+  // Werte der Geräte, reihum: Das nächste Gerät wird erst abgefragt, wenn alles Bisherige angenommen ist. So wartet nie mehr als die Ausgabe eines Geräts
+  // (BT-Devices liefern je Abfrage höchstens einen Sensor mit Werten), und bei vollem Sender geht nichts verloren.
+  for (size_t n = 0; n < devs_.size() && flush_devices_(); n++) {
+    Dev &d = devs_[next_dev_ % devs_.size()];
+    next_dev_ = (next_dev_ + 1) % devs_.size();
+    std::vector<MqttOut> o;
+    d.dev->collect(d.full, &o);
+    if (d.bus_fault) {  // Busfehler des Geräts: nur bei Änderung, nach (erneutem) Verbinden immer
+      const int f = d.bus_fault() ? 1 : 0;
+      if (d.full || f != d.last_fault)
+        o.push_back({d.fault_suffix, f ? "ON" : "OFF", true});
+      d.last_fault = f;
     }
-    dev_full_ = false;
-    while (!dev_out_.empty()) {
-      const Out &m = dev_out_.front();
-      if (!transport_->publish(m.topic, m.payload, m.qos, m.retained))
-        break;  // später erneut (Reihenfolge bleibt erhalten)
-      dev_out_.pop_front();
+    d.full = false;
+    for (MqttOut &m : o) {
+      const std::string topic = m.absolute ? m.suffix : d.root + "/" + m.suffix;
+      if (m.retained)  // ein neuer Wert ersetzt einen noch wartenden desselben Topics
+        for (auto it = dev_out_.begin(); it != dev_out_.end();) {
+          if (it->retained && it->topic == topic)
+            it = dev_out_.erase(it);
+          else
+            ++it;
+        }
+      if (dev_out_.size() >= kMaxDevOut)
+        dev_out_.pop_front();
+      dev_out_.push_back({topic, std::move(m.payload), m.retained, m.qos});
     }
   }
+  flush_devices_();
 }
 
 }  // namespace lin_bus_adapter

@@ -389,6 +389,11 @@ uint8_t GasDevice::rs485_read_bytes(uint8_t fn, std::vector<uint8_t> *out) {
 
 void GasDevice::collect(bool full, std::vector<MqttOut> *out) {
   std::lock_guard<std::mutex> l(mu_);
+  if (full)  // alle Plätze vormerken; je Aufruf wird nur einer ausgegeben
+    for (Slot &x : slots_) {
+      x.force = true;
+      x.last_fault = -1;
+    }
   const uint32_t t = now();
   for (size_t i = 0; i < kGasSlots; i++) {
     Slot &s = slots_[i];
@@ -396,13 +401,20 @@ void GasDevice::collect(bool full, std::vector<MqttOut> *out) {
       continue;
     const std::string p = std::to_string(i + 1) + "/";
     const int f = live_[i].fault(t) ? 1 : 0;
-    if (full || f != s.last_fault) {
+    if (f != s.last_fault) {
       out->push_back({p + "bus_fault", f ? "ON" : "OFF", true});
       s.last_fault = f;
     }
+  }
+  for (size_t k = 0; k < kGasSlots; k++) {
+    const size_t i = (next_ + k) % kGasSlots;
+    Slot &s = slots_[i];
+    if (!s.cfg.used)
+      continue;
+    const std::string p = std::to_string(i + 1) + "/";
     if (!s.valid)
       continue;
-    if (!full && (s.rev == s.pub_rev || (s.pub_any && static_cast<uint32_t>(t - s.pub_ms) < publish_ms_)))
+    if (!s.force && (s.rev == s.pub_rev || (s.pub_any && static_cast<uint32_t>(t - s.pub_ms) < publish_ms_)))
       continue;
     const GasReading &r = s.rec;
     if (r.level_pm >= 0)
@@ -425,6 +437,9 @@ void GasDevice::collect(bool full, std::vector<MqttOut> *out) {
     s.pub_rev = s.rev;
     s.pub_ms = t;
     s.pub_any = true;
+    s.force = false;
+    next_ = i + 1;
+    return;
   }
 }
 

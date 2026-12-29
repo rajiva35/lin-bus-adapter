@@ -113,6 +113,8 @@ Master-Bereichs ([MQTT_SCHNITTSTELLE.md](MQTT_SCHNITTSTELLE.md), Abschnitt 10): 
 Das gilt in **jeder Rolle**, auch im Slave-Betrieb mit `inetbox`: Dort übernimmt eine zweite MQTT-Instanz nur die BT-Devices, der Adapter selbst (Status, Adapter-Discovery, Truma-Topics) bleibt bei
 der Truma-Bridge. Home-Assistant-Entitäten inaktiver BT-Devices werden entfernt.
 
+Werte mehrerer Sensoren gehen nacheinander hinaus: Ruuvi, TPMS, Govee und die Gassensoren liefern je Abfrage die Messwerte eines Sensors (reihum), und das nächste Gerät kommt erst an die Reihe, wenn der MQTT-Client alles Bisherige angenommen hat. Mit vielen Sensoren dauert es nach dem Verbinden entsprechend etwas länger, bis alle Werte aktuell sind.
+
 ## 7. BT-Busfehler und LED
 
 Wie jeder Busteilnehmer hat jedes BT-Device ein **eigenes Fehler-Flag**:

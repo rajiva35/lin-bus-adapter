@@ -109,6 +109,7 @@ class MasterMqtt : public MqttListener {
     std::function<bool()> bus_fault;
     int last_fault;  // zuletzt gemeldeter Busfehler (-1 = noch nichts)
     std::string fault_suffix;  // Endstück des Busfehler-Topics unter der Wurzel
+    bool full = true;          // nächste Abfrage liefert alle retained Werte (nach dem Verbinden)
   };
   struct Out {
     std::string topic, payload;
@@ -125,7 +126,9 @@ class MasterMqtt : public MqttListener {
   std::deque<Rx> dev_rx_;  // eingetroffene Geräte-Befehle, nicht retained
   std::deque<Rx> rx_work_;  // Arbeitspuffer der Main-Loop (Tauschen statt jedes Mal ein neues deque: ein leeres deque belegt schon Heap)
   std::deque<Out> dev_out_;  // noch nicht erfolgreich veröffentlicht (nur Main-Loop)
-  bool dev_full_{true};      // nächste Abfrage der Geräte liefert alle retained Werte (nach dem Verbinden)
+  size_t next_dev_{0};       // Gerät, das als nächstes abgefragt wird (reihum)
+  void request_full_();      // alle Geräte: beim nächsten Abfragen alles erneut
+  bool flush_devices_();     // true: Warteschlange leer
   static constexpr size_t kMaxDevRx = 16;
   static constexpr size_t kMaxDevOut = 64;
 };

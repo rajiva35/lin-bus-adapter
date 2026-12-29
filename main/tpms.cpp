@@ -119,19 +119,29 @@ uint8_t TpmsDevice::rs485_read_bytes(uint8_t fn, std::vector<uint8_t> *out) {
 
 void TpmsDevice::collect(bool full, std::vector<MqttOut> *out) {
   std::lock_guard<std::mutex> l(mu_);
+  if (full)  // alle Plätze vormerken; je Aufruf wird nur einer ausgegeben
+    for (Slot &x : slots_) {
+      x.force = true;
+      x.last_fault = -1;
+    }
   const uint32_t t_now = now();
   for (size_t i = 0; i < slots_.size(); i++) {
     Slot &s = slots_[i];
     const std::string p = std::to_string(i + 1) + "/";
     const int f = live_[i].fault(t_now) ? 1 : 0;
-    if (full || f != s.last_fault) {
+    if (f != s.last_fault) {
       out->push_back({p + "bus_fault", f ? "ON" : "OFF", true});
       s.last_fault = f;
     }
+  }
+  for (size_t k = 0; k < slots_.size(); k++) {
+    const size_t i = (next_ + k) % slots_.size();
+    Slot &s = slots_[i];
+    const std::string p = std::to_string(i + 1) + "/";
     if (!s.valid)
       continue;
     const bool fresh = s.rev != s.pub_rev;
-    if (!full && (!fresh || (s.pub_any && static_cast<uint32_t>(t_now - s.pub_ms) < publish_ms_)))
+    if (!s.force && (!fresh || (s.pub_any && static_cast<uint32_t>(t_now - s.pub_ms) < publish_ms_)))
       continue;
     const TpmsRecord &r = s.rec;
     out->push_back({p + "pressure", fmt("%.2f", r.press_kpa / 100.0), true});
@@ -144,6 +154,9 @@ void TpmsDevice::collect(bool full, std::vector<MqttOut> *out) {
     s.pub_rev = s.rev;
     s.pub_ms = t_now;
     s.pub_any = true;
+    s.force = false;
+    next_ = i + 1;
+    return;
   }
 }
 

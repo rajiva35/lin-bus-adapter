@@ -113,6 +113,8 @@ master area ([MQTT_SCHNITTSTELLE.en.md](MQTT_SCHNITTSTELLE.en.md), section 10): 
 This holds in **every role**, also in slave operation with `inetbox`: there a second MQTT instance only handles the BT devices, the adapter itself (status, adapter discovery, Truma topics) stays with the
 Truma bridge. Home Assistant entities of inactive BT devices are removed.
 
+Values of several sensors go out one after the other: Ruuvi, TPMS, Govee and the gas sensors deliver the readings of one sensor per query (in turn), and the next device only gets its turn once the MQTT client has accepted everything so far. With many sensors it therefore takes a little longer after connecting until all values are current.
+
 ## 7. BT bus fault and LED
 
 Like every bus participant, each BT device has its **own fault flag**:

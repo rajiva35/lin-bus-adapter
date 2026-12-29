@@ -141,19 +141,29 @@ uint8_t RuuviDevice::rs485_read_bytes(uint8_t fn, std::vector<uint8_t> *out) {
 
 void RuuviDevice::collect(bool full, std::vector<MqttOut> *out) {
   std::lock_guard<std::mutex> l(mu_);
+  if (full)  // alle Plätze vormerken; je Aufruf wird nur einer ausgegeben
+    for (Tag &x : tags_) {
+      x.force = true;
+      x.last_fault = -1;
+    }
   const uint32_t t_now = now();
   for (size_t i = 0; i < tags_.size(); i++) {
     Tag &t = tags_[i];
     const std::string p = num(static_cast<long>(i + 1)) + "/";
     const int f = live_[i].fault(t_now) ? 1 : 0;  // Busfehler dieses Sensors: nur bei Änderung, nach (erneutem) Verbinden immer
-    if (full || f != t.last_fault) {
+    if (f != t.last_fault) {
       out->push_back({p + "bus_fault", f ? "ON" : "OFF", true});
       t.last_fault = f;
     }
+  }
+  for (size_t k = 0; k < tags_.size(); k++) {
+    const size_t i = (next_ + k) % tags_.size();
+    Tag &t = tags_[i];
+    const std::string p = num(static_cast<long>(i + 1)) + "/";
     if (!t.valid)
       continue;
     const bool fresh = t.rev != t.pub_rev;
-    if (!full && (!fresh || (t.pub_any && static_cast<uint32_t>(t_now - t.pub_ms) < publish_ms_)))
+    if (!t.force && (!fresh || (t.pub_any && static_cast<uint32_t>(t_now - t.pub_ms) < publish_ms_)))
       continue;
     const RuuviRecord &r = t.rec;
     if (r.has_temp)
@@ -179,6 +189,9 @@ void RuuviDevice::collect(bool full, std::vector<MqttOut> *out) {
     t.pub_rev = t.rev;
     t.pub_ms = t_now;
     t.pub_any = true;
+    t.force = false;
+    next_ = i + 1;
+    return;
   }
 }
 

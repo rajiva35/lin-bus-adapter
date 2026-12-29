@@ -50,7 +50,7 @@ Je Sensor (Platz `<n>`) veröffentlicht das Gerät unter **`<base>/bt/ruuvi/<n>/
 | `bus_fault` | `ON`/`OFF`: dieser Sensor ist gestört (Abschnitt 4) | – |
 
 * **Drosselung:** Die Sensoren senden etwa jede Sekunde. Je Sensor gehen **höchstens alle `ruuvi.interval` Sekunden** (Standard 10 s, einstellbar 1..3600, wirkt nach Neustart: `cfg set ruuvi.interval 30`) neue Werte nach MQTT, und nur, wenn seitdem ein neues Werbepaket kam. Nach einem (erneuten) Verbinden mit dem Broker
-  werden die letzten Werte sofort erneut gesendet.
+  werden die letzten Werte sofort erneut gesendet, ein Sensor nach dem anderen.
 * **Nicht verfügbare Werte** (der Sensor meldet sie als „ungültig“, zum Beispiel bei einem Messfehler) werden nicht veröffentlicht. Format 3 kennt keine Sendeleistung, keinen Bewegungszähler und keine Laufnummer.
 * `bus_fault` je Sensor kommt nur bei Änderung (und nach jedem Verbinden).
 

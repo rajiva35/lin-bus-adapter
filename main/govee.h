@@ -67,7 +67,9 @@ class GoveeDevice : public BtDevice, public Rs485Device, public MqttDevice {
     int8_t rssi = 0;
     uint32_t seen_ms = 0, rev = 0, pub_rev = 0, pub_ms = 0;
     int last_fault = -1;
+    bool force = false;  // nach dem Verbinden: unabhängig von Zähler und Intervall senden
   };
+  size_t next_ = 0;  // Platz, mit dem die nächste Ausgabe beginnt (reihum)
   uint32_t now() const { return now_ ? now_() : 0; }
   mutable std::mutex mu_;
   std::function<uint32_t()> now_;
