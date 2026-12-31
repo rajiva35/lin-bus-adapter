@@ -113,6 +113,8 @@ class Config {
   // Hooks erneut, deshalb muss ein Hook bei Werten, die ihn nichts angehen, sofort zurückkehren.
   using AfterSetHook = std::function<std::string(const std::string &name, const std::string &normalized)>;
   void add_after_set(AfterSetHook h);
+  // Nach jedem erfolgreichen reset(); name leer = alle. Wird mit gehaltener Sperre aufgerufen: darf get() benutzen, nicht set()/save().
+  void add_after_reset(std::function<void(const std::string &name)> h);
 
   bool is_default(const std::string &name) const;
   bool dirty(const std::string &name) const;  // RAM-Wert weicht vom gespeicherten Stand ab
@@ -132,6 +134,7 @@ class Config {
   std::map<std::string, std::string> saved_;  // Stand im Speicher (bzw. Standard, wenn nichts gespeichert)
   std::vector<SetGuard> guards_;
   std::vector<AfterSetHook> after_set_;
+  std::vector<std::function<void(const std::string &)>> after_reset_;
   mutable std::recursive_mutex mu_;
   bool dirty_nolock_(const std::string &name) const;
 };

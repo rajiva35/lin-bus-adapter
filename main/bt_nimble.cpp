@@ -21,7 +21,9 @@
 #include "host/ble_gap.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
+#include "host/ble_store.h"
 #include "host/util/util.h"
+#include "nvs.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "os/os_mbuf.h"
@@ -29,6 +31,8 @@
 #ifndef CONFIG_BT_NIMBLE_MAX_CONNECTIONS
 #define CONFIG_BT_NIMBLE_MAX_CONNECTIONS 3
 #endif
+
+extern "C" void ble_store_config_init(void);  // Ablage der Kopplungen (NVS); NimBLE liefert dafür keinen Header
 
 namespace lin_bus_adapter {
 
@@ -65,6 +69,8 @@ class Nimble : public BtLink {
   bool subscribe(const BtAddr &peer, uint16_t cccd_handle) override;
   bool read_uuid(const BtAddr &peer, const BtUuid &uuid) override;
   bool write_uuid(const BtAddr &peer, const BtUuid &uuid, const uint8_t *data, size_t len) override;
+  bool setup_secure(const BtAddr &peer, const BtUuid &write_chr, const BtUuid &notify_chr) override;
+  void forget_bonds() override;
   size_t max_connections() const override { return CONFIG_BT_NIMBLE_MAX_CONNECTIONS; }
 
   static Nimble &instance() {
@@ -103,6 +109,32 @@ class Nimble : public BtLink {
     instance().gatt_done(error->status == 0, nullptr, 0);
     return 0;
   }
+  // Gesicherte Verbindung (setup_secure), eine zugleich: verschlüsseln -> Schreibmerkmal -> Meldemerkmal -> dessen CCCD -> Meldungen ein.
+  struct Setup {
+    bool active = false;
+    uint16_t conn = 0, write_handle = 0, notify_handle = 0, cccd = 0;
+    BtAddr peer;
+    ble_uuid128_t write{}, notify{};
+  };
+  Setup setup_;
+  // So oft hintereinander "MIC failure" beim Verschlüsseln derselben Gegenstelle: Der gespeicherte Schlüssel passt nicht mehr. Ein einzelner kann
+  // auch eine Funkstörung sein.
+  static constexpr uint8_t kMicFailLimit = 3;
+  uint8_t mic_fails_ = 0;
+  BtAddr mic_peer_;
+  void check_key(int status);
+  void setup_discover();
+  void setup_done(bool ok, int where, int rc);
+  static int setup_write_chr_cb_(uint16_t c, const struct ble_gatt_error *e, const struct ble_gatt_chr *chr, void *) { return instance().on_setup_chr(c, e, chr, false); }
+  static int setup_notify_chr_cb_(uint16_t c, const struct ble_gatt_error *e, const struct ble_gatt_chr *chr, void *) { return instance().on_setup_chr(c, e, chr, true); }
+  static int setup_dsc_cb_(uint16_t c, const struct ble_gatt_error *e, uint16_t, const struct ble_gatt_dsc *dsc, void *) { return instance().on_setup_dsc(c, e, dsc); }
+  static int setup_cccd_cb_(uint16_t c, const struct ble_gatt_error *e, struct ble_gatt_attr *, void *) {
+    if (instance().setup_.active && instance().setup_.conn == c)
+      instance().setup_done(e->status == 0, 5, e->status);
+    return 0;
+  }
+  int on_setup_chr(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_chr *chr, bool notify);
+  int on_setup_dsc(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_dsc *dsc);
   int on_read(const struct ble_gatt_error *error, struct ble_gatt_attr *attr);
   int on_chr(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_chr *chr);
   bool conn_of(const BtAddr &peer, uint16_t *handle);
@@ -136,6 +168,17 @@ bool Nimble::start() {
   }
   ble_hs_cfg.reset_cb = on_reset_;
   ble_hs_cfg.sync_cb = on_sync_;
+#if CONFIG_BT_NIMBLE_SECURITY_ENABLE
+  // Kopplung ohne Ein-/Ausgabe ("Just Works") mit gespeichertem Schlüssel; wirkt nur, wenn ein Gerät sie verlangt
+  ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+  ble_hs_cfg.sm_bonding = 1;
+  ble_hs_cfg.sm_sc = 1;
+  ble_hs_cfg.sm_mitm = 0;
+  ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+  ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+  ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+  ble_store_config_init();
+#endif
   nimble_port_freertos_init(host_task_);
   started_ = true;
   return true;  // der Scan beginnt in on_sync, sobald der Host bereit ist
@@ -296,6 +339,138 @@ bool Nimble::subscribe(const BtAddr &peer, uint16_t cccd_handle) {
   return ble_gattc_write_flat(h, cccd_handle, on, sizeof(on), nullptr, nullptr) == 0;
 }
 
+bool Nimble::setup_secure(const BtAddr &peer, const BtUuid &write_chr, const BtUuid &notify_chr) {
+#if CONFIG_BT_NIMBLE_SECURITY_ENABLE
+  uint16_t h;
+  if (!conn_of(peer, &h))
+    return false;
+  setup_ = Setup();
+  setup_.conn = h;
+  setup_.peer = peer;
+  setup_.write.u.type = setup_.notify.u.type = BLE_UUID_TYPE_128;
+  memcpy(setup_.write.value, write_chr.data(), write_chr.size());
+  memcpy(setup_.notify.value, notify_chr.data(), notify_chr.size());
+  setup_.active = true;
+  const int rc = ble_gap_security_initiate(h);
+  if (rc == BLE_HS_EALREADY) {
+    setup_discover();
+    return true;
+  }
+  if (rc != 0) {
+    ESP_LOGD(TAG, LBA_T_BT_LOG_SETUP, 1, rc);
+    setup_.active = false;
+    return false;
+  }
+  return true;
+#else
+  return false;
+#endif
+}
+
+// Läuft der Stack, löscht NimBLE seine Kopie im RAM und im NVS. Der Namensraum wird in jedem Fall geleert (Stack aus, oder NimBLE bricht ab).
+void Nimble::forget_bonds() {
+#if CONFIG_BT_NIMBLE_SECURITY_ENABLE
+  mic_fails_ = 0;
+  if (synced_)
+    ble_store_clear();
+  nvs_handle_t h;
+  if (nvs_open("nimble_bond", NVS_READWRITE, &h) == ESP_OK) {  // Name wie in NimBLE (ble_store_nvs.c)
+    nvs_erase_all(h);
+    nvs_commit(h);
+    nvs_close(h);
+  }
+#endif
+}
+
+// Gespeicherten Schlüssel der Gegenstelle löschen, wenn er nachweislich nicht mehr passt; die nächste Verbindung koppelt dann neu.
+// Andere Fehler lassen ihn bestehen, sonst ginge eine gültige Kopplung bei einer Funkstörung verloren.
+void Nimble::check_key(int status) {
+#if CONFIG_BT_NIMBLE_SECURITY_ENABLE
+  bool stale = status == BLE_HS_HCI_ERR(BLE_ERR_PINKEY_MISSING);  // die Gegenstelle sagt, sie habe keinen Schlüssel
+  if (status != BLE_HS_HCI_ERR(BLE_ERR_CONN_TERM_MIC)) {
+    mic_fails_ = 0;
+  } else {
+    if (!(mic_peer_ == setup_.peer))
+      mic_fails_ = 0;
+    mic_peer_ = setup_.peer;
+    stale = ++mic_fails_ >= kMicFailLimit;
+  }
+  if (!stale)
+    return;
+  mic_fails_ = 0;
+  const ble_addr_t a = to_ble(setup_.peer);
+  // ble_gap_unpair löscht Schlüssel und Eintrag in der Adressliste. Beim ESP32 führt NimBLE diese Liste selbst und entfernt den Eintrag zweimal,
+  // wenn beim Schlüssel ein IRK vermerkt ist ("Error while removing IRK, rc = 5"). Deshalb den Vermerk vorher herausnehmen.
+  struct ble_store_key_sec key = {};
+  key.peer_addr = a;
+  struct ble_store_value_sec sec;
+  if (ble_store_read_peer_sec(&key, &sec) == 0 && sec.irk_present) {
+    sec.irk_present = 0;
+    ble_store_write_peer_sec(&sec);
+  }
+  ble_gap_unpair(&a);
+  ESP_LOGW(TAG, LBA_T_BT_LOG_KEY_STALE, bt_addr_str(setup_.peer).c_str());
+#else
+  (void) status;
+#endif
+}
+
+void Nimble::setup_done(bool ok, int where, int rc) {
+  ESP_LOGD(TAG, LBA_T_BT_LOG_SETUP, where, rc);
+  setup_.active = false;
+  if (events_ != nullptr)
+    events_->on_setup(setup_.peer, ok, setup_.write_handle, setup_.notify_handle);
+}
+
+void Nimble::setup_discover() {
+  const int rc = ble_gattc_disc_chrs_by_uuid(setup_.conn, 1, 0xFFFF, &setup_.write.u, setup_write_chr_cb_, nullptr);
+  if (rc != 0)
+    setup_done(false, 2, rc);
+}
+
+// Treffer, danach einmal BLE_HS_EDONE
+int Nimble::on_setup_chr(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_chr *chr, bool notify) {
+  if (!setup_.active || setup_.conn != conn)
+    return 0;
+  uint16_t &handle = notify ? setup_.notify_handle : setup_.write_handle;
+  if (error->status == 0 && chr != nullptr) {
+    handle = chr->val_handle;
+    return 0;
+  }
+  if (error->status != BLE_HS_EDONE || handle == 0) {
+    setup_done(false, notify ? 3 : 2, error->status);
+    return 0;
+  }
+  const int rc = notify ? ble_gattc_disc_all_dscs(conn, setup_.notify_handle, 0xFFFF, setup_dsc_cb_, nullptr)
+                        : ble_gattc_disc_chrs_by_uuid(conn, 1, 0xFFFF, &setup_.notify.u, setup_notify_chr_cb_, nullptr);
+  if (rc != 0)
+    setup_done(false, notify ? 4 : 3, rc);
+  return 0;
+}
+
+// Liefert alle Attribute hinter dem Meldemerkmal: der erste CCCD (0x2902) vor dem nächsten Merkmal gehört dazu
+int Nimble::on_setup_dsc(uint16_t conn, const struct ble_gatt_error *error, const struct ble_gatt_dsc *dsc) {
+  if (!setup_.active || setup_.conn != conn)
+    return 0;
+  if (error->status == 0 && dsc != nullptr) {
+    const uint16_t u = ble_uuid_u16(&dsc->uuid.u);
+    if (u == 0x2803)
+      setup_.notify_handle = setup_.cccd != 0 ? setup_.notify_handle : 0;  // nächstes Merkmal ohne CCCD davor: Fehler
+    else if (u == BLE_GATT_DSC_CLT_CFG_UUID16 && setup_.cccd == 0 && setup_.notify_handle != 0)
+      setup_.cccd = dsc->handle;
+    return 0;
+  }
+  if (error->status != BLE_HS_EDONE || setup_.cccd == 0) {
+    setup_done(false, 4, error->status);
+    return 0;
+  }
+  const uint8_t on[2] = {0x01, 0x00};
+  const int rc = ble_gattc_write_flat(conn, setup_.cccd, on, sizeof(on), setup_cccd_cb_, nullptr);
+  if (rc != 0)
+    setup_done(false, 5, rc);
+  return 0;
+}
+
 // Lesen über UUID: je Treffer ein Aufruf mit Daten, danach einer mit BLE_HS_EDONE.
 bool Nimble::read_uuid(const BtAddr &peer, const BtUuid &uuid) {
   uint16_t h;
@@ -406,10 +581,26 @@ int Nimble::on_gap(struct ble_gap_event *ev) {
       }
       ESP_LOGD(TAG, LBA_T_BT_LOG_DISCONNECT_EV, ev->disconnect.reason, found ? 1 : 0, (unsigned) ev->disconnect.conn.conn_handle);
       start_scan();
+      if (setup_.active && setup_.conn == ev->disconnect.conn.conn_handle)
+        setup_.active = false;
       if (found)
         events_->on_disconnected(peer);
       return 0;
     }
+#if CONFIG_BT_NIMBLE_SECURITY_ENABLE
+    case BLE_GAP_EVENT_ENC_CHANGE: {
+      if (!setup_.active || setup_.conn != ev->enc_change.conn_handle)
+        return 0;
+      if (ev->enc_change.status == 0) {
+        mic_fails_ = 0;
+        setup_discover();
+        return 0;
+      }
+      check_key(ev->enc_change.status);
+      setup_done(false, 1, ev->enc_change.status);
+      return 0;
+    }
+#endif
     case BLE_GAP_EVENT_NOTIFY_RX: {
       BtAddr peer;
       bool found = false;

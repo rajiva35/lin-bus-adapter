@@ -31,6 +31,7 @@ Welche BT-Devices die Firmware kennt, zeigt `bt list`. Jedes Gerät hat ein eige
 | Truma LevelControl (bis 8) | `truma_lc` | kurze Verbindung je Messung, zusammen ein Platz | `Ca` 9 | [BT_GAS.md](BT_GAS.md) |
 | Truma Cooler C44 | `cooler_c44` | verbunden | `CA` 1 | [BT_COOLER.md](BT_COOLER.md) |
 | Truma Cooler C69, C96 | `cooler_c69` | verbunden | `CA` 2 | [BT_COOLER.md](BT_COOLER.md) |
+| Dometic FreshJet FJX4, FJX7, FJZ7 | `freshjet` | verbunden | `CA` 3 | [BT_FRESHJET.md](BT_FRESHJET.md) |
 
 ## 1. BT-Device einschalten
 

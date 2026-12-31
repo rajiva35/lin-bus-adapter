@@ -55,6 +55,7 @@
 #include "boot_store_nvs.h"
 #include "clock_ctl.h"
 #include "config.h"
+#include "freshjet.h"
 #include "config_apply.h"
 #include "config_commands.h"
 #include "config_nvs.h"
@@ -710,6 +711,8 @@ static void register_bt_mqtt(MasterMqtt *mq, const AdapterDiscoveryConfig &ac) {
     BtDevice *d = r.dev.get();
     if (r.desc->custom != nullptr)
       r.desc->custom->set_discovery(d, ac);
+    if (r.desc->set_discovery != nullptr)
+      r.desc->set_discovery(d, ac);
     mq->add_device(r.desc->id, r.desc->mqtt_of(d), [d]() { return d->bus_fault(); }, "bt");
   }
 }
@@ -1234,6 +1237,12 @@ extern "C" void app_main(void) {
       n += (n.empty() ? "" : "\n") + l;
     return n;
   });
+  // FreshJet: eine geleerte MAC-Adresse setzt die Kopplung zurück
+  s_cfg->add_after_set([](const std::string &name, const std::string &value) {
+    freshjet_on_config(name, value, bt_nimble_link());
+    return std::string();
+  });
+  s_cfg->add_after_reset([](const std::string &name) { freshjet_on_config(name, "", bt_nimble_link()); });
   // Einschalten eines Master-Geräts nur, wenn es zu den bereits eingeschalteten passt (gleiche Leitung, keine gemeinsamen Frame-IDs).
   s_cfg->add_guard([](const std::string &name, const std::string &value, std::string *err) {
     return check_master_enable(master_device_table(), name, value, master_enabled, err);

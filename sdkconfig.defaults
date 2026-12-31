@@ -41,6 +41,9 @@ CONFIG_BT_NIMBLE_ROLE_CENTRAL=y
 CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
 CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
 CONFIG_BT_NIMBLE_ROLE_BROADCASTER=n
+# Kopplung mit Geräten, die eine verschlüsselte Verbindung verlangen (freshjet): Schlüssel überleben den Neustart.
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
 
 # Bluetooth-Puffer verkleinert (Standard: MSYS_1 12 x 256, MSYS_2 24 x 320 Byte, Adv-Report-Flusskontrolle 100, Duplikat-Cache 100): zusammen etwa 5 bis 8 KB Heap
 # (Schätzung). Gewählt für passives Lauschen auf Ruuvi; Verbindungen (Kühler) brauchen mehr, dann erneut messen: "status" bei Log-Stufe debug zeigt je NimBLE-Pool die

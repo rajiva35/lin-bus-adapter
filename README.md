@@ -198,6 +198,8 @@ Die Feldlayouts der Victron-Geräte (BT-Device `victron`) stammen aus [victron-b
 
 Die Protokolle der Gasfüllstandssensoren (BT-Devices `truma_lc`, `dimes`, `mopeka`, `mopeka_std`, `senso4s`) stammen aus [HAOS-Truma-Levelcontrol-Integration](https://github.com/cyclemat/HAOS-Truma-Levelcontrol-Integration) von **cyclemat**, [rotarex-dimes-ble](https://github.com/Rotarex-Innovation/rotarex-dimes-ble) von **Rotarex**, [mopeka-iot-ble](https://github.com/Bluetooth-Devices/mopeka-iot-ble), [ESPHome](https://github.com/esphome/esphome) und [senso4s_ble](https://github.com/ksanislo/senso4s_ble) von **Ken Sanislo**.
 
+Das Protokoll der Dometic FreshJet (BT-Device `freshjet`) stammt aus [dometic-fjx7-ha](https://github.com/prebsit/dometic-fjx7-ha) von **prebsit** und wurde neu geschrieben.
+
 Die Formate der Govee-Thermometer (BT-Device `govee`) stammen aus [govee-ble](https://github.com/Bluetooth-Devices/govee-ble).
 
 ## Rückmeldungen & Tests

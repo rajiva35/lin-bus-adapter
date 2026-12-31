@@ -78,6 +78,8 @@ struct BtDeviceDesc {
   const BtSetting *settings = nullptr;  // optionale Einstellungen (Feld mit n_settings Einträgen)
   size_t n_settings = 0;
   const BtCustom *custom = nullptr;
+  // Discovery-Einstellungen für Geräte, die eine Entität erst zur Laufzeit anmelden (freshjet); nullptr = nicht nötig
+  void (*set_discovery)(BtDevice *dev, const AdapterDiscoveryConfig &cfg) = nullptr;
 };
 
 using BtTable = std::vector<const BtDeviceDesc *>;

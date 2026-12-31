@@ -37,6 +37,7 @@ class BtLinkEvents {
   virtual void on_disconnected(const BtAddr &peer) = 0;             // eine stehende (oder gerade aufgebaute) Verbindung ist weg
   virtual void on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len) = 0;
   virtual void on_gatt(const BtAddr &, bool, const uint8_t *, size_t) {}  // Antwort auf BtLink::read_uuid / write_uuid
+  virtual void on_setup(const BtAddr &, bool, uint16_t, uint16_t) {}       // Antwort auf BtLink::setup_secure
 };
 
 // Der Bluetooth-Stack hinter dem Host (ESP: bt_nimble.cpp, Test: Fake). Aufrufe kommen nur aus der Main-Loop und kehren sofort zurück.
@@ -55,6 +56,8 @@ class BtLink {
   virtual bool subscribe(const BtAddr &peer, uint16_t cccd_handle) = 0;
   virtual bool read_uuid(const BtAddr &, const BtUuid &) { return false; }
   virtual bool write_uuid(const BtAddr &, const BtUuid &, const uint8_t *, size_t) { return false; }
+  virtual bool setup_secure(const BtAddr &, const BtUuid &, const BtUuid &) { return false; }
+  virtual void forget_bonds() {}  // alle gespeicherten Kopplungen löschen (RAM und NVS)
   virtual size_t max_connections() const = 0;        // wie viele Verbindungen der Stack hält (Obergrenze für max_conn)
 };
 
@@ -140,6 +143,7 @@ class BtHost : public BtLinkEvents {
   void on_disconnected(const BtAddr &peer) override;
   void on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len) override;
   void on_gatt(const BtAddr &peer, bool ok, const uint8_t *data, size_t len) override;
+  void on_setup(const BtAddr &peer, bool ok, uint16_t write_handle, uint16_t notify_handle) override;
 
  private:
   struct Entry {
@@ -157,6 +161,7 @@ class BtHost : public BtLinkEvents {
     bool read_uuid(const BtUuid &u) override;
     bool write_uuid(const BtUuid &u, const uint8_t *data, size_t len) override;
     void close() override;
+    bool setup_secure(const BtUuid &write_chr, const BtUuid &notify_chr) override;
 
    private:
     BtHost *h_;
@@ -177,7 +182,7 @@ class BtHost : public BtLinkEvents {
     std::unique_ptr<Conn> conn;
   };
   struct Ctrl {
-    enum Kind : uint8_t { CONNECT_OK, CONNECT_FAIL, DISCONNECTED, NOTIFY, GATT } kind;
+    enum Kind : uint8_t { CONNECT_OK, CONNECT_FAIL, DISCONNECTED, NOTIFY, GATT, SETUP } kind;
     BtAddr peer;
     uint16_t handle = 0;
     std::vector<uint8_t> data;

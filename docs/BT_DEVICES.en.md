@@ -31,6 +31,7 @@ sensors. They run **in every role** (master or slave), also next to the one slav
 | Truma LevelControl (up to 8) | `truma_lc` | short connection per measurement, one slot together | `Ca` 9 | [BT_GAS.en.md](BT_GAS.en.md) |
 | Truma Cooler C44 | `cooler_c44` | connected | `CA` 1 | [BT_COOLER.en.md](BT_COOLER.en.md) |
 | Truma Cooler C69, C96 | `cooler_c69` | connected | `CA` 2 | [BT_COOLER.en.md](BT_COOLER.en.md) |
+| Dometic FreshJet FJX4, FJX7, FJZ7 | `freshjet` | connected | `CA` 3 | [BT_FRESHJET.en.md](BT_FRESHJET.en.md) |
 
 ## 1. Switching a BT device on
 

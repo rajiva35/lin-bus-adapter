@@ -6,6 +6,7 @@
 #include "bt_devices.h"
 
 #include "bt_cooler.h"
+#include "freshjet.h"
 #include "gas_sensor.h"
 #include "govee.h"
 #include "truma_lc.h"
@@ -17,7 +18,8 @@ namespace lin_bus_adapter {
 
 const BtTable &bt_device_table() {
   static const BtTable table = {&ruuvi_descriptor(), &tpms_descriptor(), &cooler_c44_descriptor(), &cooler_c69_descriptor(), &victron_descriptor(),
-                                &dimes_descriptor(), &mopeka_descriptor(), &mopeka_std_descriptor(), &senso4s_descriptor(), &govee_descriptor(), &truma_lc_descriptor()};
+                                &dimes_descriptor(), &mopeka_descriptor(), &mopeka_std_descriptor(), &senso4s_descriptor(), &govee_descriptor(), &truma_lc_descriptor(),
+                                &freshjet_descriptor()};
   return table;
 }
 

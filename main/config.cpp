@@ -347,6 +347,8 @@ bool Config::reset(const std::string &name, std::string *err) {
   if (name.empty()) {
     for (const auto &k : keys_)
       value_[k.name] = k.def;
+    for (const auto &h : after_reset_)
+      h(name);
     return true;
   }
   const CfgKey *k = find(name);
@@ -356,6 +358,8 @@ bool Config::reset(const std::string &name, std::string *err) {
     return false;
   }
   value_[name] = k->def;
+  for (const auto &h : after_reset_)
+    h(name);
   return true;
 }
 
@@ -455,6 +459,12 @@ void Config::add_after_set(AfterSetHook h) {
   std::lock_guard<std::recursive_mutex> lock(mu_);
   if (h)
     after_set_.push_back(std::move(h));
+}
+
+void Config::add_after_reset(std::function<void(const std::string &)> h) {
+  std::lock_guard<std::recursive_mutex> lock(mu_);
+  if (h)
+    after_reset_.push_back(std::move(h));
 }
 
 void Config::add_guard(SetGuard g) {

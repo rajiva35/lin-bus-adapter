@@ -37,6 +37,9 @@ class BtConn {
   virtual bool read_uuid(const BtUuid &) { return false; }
   virtual bool write_uuid(const BtUuid &, const uint8_t *, size_t) { return false; }
   virtual void close() {}  // Verbindung beenden (POLL: nach der Messung)
+  // Gesicherte Verbindung: koppeln bzw. verschlüsseln, die zwei Merkmale suchen und die Meldungen des zweiten einschalten. true = begonnen; das
+  // Ergebnis (mit den Handles) kommt über BtDevice::on_setup.
+  virtual bool setup_secure(const BtUuid &, const BtUuid &) { return false; }
 };
 
 // Busfehler-Frist der BT-Devices: Ein BT-Device gilt als gestört, wenn seit dem Start oder dem letzten gültigen Datensatz kStaleMs vergangen sind
@@ -87,6 +90,13 @@ class BtDevice {
   // Verbindung zu einer der MACs steht (nur Art CONNECT). Das Gerät schaltet Meldungen ein und beginnt mit seinem Ablauf.
   virtual void on_connected(BtConn *c) { (void) c; }
   virtual void on_disconnected(const BtAddr &peer) { (void) peer; }
+  // Ergebnis von BtConn::setup_secure (Handles nur bei ok)
+  virtual void on_setup(const BtAddr &peer, bool ok, uint16_t write_handle, uint16_t notify_handle) {
+    (void) peer;
+    (void) ok;
+    (void) write_handle;
+    (void) notify_handle;
+  }
   virtual void on_notify(const BtAddr &peer, uint16_t handle, const uint8_t *data, size_t len) {
     (void) peer;
     (void) handle;

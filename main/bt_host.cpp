@@ -23,6 +23,9 @@ bool BtHost::Conn::read_uuid(const BtUuid &u) { return p_->state == PeerState::C
 bool BtHost::Conn::write_uuid(const BtUuid &u, const uint8_t *data, size_t len) {
   return p_->state == PeerState::CONNECTED && !p_->closing && h_->link_->write_uuid(p_->addr, u, data, len);
 }
+bool BtHost::Conn::setup_secure(const BtUuid &w, const BtUuid &n) {
+  return p_->state == PeerState::CONNECTED && !p_->closing && h_->link_->setup_secure(p_->addr, w, n);
+}
 void BtHost::Conn::close() {
   if (p_->state != PeerState::CONNECTED || p_->closing)
     return;
@@ -182,6 +185,19 @@ void BtHost::on_gatt(const BtAddr &peer, bool ok, const uint8_t *data, size_t le
   ctrl_.push_back(std::move(c));
 }
 
+void BtHost::on_setup(const BtAddr &peer, bool ok, uint16_t write_handle, uint16_t notify_handle) {
+  std::lock_guard<std::mutex> l(mu_);
+  if (ctrl_.size() >= kMaxCtrl)
+    return;  // das Gerät bricht nach seiner Frist selbst ab
+  Ctrl c;
+  c.kind = Ctrl::SETUP;
+  c.peer = peer;
+  c.handle = ok ? notify_handle : 0;
+  if (ok)
+    c.data = {static_cast<uint8_t>(write_handle), static_cast<uint8_t>(write_handle >> 8)};
+  ctrl_.push_back(std::move(c));
+}
+
 // Art POLL: Ende der Verbindung ist der Normalfall, kein Fehler: kein Backoff, die nächste Messung bestimmt das Gerät.
 void BtHost::poll_closed(Peer *p) {
   p->state = PeerState::IDLE;
@@ -215,6 +231,7 @@ void BtHost::handle_ctrl(const Ctrl &c, uint32_t now) {
       if (p->state != PeerState::CONNECTING)
         return;  // Ergebnis eines schon abgebrochenen Aufbaus
       p->state = PeerState::CONNECTED;
+      p->closing = false;  // ein früheres close() gilt nicht für diese Verbindung
       p->since_ms = now;
       dev->on_connected(p->conn.get());
       break;
@@ -240,6 +257,12 @@ void BtHost::handle_ctrl(const Ctrl &c, uint32_t now) {
     case Ctrl::GATT:
       if (p->state == PeerState::CONNECTED && !p->closing)
         dev->on_gatt(p->addr, c.handle != 0, c.data.data(), c.data.size());
+      break;
+    case Ctrl::SETUP:
+      if (p->state == PeerState::CONNECTED && !p->closing) {
+        const bool ok = c.data.size() == 2;
+        dev->on_setup(p->addr, ok, ok ? static_cast<uint16_t>(c.data[0] | c.data[1] << 8) : 0, c.handle);
+      }
       break;
     case Ctrl::NOTIFY:
       if (p->state == PeerState::CONNECTED)
